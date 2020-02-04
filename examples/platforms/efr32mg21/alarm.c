@@ -32,58 +32,49 @@
  *
  */
 
+#include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "openthread-system.h"
 #include <openthread/config.h>
 #include <openthread/platform/alarm-milli.h>
 #include <openthread/platform/diag.h>
+#include "common/logging.hpp"
 
+#include "platform-efr32.h"
 #include "utils/code_utils.h"
 
 #include "em_core.h"
 #include "rail.h"
+#include "sl_sleeptimer.h"
 
 #define XTAL_ACCURACY 200
-#define US_IN_MS 1000
 
-static uint32_t sTimerHi   = 0;
-static uint32_t sTimerLo   = 0;
-static uint32_t sAlarmT0   = 0;
-static uint32_t sAlarmDt   = 0;
-static bool     sIsRunning = false;
+static sl_sleeptimer_timer_handle_t sl_handle;
+static uint32_t                     sAlarm     = 0;
+static bool                         sIsRunning = false;
+
+static void AlarmCallback(sl_sleeptimer_timer_handle_t *aHandle, void *aData)
+{
+    otSysEventSignalPending();
+}
 
 void efr32AlarmInit(void)
 {
-}
-
-uint64_t otPlatTimeGet(void)
-{
-    uint32_t timer_lo;
-    uint64_t timer_us;
-
-    CORE_DECLARE_IRQ_STATE;
-    CORE_ENTER_CRITICAL();
-
-    timer_lo = RAIL_GetTime();
-
-    if (timer_lo < sTimerLo)
-    {
-        sTimerHi++;
-    }
-
-    sTimerLo = timer_lo;
-
-    timer_us = (((uint64_t)sTimerHi << 32) | sTimerLo);
-
-    CORE_EXIT_CRITICAL();
-
-    return timer_us;
+    memset(&sl_handle, 0, sizeof sl_handle);
 }
 
 uint32_t otPlatAlarmMilliGetNow(void)
 {
-    return otPlatTimeGet() / US_IN_MS;
+    uint64_t    ticks;
+    uint64_t    now;
+    sl_status_t status;
+
+    ticks  = sl_sleeptimer_get_tick_count64();
+    status = sl_sleeptimer_tick64_to_ms(ticks, &now);
+    assert(status == SL_STATUS_OK);
+    return (uint32_t)now;
 }
 
 uint32_t otPlatTimeGetXtalAccuracy(void)
@@ -91,62 +82,64 @@ uint32_t otPlatTimeGetXtalAccuracy(void)
     return XTAL_ACCURACY;
 }
 
-void otPlatAlarmMilliStartAt(otInstance *aInstance, uint32_t t0, uint32_t dt)
+void otPlatAlarmMilliStartAt(otInstance *aInstance, uint32_t aT0, uint32_t aDt)
 {
     OT_UNUSED_VARIABLE(aInstance);
+    sl_status_t status;
+    int32_t     remaining;
+    uint32_t    ticks;
 
-    sAlarmT0   = t0;
-    sAlarmDt   = dt;
+    sl_sleeptimer_stop_timer(&sl_handle);
+
+    sAlarm     = aT0 + aDt;
+    remaining  = (int32_t)(sAlarm - otPlatAlarmMilliGetNow());
     sIsRunning = true;
+
+    if (remaining <= 0)
+    {
+        otSysEventSignalPending();
+    }
+    else
+    {
+        status = sl_sleeptimer_ms32_to_tick(remaining, &ticks);
+        assert(status == SL_STATUS_OK);
+
+        status = sl_sleeptimer_start_timer(&sl_handle, ticks, AlarmCallback, NULL, 0,
+                                           SL_SLEEPTIMER_NO_HIGH_PRECISION_HF_CLOCKS_REQUIRED_FLAG);
+        assert(status == SL_STATUS_OK);
+    }
 }
 
 void otPlatAlarmMilliStop(otInstance *aInstance)
 {
     OT_UNUSED_VARIABLE(aInstance);
 
+    sl_sleeptimer_stop_timer(&sl_handle);
     sIsRunning = false;
 }
 
 void efr32AlarmProcess(otInstance *aInstance)
 {
-    uint32_t now = otPlatAlarmMilliGetNow();
-    uint32_t expires;
-    bool     fire = false;
+    int32_t remaining;
 
-    otEXPECT(sIsRunning);
-
-    expires = sAlarmT0 + sAlarmDt;
-
-    if (sAlarmT0 <= now)
+    if (sIsRunning)
     {
-        fire = (expires >= sAlarmT0 && expires <= now);
-    }
-    else
-    {
-        fire = (expires >= sAlarmT0 || expires <= now);
-    }
+        remaining = (int32_t)(sAlarm - otPlatAlarmMilliGetNow());
 
-    if (fire)
-    {
-        sIsRunning = false;
+        if (remaining <= 0)
+        {
+            sIsRunning = false;
 
 #if OPENTHREAD_CONFIG_DIAG_ENABLE
-
-        if (otPlatDiagModeGet())
-        {
-            otPlatDiagAlarmFired(aInstance);
-        }
-        else
+            if (otPlatDiagModeGet())
+            {
+                otPlatDiagAlarmFired(aInstance);
+            }
+            else
 #endif
-        {
-            otPlatAlarmMilliFired(aInstance);
+            {
+                otPlatAlarmMilliFired(aInstance);
+            }
         }
     }
-
-exit:
-    return;
-}
-
-void RAILCb_TimerExpired(void)
-{
 }

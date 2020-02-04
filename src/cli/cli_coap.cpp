@@ -107,7 +107,7 @@ otError Coap::ProcessResource(int argc, char *argv[])
         mResource.mContext = this;
         mResource.mHandler = &Coap::HandleRequest;
 
-        strlcpy(mUriPath, argv[1], kMaxUriLength);
+        strncpy(mUriPath, argv[1], sizeof(mUriPath) - 1);
         SuccessOrExit(error = otCoapAddResource(mInterpreter.mInstance, &mResource));
     }
     else
@@ -188,7 +188,7 @@ otError Coap::ProcessRequest(int argc, char *argv[])
     if (argc > 2)
     {
         VerifyOrExit(strlen(argv[2]) < kMaxUriLength, error = OT_ERROR_INVALID_ARGS);
-        strlcpy(coapUri, argv[2], kMaxUriLength);
+        strncpy(coapUri, argv[2], sizeof(coapUri) - 1);
     }
     else
     {
@@ -330,10 +330,8 @@ void Coap::HandleRequest(otMessage *aMessage, const otMessageInfo *aMessageInfo)
         responseMessage = otCoapNewMessage(mInterpreter.mInstance, NULL);
         VerifyOrExit(responseMessage != NULL, error = OT_ERROR_NO_BUFS);
 
-        otCoapMessageInit(responseMessage, OT_COAP_TYPE_ACKNOWLEDGMENT, responseCode);
-        otCoapMessageSetMessageId(responseMessage, otCoapMessageGetMessageId(aMessage));
-        SuccessOrExit(error = otCoapMessageSetToken(responseMessage, otCoapMessageGetToken(aMessage),
-                                                    otCoapMessageGetTokenLength(aMessage)));
+        SuccessOrExit(
+            error = otCoapMessageInitResponse(responseMessage, aMessage, OT_COAP_TYPE_ACKNOWLEDGMENT, responseCode));
 
         if (otCoapMessageGetCode(aMessage) == OT_COAP_CODE_GET)
         {

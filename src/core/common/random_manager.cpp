@@ -35,7 +35,7 @@
 
 #include <openthread/platform/entropy.h>
 
-#ifndef OPENTHREAD_RADIO
+#if !OPENTHREAD_RADIO
 #include <mbedtls/entropy_poll.h>
 #endif
 
@@ -49,7 +49,7 @@ namespace ot {
 uint16_t                     RandomManager::sInitCount = 0;
 RandomManager::NonCryptoPrng RandomManager::sPrng;
 
-#ifndef OPENTHREAD_RADIO
+#if !OPENTHREAD_RADIO
 RandomManager::Entropy       RandomManager::sEntropy;
 RandomManager::CryptoCtrDrbg RandomManager::sCtrDrbg;
 #endif
@@ -63,18 +63,18 @@ RandomManager::RandomManager(void)
 
     VerifyOrExit(sInitCount == 0);
 
-#ifndef OPENTHREAD_RADIO
+#if !OPENTHREAD_RADIO
     sEntropy.Init();
-#endif
+    sCtrDrbg.Init();
 
+    error = Random::Crypto::FillBuffer(reinterpret_cast<uint8_t *>(&seed), sizeof(seed));
+    assert(error == OT_ERROR_NONE);
+#else
     error = otPlatEntropyGet(reinterpret_cast<uint8_t *>(&seed), sizeof(seed));
     assert(error == OT_ERROR_NONE);
+#endif
 
     sPrng.Init(seed);
-
-#ifndef OPENTHREAD_RADIO
-    sCtrDrbg.Init();
-#endif
 
 exit:
     sInitCount++;
@@ -87,7 +87,7 @@ RandomManager::~RandomManager(void)
     sInitCount--;
     VerifyOrExit(sInitCount == 0);
 
-#ifndef OPENTHREAD_RADIO
+#if !OPENTHREAD_RADIO
     sCtrDrbg.Deinit();
     sEntropy.Deinit();
 #endif
@@ -141,7 +141,7 @@ uint32_t RandomManager::NonCryptoPrng::GetNext(void)
     return mlcg;
 }
 
-#ifndef OPENTHREAD_RADIO
+#if !OPENTHREAD_RADIO
 
 //-------------------------------------------------------------------
 // Entropy
@@ -149,14 +149,19 @@ uint32_t RandomManager::NonCryptoPrng::GetNext(void)
 void RandomManager::Entropy::Init(void)
 {
     mbedtls_entropy_init(&mEntropyContext);
+
+#ifndef OT_MBEDTLS_STRONG_DEFAULT_ENTROPY_PRESENT
     mbedtls_entropy_add_source(&mEntropyContext, &RandomManager::Entropy::HandleMbedtlsEntropyPoll, NULL,
                                MBEDTLS_ENTROPY_MIN_HARDWARE, MBEDTLS_ENTROPY_SOURCE_STRONG);
+#endif // OT_MBEDTLS_STRONG_DEFAULT_ENTROPY_PRESENT
 }
 
 void RandomManager::Entropy::Deinit(void)
 {
     mbedtls_entropy_free(&mEntropyContext);
 }
+
+#ifndef OT_MBEDTLS_STRONG_DEFAULT_ENTROPY_PRESENT
 
 int RandomManager::Entropy::HandleMbedtlsEntropyPoll(void *         aData,
                                                      unsigned char *aOutput,
@@ -175,6 +180,8 @@ exit:
     OT_UNUSED_VARIABLE(aData);
     return rval;
 }
+
+#endif // OT_MBEDTLS_STRONG_DEFAULT_ENTROPY_PRESENT
 
 //-------------------------------------------------------------------
 // CryptoCtrDrbg
@@ -196,6 +203,6 @@ otError RandomManager::CryptoCtrDrbg::FillBuffer(uint8_t *aBuffer, uint16_t aSiz
         mbedtls_ctr_drbg_random(&mCtrDrbg, static_cast<unsigned char *>(aBuffer), static_cast<size_t>(aSize)));
 }
 
-#endif // #ifndef OPENTHREAD_RADIO
+#endif // #if !OPENTHREAD_RADIO
 
 } // namespace ot

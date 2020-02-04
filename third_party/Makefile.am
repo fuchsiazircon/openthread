@@ -52,6 +52,13 @@ SUBDIRS                                += \
     $(NULL)
 endif
 
+if OPENTHREAD_EXAMPLES_EFR32MG13
+SUBDIRS                                += \
+    silabs                                \
+    jlink                                 \
+    $(NULL)
+endif
+
 if OPENTHREAD_EXAMPLES_EFR32MG21
 SUBDIRS                                += \
     silabs                                \
@@ -60,6 +67,13 @@ SUBDIRS                                += \
 endif
 
 if OPENTHREAD_EXAMPLES_NRF52840
+SUBDIRS                                += \
+    jlink                                 \
+    NordicSemiconductor                   \
+    $(NULL)
+endif
+
+if OPENTHREAD_EXAMPLES_NRF52833
 SUBDIRS                                += \
     jlink                                 \
     NordicSemiconductor                   \

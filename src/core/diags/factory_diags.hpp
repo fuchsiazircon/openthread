@@ -36,6 +36,8 @@
 
 #include "openthread-core-config.h"
 
+#include <string.h>
+
 #include <openthread/platform/radio.h>
 
 #include "common/locator.hpp"
@@ -122,6 +124,8 @@ private:
 
     struct Stats
     {
+        void Clear(void) { memset(this, 0, sizeof(*this)); }
+
         uint32_t mReceivedPackets;
         uint32_t mSentPackets;
         int8_t   mFirstRssi;
@@ -147,7 +151,7 @@ private:
     static const struct Command sCommands[];
 
 #if !OPENTHREAD_RADIO
-    struct Stats mStats;
+    Stats mStats;
 
     otRadioFrame *mTxPacket;
     uint32_t      mTxPeriod;

@@ -36,14 +36,18 @@
 
 #include "openthread-core-config.h"
 
+#include <stdint.h>
 #include <openthread/error.h>
 
-#ifndef OPENTHREAD_RADIO
+#if !OPENTHREAD_RADIO
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
 #endif
 
-#include "utils/wrap_stdint.h"
+#if (!defined(MBEDTLS_NO_DEFAULT_ENTROPY_SOURCES) && \
+     (!defined(MBEDTLS_NO_PLATFORM_ENTROPY) || defined(MBEDTLS_HAVEGE_C) || defined(MBEDTLS_ENTROPY_HARDWARE_ALT)))
+#define OT_MBEDTLS_STRONG_DEFAULT_ENTROPY_PRESENT
+#endif
 
 namespace ot {
 
@@ -74,7 +78,7 @@ public:
      */
     static uint32_t NonCryptoGetUint32(void);
 
-#ifndef OPENTHREAD_RADIO
+#if !OPENTHREAD_RADIO
     /**
      * This static method returns the initialized mbedtls_entropy_context.
      *
@@ -113,7 +117,7 @@ private:
         uint32_t mState;
     };
 
-#ifndef OPENTHREAD_RADIO
+#if !OPENTHREAD_RADIO
     class Entropy
     {
     public:
@@ -123,7 +127,9 @@ private:
         mbedtls_entropy_context *GetContext(void) { return &mEntropyContext; }
 
     private:
+#ifndef OT_MBEDTLS_STRONG_DEFAULT_ENTROPY_PRESENT
         static int HandleMbedtlsEntropyPoll(void *aData, unsigned char *aOutput, size_t aInLen, size_t *aOutLen);
+#endif // OT_MBEDTLS_STRONG_DEFAULT_ENTROPY_PRESENT
 
         mbedtls_entropy_context mEntropyContext;
     };
@@ -144,7 +150,7 @@ private:
 
     static uint16_t      sInitCount;
     static NonCryptoPrng sPrng;
-#ifndef OPENTHREAD_RADIO
+#if !OPENTHREAD_RADIO
     static Entropy       sEntropy;
     static CryptoCtrDrbg sCtrDrbg;
 #endif

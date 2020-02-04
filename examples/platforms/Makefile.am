@@ -36,11 +36,11 @@ DIST_SUBDIRS                            = \
     cc2650                                \
     cc2652                                \
     efr32mg12                             \
+    efr32mg13                             \
     efr32mg21                             \
     gp712                                 \
     kw41z                                 \
-    nrf52811                              \
-    nrf52840                              \
+    nrf528xx                              \
     posix                                 \
     qpg6095                               \
     samr21                                \
@@ -73,6 +73,10 @@ if OPENTHREAD_EXAMPLES_EFR32MG12
 SUBDIRS                                += efr32mg12
 endif
 
+if OPENTHREAD_EXAMPLES_EFR32MG13
+SUBDIRS                                += efr32mg13
+endif
+
 if OPENTHREAD_EXAMPLES_EFR32MG21
 SUBDIRS                                += efr32mg21
 endif
@@ -85,12 +89,8 @@ if OPENTHREAD_EXAMPLES_KW41Z
 SUBDIRS                                += kw41z
 endif
 
-if OPENTHREAD_EXAMPLES_NRF52811
-SUBDIRS                                += nrf52811
-endif
-
-if OPENTHREAD_EXAMPLES_NRF52840
-SUBDIRS                                += nrf52840
+if OPENTHREAD_EXAMPLES_NRF528XX
+SUBDIRS                                += nrf528xx
 endif
 
 if OPENTHREAD_EXAMPLES_POSIX
@@ -117,11 +117,11 @@ PRETTY_SUBDIRS                          = \
     cc2650                                \
     cc2652                                \
     efr32mg12                             \
+    efr32mg13                             \
     efr32mg21                             \
     gp712                                 \
     kw41z                                 \
-    nrf52811                              \
-    nrf52840                              \
+    nrf528xx                              \
     posix                                 \
     qpg6095                               \
     samr21                                \

@@ -36,7 +36,9 @@ libopenthread_posix_a_CPPFLAGS            = \
     -I$(top_srcdir)/src/core                \
     -I$(top_srcdir)/src/posix/platform      \
     -D_GNU_SOURCE                           \
-    $(OPENTHREAD_TARGET_DEFINES)            \
+    -DOPENTHREAD_FTD=1                      \
+    -DOPENTHREAD_MTD=0                      \
+    -DOPENTHREAD_RADIO=0                    \
     $(NULL)
 
 libopenthread_posix_a_SOURCES             = \
@@ -49,6 +51,7 @@ libopenthread_posix_a_SOURCES             = \
     radio_spinel.cpp                        \
     settings.cpp                            \
     sim.c                                   \
+    spi_interface.cpp                       \
     system.c                                \
     uart.c                                  \
     udp.cpp                                 \
@@ -58,6 +61,7 @@ noinst_HEADERS                            = \
     platform-posix.h                        \
     hdlc_interface.hpp                      \
     radio_spinel.hpp                        \
+    spinel_interface.hpp                    \
     $(NULL)
 
 openthread_HEADERS                        = \
@@ -70,6 +74,7 @@ dist_openthread_HEADERS = $(openthread_headers)
 PRETTY_FILES                              = \
     $(libopenthread_posix_a_SOURCES)        \
     $(noinst_HEADERS)                       \
+    $(openthread_HEADERS)                   \
     $(NULL)
 
 if OPENTHREAD_BUILD_COVERAGE
@@ -81,6 +86,7 @@ check_PROGRAMS = test-settings
 test_settings_CPPFLAGS                    = \
     -I$(top_srcdir)/include                 \
     -I$(top_srcdir)/src/core                \
+    -DOPENTHREAD_CONFIG_LOG_PLATFORM=0      \
     -DSELF_TEST                             \
     $(NULL)
 

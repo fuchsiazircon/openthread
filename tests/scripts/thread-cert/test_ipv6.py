@@ -68,7 +68,6 @@ import common
 
 
 class HopByHopOptionBytesValue:
-
     """ Test helper class """
 
     _value = "value"
@@ -90,7 +89,6 @@ class HopByHopOptionBytesValue:
 
 
 class ICMPv6BytesBody:
-
     """ Test helper class """
 
     _icmp_body = "icmp_body"
@@ -111,7 +109,6 @@ class ICMPv6BytesBody:
 
 
 class ICMPv6BytesBodyFactory:
-
     """ Test helper class """
 
     def parse(self, data, context):
@@ -176,8 +173,7 @@ def any_icmp_payload(_type, code, checksum, body):
 
 def any_udp_payload(src_port, dst_port, payload, checksum):
     payload_len = len(payload) + 8
-    return bytearray([(src_port >> 8) & 0xff, src_port & 0xff,
-                      (dst_port >> 8) & 0xff, dst_port & 0xff,
+    return bytearray([(src_port >> 8) & 0xff, src_port & 0xff, (dst_port >> 8) & 0xff, dst_port & 0xff,
                       (payload_len >> 8) & 0xff, payload_len & 0xff,
                       (checksum >> 8) & 0xff, checksum & 0xff]) + payload
 
@@ -362,9 +358,7 @@ class TestIPv6Header(unittest.TestCase):
         # THEN
         self.assertEqual(6, data[0] >> 4)
         self.assertEqual(traffic_class, ((data[0] << 8 | data[1]) >> 4) & 0xff)
-        self.assertEqual(
-            flow_label, ((data[1] & 0x0F) << 16) | (data[2] << 8) | data[3]
-        )
+        self.assertEqual(flow_label, ((data[1] & 0x0F) << 16) | (data[2] << 8) | data[3])
         self.assertEqual(payload_length, struct.unpack("!H", data[4:6])[0])
         self.assertEqual(next_header, data[6])
         self.assertEqual(hop_limit, data[7])
@@ -381,10 +375,8 @@ class TestIPv6Header(unittest.TestCase):
         source_address = any_ip_address()
         destination_address = any_ip_address()
 
-        data = bytearray([(6 << 4) | (traffic_class >> 4),
-                          (traffic_class & 0xF) << 4 | (flow_label >> 16) & 0xF,
-                          (flow_label >> 8) & 0xff, flow_label & 0xff,
-                          payload_length >> 8, payload_length & 0xff,
+        data = bytearray([(6 << 4) | (traffic_class >> 4), (traffic_class & 0xF) << 4 | (flow_label >> 16) & 0xF,
+                          (flow_label >> 8) & 0xff, flow_label & 0xff, payload_length >> 8, payload_length & 0xff,
                           next_header, hop_limit])
         data += ip_address(bytes(source_address)).packed + ip_address(bytes(destination_address)).packed
 
@@ -403,8 +395,8 @@ class TestIPv6Header(unittest.TestCase):
 
     def test_should_return_proper_header_length_when_IPv6Packet_object_is_called_in_len(self):
         # GIVEN
-        ipv6_header = IPv6Header(any_traffic_class(), any_flow_label(), any_payload_length(),
-                                 any_next_header(), any_hop_limit(), any_ip_address(), any_ip_address())
+        ipv6_header = IPv6Header(any_traffic_class(), any_flow_label(), any_payload_length(), any_next_header(),
+                                 any_hop_limit(), any_ip_address(), any_ip_address())
 
         # WHEN
         ipv6_header_length = len(ipv6_header)
@@ -521,76 +513,46 @@ class TestIPv6Packet(unittest.TestCase):
         # GIVEN
 
         ipv6_packet = IPv6Packet(
-            IPv6Header(
-                source_address="fd00:1234:4555::ff:fe00:1800",
-                destination_address="ff03::1"
-            ),
+            IPv6Header(source_address="fd00:1234:4555::ff:fe00:1800", destination_address="ff03::1"),
             ICMPv6(
                 ICMPv6Header(128, 0),
                 ICMPv6EchoBody(
-                    0,
-                    2,
-                    bytearray(
-                        [
-                            0x80, 0x00, 0xc7, 0xbf, 0x00, 0x00, 0x00, 0x01,
-                            0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
-                            0x41, 0x41
-                        ]
-                    )
-                )
-            ),
-            [
-                HopByHop(
-                    options=[
-                        HopByHopOption(
-                            HopByHopOptionHeader(_type=0x6d),
-                            MPLOption(S=1, M=0, V=0, sequence=2, seed_id=bytearray([0x00, 0x18]))
-                        )
-                    ]
-                )
-            ]
-        )
+                    0, 2,
+                    bytearray([
+                        0x80, 0x00, 0xc7, 0xbf, 0x00, 0x00, 0x00, 0x01, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
+                        0x41, 0x41
+                    ]))), [
+                        HopByHop(options=[
+                            HopByHopOption(HopByHopOptionHeader(
+                                _type=0x6d), MPLOption(S=1, M=0, V=0, sequence=2, seed_id=bytearray([0x00, 0x18])))
+                        ])
+                    ])
 
         # WHEN
         ipv6_packet_bytes = ipv6_packet.to_bytes()
 
         # THEN
-        expected_ipv6_packet_bytes = bytearray(
-            [
-                0x60, 0x00, 0x00, 0x00, 0x00, 0x22, 0x00, 0x40,
-                0xfd, 0x00, 0x12, 0x34, 0x45, 0x55, 0x00, 0x00,
-                0x00, 0x00, 0x00, 0xff, 0xfe, 0x00, 0x18, 0x00,
-                0xff, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
-                0x3a, 0x00, 0x6d, 0x04, 0x40, 0x02, 0x00, 0x18,
-                0x80, 0x00, 0x87, 0x12, 0x00, 0x00, 0x00, 0x02,
-                0x80, 0x00, 0xc7, 0xbf, 0x00, 0x00, 0x00, 0x01,
-                0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
-                0x41, 0x41
-            ]
-        )
+        expected_ipv6_packet_bytes = bytearray([
+            0x60, 0x00, 0x00, 0x00, 0x00, 0x22, 0x00, 0x40, 0xfd, 0x00, 0x12, 0x34, 0x45, 0x55, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0xff, 0xfe, 0x00, 0x18, 0x00, 0xff, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x01, 0x3a, 0x00, 0x6d, 0x04, 0x40, 0x02, 0x00, 0x18, 0x80, 0x00, 0x87, 0x12, 0x00, 0x00,
+            0x00, 0x02, 0x80, 0x00, 0xc7, 0xbf, 0x00, 0x00, 0x00, 0x01, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
+            0x41, 0x41
+        ])
 
         self.assertEqual(expected_ipv6_packet_bytes, ipv6_packet_bytes)
 
     def test_should_build_IPv6Packet_with_UDP_payload_from_well_know_values_when_to_bytes_method_is_called(self):
         # GIVEN
-        ipv6_header = IPv6Header(source_address="fe80::1",
-                                 destination_address="ff02::2",
-                                 hop_limit=255)
+        ipv6_header = IPv6Header(source_address="fe80::1", destination_address="ff02::2", hop_limit=255)
 
         udp_dgram = UDPDatagram(
             UDPHeader(src_port=19788, dst_port=19788),
             BytesPayload(
-                bytearray(
-                    [
-                        0x00, 0x15, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                        0x00, 0x00, 0x01, 0x09, 0x01, 0x01, 0x0b, 0x03,
-                        0x04, 0xc6, 0x69, 0x73, 0x51, 0x0e, 0x01, 0x80,
-                        0x12, 0x02, 0x00, 0x01, 0xde, 0xad, 0xbe, 0xef
-                    ]
-                )
-            )
-        )
+                bytearray([
+                    0x00, 0x15, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x09, 0x01, 0x01, 0x0b, 0x03,
+                    0x04, 0xc6, 0x69, 0x73, 0x51, 0x0e, 0x01, 0x80, 0x12, 0x02, 0x00, 0x01, 0xde, 0xad, 0xbe, 0xef
+                ])))
 
         ipv6_packet = IPv6Packet(ipv6_header, udp_dgram)
 
@@ -598,16 +560,13 @@ class TestIPv6Packet(unittest.TestCase):
         ipv6_packet_bytes = ipv6_packet.to_bytes()
 
         # THEN
-        expected_ipv6_packet_bytes = bytearray([0x60, 0x00, 0x00, 0x00, 0x00, 0x28, 0x11, 0xff,
-                                                0xfe, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
-                                                0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02,
-                                                0x4d, 0x4c, 0x4d, 0x4c, 0x00, 0x28, 0xe9, 0xf4,
-                                                0x00, 0x15, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                                0x00, 0x00, 0x01, 0x09, 0x01, 0x01, 0x0b, 0x03,
-                                                0x04, 0xc6, 0x69, 0x73, 0x51, 0x0e, 0x01, 0x80,
-                                                0x12, 0x02, 0x00, 0x01, 0xde, 0xad, 0xbe, 0xef])
+        expected_ipv6_packet_bytes = bytearray([
+            0x60, 0x00, 0x00, 0x00, 0x00, 0x28, 0x11, 0xff, 0xfe, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x02, 0x4d, 0x4c, 0x4d, 0x4c, 0x00, 0x28, 0xe9, 0xf4, 0x00, 0x15, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x01, 0x09, 0x01, 0x01, 0x0b, 0x03, 0x04, 0xc6, 0x69, 0x73, 0x51, 0x0e, 0x01, 0x80,
+            0x12, 0x02, 0x00, 0x01, 0xde, 0xad, 0xbe, 0xef
+        ])
 
         self.assertEqual(expected_ipv6_packet_bytes, ipv6_packet_bytes)
 
@@ -616,32 +575,20 @@ class TestIPv6PacketFactory(unittest.TestCase):
 
     def test_should_create_IPv6Packet_with_MPL_and_ICMP_when_to_bytes_method_is_called(self):
         # GIVEN
-        ipv6_packet_bytes = bytearray([0x60, 0x00, 0x00, 0x00, 0x00, 0x22, 0x00, 0x40,
-                                       0xfd, 0x00, 0x12, 0x34, 0x45, 0x55, 0x00, 0x00,
-                                       0x00, 0x00, 0x00, 0xff, 0xfe, 0x00, 0x18, 0x00,
-                                       0xff, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
-                                       0x3a, 0x00, 0x6d, 0x04, 0x40, 0x02, 0x00, 0x18,
-                                       0x80, 0x00, 0x87, 0x12, 0x00, 0x00, 0x00, 0x02,
-                                       0x80, 0x00, 0xc7, 0xbf, 0x00, 0x00, 0x00, 0x01,
-                                       0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
-                                       0x41, 0x41])
+        ipv6_packet_bytes = bytearray([
+            0x60, 0x00, 0x00, 0x00, 0x00, 0x22, 0x00, 0x40, 0xfd, 0x00, 0x12, 0x34, 0x45, 0x55, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0xff, 0xfe, 0x00, 0x18, 0x00, 0xff, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x01, 0x3a, 0x00, 0x6d, 0x04, 0x40, 0x02, 0x00, 0x18, 0x80, 0x00, 0x87, 0x12, 0x00, 0x00,
+            0x00, 0x02, 0x80, 0x00, 0xc7, 0xbf, 0x00, 0x00, 0x00, 0x01, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
+            0x41, 0x41
+        ])
 
-        ipv6_factory = IPv6PacketFactory(
-            ehf={
-                0: HopByHopFactory(
-                    hop_by_hop_options_factory=HopByHopOptionsFactory(
-                        options_factories={
-                            109: MPLOptionFactory()
-                        }
-                    )
-                )
-            },
-            ulpf={
-                58: ICMPv6Factory(body_factories={
-                    128: ICMPv6EchoBodyFactory()
-                })
-            })
+        ipv6_factory = IPv6PacketFactory(ehf={
+            0:
+                HopByHopFactory(hop_by_hop_options_factory=HopByHopOptionsFactory(
+                    options_factories={109: MPLOptionFactory()}))
+        },
+                                         ulpf={58: ICMPv6Factory(body_factories={128: ICMPv6EchoBodyFactory()})})
 
         # WHEN
         ipv6_packet = ipv6_factory.parse(io.BytesIO(ipv6_packet_bytes), any_message_info())
@@ -671,22 +618,14 @@ class TestIPv6PacketFactory(unittest.TestCase):
 
     def test_should_create_IPv6Packet_without_any_extension_header_with_ICMP_when_to_bytes_method_is_called(self):
         # GIVEN
-        ipv6_packet_bytes = bytearray([0x60, 0x00, 0x00, 0x00, 0x00, 0x1A, 0x3A, 0x40,
-                                       0xfd, 0x00, 0x12, 0x34, 0x45, 0x55, 0x00, 0x00,
-                                       0x00, 0x00, 0x00, 0xff, 0xfe, 0x00, 0x18, 0x00,
-                                       0xff, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
-                                       0x80, 0x00, 0x87, 0x12, 0x00, 0x00, 0x00, 0x02,
-                                       0x80, 0x00, 0xc7, 0xbf, 0x00, 0x00, 0x00, 0x01,
-                                       0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
-                                       0x41, 0x41])
+        ipv6_packet_bytes = bytearray([
+            0x60, 0x00, 0x00, 0x00, 0x00, 0x1A, 0x3A, 0x40, 0xfd, 0x00, 0x12, 0x34, 0x45, 0x55, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0xff, 0xfe, 0x00, 0x18, 0x00, 0xff, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x01, 0x80, 0x00, 0x87, 0x12, 0x00, 0x00, 0x00, 0x02, 0x80, 0x00, 0xc7, 0xbf, 0x00, 0x00,
+            0x00, 0x01, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41
+        ])
 
-        ipv6_factory = IPv6PacketFactory(
-            ulpf={
-                58: ICMPv6Factory(body_factories={
-                    128: ICMPv6EchoBodyFactory()
-                })
-            })
+        ipv6_factory = IPv6PacketFactory(ulpf={58: ICMPv6Factory(body_factories={128: ICMPv6EchoBodyFactory()})})
 
         # WHEN
         ipv6_packet = ipv6_factory.parse(io.BytesIO(ipv6_packet_bytes), any_message_info())
@@ -711,26 +650,18 @@ class TestIPv6PacketFactory(unittest.TestCase):
 
     def test_should_set_message_info_field_when_to_bytes_method_is_called(self):
         # GIVEN
-        ipv6_packet_data = bytearray([0x60, 0x00, 0x00, 0x00, 0x00, 0x1A, 0x3A, 0x40,
-                                      0xfd, 0x00, 0x12, 0x34, 0x45, 0x55, 0x00, 0x00,
-                                      0x00, 0x00, 0x00, 0xff, 0xfe, 0x00, 0x18, 0x00,
-                                      0xff, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
-                                      0x80, 0x00, 0x87, 0x12, 0x00, 0x00, 0x00, 0x02,
-                                      0x80, 0x00, 0xc7, 0xbf, 0x00, 0x00, 0x00, 0x01,
-                                      0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
-                                      0x41, 0x41])
+        ipv6_packet_data = bytearray([
+            0x60, 0x00, 0x00, 0x00, 0x00, 0x1A, 0x3A, 0x40, 0xfd, 0x00, 0x12, 0x34, 0x45, 0x55, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0xff, 0xfe, 0x00, 0x18, 0x00, 0xff, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x01, 0x80, 0x00, 0x87, 0x12, 0x00, 0x00, 0x00, 0x02, 0x80, 0x00, 0xc7, 0xbf, 0x00, 0x00,
+            0x00, 0x01, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41
+        ])
 
         message_info = any_message_info()
         message_info.source_ipv6 = "ff::"
         message_info.destination_address = "ff::"
 
-        factory = IPv6PacketFactory(
-            ulpf={
-                58: ICMPv6Factory(body_factories={
-                    128: ICMPv6EchoBodyFactory()
-                })
-            })
+        factory = IPv6PacketFactory(ulpf={58: ICMPv6Factory(body_factories={128: ICMPv6EchoBodyFactory()})})
 
         # WHEN
         factory.parse(io.BytesIO(ipv6_packet_data), message_info)
@@ -1051,13 +982,8 @@ class TestHopByHopFactory(unittest.TestCase):
         next_header = any_next_header()
         hdr_ext_len = self._calculate_hdr_ext_len(2 + len(hop_by_hop_option))
 
-        hop_by_hop_factory = HopByHopFactory(
-            hop_by_hop_options_factory=HopByHopOptionsFactory(
-                options_factories={
-                    hop_by_hop_option_type: MPLOptionFactory()
-                }
-            )
-        )
+        hop_by_hop_factory = HopByHopFactory(hop_by_hop_options_factory=HopByHopOptionsFactory(
+            options_factories={hop_by_hop_option_type: MPLOptionFactory()}))
 
         data = bytearray([next_header, hdr_ext_len]) + hop_by_hop_option.to_bytes()
         data += self.padding(len(data))
@@ -1125,9 +1051,7 @@ class TestUdpBasedOnSrcDstPortsPayloadFactory(unittest.TestCase):
         message_info.dst_port = any_port()
 
         factory = UdpBasedOnSrcDstPortsPayloadFactory(
-            src_dst_port_based_payload_factories={
-                message_info.src_port: BytesPayloadFactory()
-            })
+            src_dst_port_based_payload_factories={message_info.src_port: BytesPayloadFactory()})
 
         # WHEN
         actual_data = factory.parse(io.BytesIO(data), message_info)
@@ -1144,9 +1068,7 @@ class TestUdpBasedOnSrcDstPortsPayloadFactory(unittest.TestCase):
         message_info.dst_port = any_port()
 
         factory = UdpBasedOnSrcDstPortsPayloadFactory(
-            src_dst_port_based_payload_factories={
-                message_info.dst_port: BytesPayloadFactory()
-            })
+            src_dst_port_based_payload_factories={message_info.dst_port: BytesPayloadFactory()})
 
         # WHEN
         actual_data = factory.parse(io.BytesIO(data), message_info)
@@ -1179,10 +1101,9 @@ class TestUDPDatagramFactory(unittest.TestCase):
         payload = any_payload()
         payload_length = len(payload) + len(UDPHeader(0, 0))
 
-        data = bytearray([(src_port >> 8), (src_port & 0xff),
-                          (dst_port >> 8), (dst_port & 0xff),
-                          (payload_length >> 8), (payload_length & 0xff),
-                          (checksum >> 8), (checksum & 0xff)]) + payload
+        data = bytearray([(src_port >> 8), (src_port & 0xff), (dst_port >> 8),
+                          (dst_port & 0xff), (payload_length >> 8), (payload_length & 0xff), (checksum >> 8),
+                          (checksum & 0xff)]) + payload
 
         factory = UDPDatagramFactory(UDPHeaderFactory(), BytesPayloadFactory())
 
@@ -1207,21 +1128,16 @@ class TestUDPDatagramFactory(unittest.TestCase):
         payload = any_payload()
         payload_length = len(payload) + len(UDPHeader(0, 0))
 
-        data = (
-            bytearray(
-                [
-                    (src_port >> 8),
-                    (src_port & 0xff),
-                    (dst_port >> 8),
-                    (dst_port & 0xff),
-                    (payload_length >> 8),
-                    (payload_length & 0xff),
-                    (checksum >> 8),
-                    (checksum & 0xff),
-                ]
-            )
-            + payload
-        )
+        data = (bytearray([
+            (src_port >> 8),
+            (src_port & 0xff),
+            (dst_port >> 8),
+            (dst_port & 0xff),
+            (payload_length >> 8),
+            (payload_length & 0xff),
+            (checksum >> 8),
+            (checksum & 0xff),
+        ]) + payload)
 
         factory = UDPDatagramFactory(UDPHeaderFactory(), BytesPayloadFactory())
 
@@ -1328,10 +1244,7 @@ class TestICMPv6EchoBody(unittest.TestCase):
         sequence_number = any_sequence_number()
         body_data = any_data()
 
-        data = bytearray([(identifier >> 8),
-                          (identifier & 0xff),
-                          (sequence_number >> 8),
-                          (sequence_number & 0xff)])
+        data = bytearray([(identifier >> 8), (identifier & 0xff), (sequence_number >> 8), (sequence_number & 0xff)])
         data += body_data
 
         # WHEN
@@ -1344,17 +1257,21 @@ class TestICMPv6EchoBody(unittest.TestCase):
 
     def test_should_build_ICMPv6EchoBody_from_well_know_values_when_to_bytes_method_is_called(self):
         # GIVEN
-        body = ICMPv6EchoBody(0, 2, bytearray([0x80, 0x00, 0xc7, 0xbf, 0x00, 0x00, 0x00, 0x01,
-                                               0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
-                                               0x41, 0x41]))
+        body = ICMPv6EchoBody(
+            0, 2,
+            bytearray([
+                0x80, 0x00, 0xc7, 0xbf, 0x00, 0x00, 0x00, 0x01, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
+                0x41
+            ]))
 
         # WHEN
         actual = body.to_bytes()
 
         # THEN
-        expected = bytearray([0x00, 0x00, 0x00, 0x02, 0x80, 0x00, 0xc7, 0xbf,
-                              0x00, 0x00, 0x00, 0x01, 0x41, 0x41, 0x41, 0x41,
-                              0x41, 0x41, 0x41, 0x41, 0x41, 0x41])
+        expected = bytearray([
+            0x00, 0x00, 0x00, 0x02, 0x80, 0x00, 0xc7, 0xbf, 0x00, 0x00, 0x00, 0x01, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
+            0x41, 0x41, 0x41, 0x41
+        ])
 
         self.assertEqual(expected, actual)
 

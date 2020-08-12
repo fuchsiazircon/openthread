@@ -39,47 +39,54 @@ import message
 import mle
 import net_crypto
 import network_data
+import network_diag
 import network_layer
 import simulator
 import sniffer
 
-MESH_LOCAL_PREFIX = 'fdde:ad00:beef::/64'
-MESH_LOCAL_PREFIX_REGEX_PATTERN = '^fdde:ad00:beef:(0){0,4}:'
+# This extended address will generate the MESH_LOCAL_PREFIX
+EXTENDED_PANID = '000db80000000000'
+MESH_LOCAL_PREFIX = 'fd00:db8::/64'
+MESH_LOCAL_PREFIX_REGEX_PATTERN = '^fd00:0?db8:0{0,4}:0{0,4}'
 ROUTING_LOCATOR = '64/:0:ff:fe00:/16'
 ROUTING_LOCATOR_REGEX_PATTERN = r'.*:(0)?:0{0,2}ff:fe00:\w{1,4}$'
 LINK_LOCAL = 'fe80:/112'
 LINK_LOCAL_REGEX_PATTERN = '^fe80:.*'
 ALOC_FLAG_REGEX_PATTERN = '.*:fc..$'
-LINK_LOCAL_All_THREAD_NODES_MULTICAST_ADDRESS = 'ff32:40:fdde:ad00:beef:0:0:1'
-REALM_LOCAL_All_THREAD_NODES_MULTICAST_ADDRESS = 'ff33:40:fdde:ad00:beef:0:0:1'
+LINK_LOCAL_All_THREAD_NODES_MULTICAST_ADDRESS = 'ff32:40:fd00:db8:0:0:0:1'
+REALM_LOCAL_All_THREAD_NODES_MULTICAST_ADDRESS = 'ff33:40:fd00:db8:0:0:0:1'
 REALM_LOCAL_ALL_ROUTERS_ADDRESS = 'ff03::2'
 LINK_LOCAL_ALL_NODES_ADDRESS = 'ff02::1'
 LINK_LOCAL_ALL_ROUTERS_ADDRESS = 'ff02::2'
 
-DEFAULT_MASTER_KEY = bytearray(
-    [
-        0x00,
-        0x11,
-        0x22,
-        0x33,
-        0x44,
-        0x55,
-        0x66,
-        0x77,
-        0x88,
-        0x99,
-        0xaa,
-        0xbb,
-        0xcc,
-        0xdd,
-        0xee,
-        0xff,
-    ]
-)
+DOMAIN_PREFIX = 'fd00:7d03:7d03:7d03::/64'
+DOMAIN_PREFIX_ALTER = 'fd00:7d04:7d04:7d04::/64'
 
-ADDRESS_TYPE = Enum(
-    'ADDRESS_TYPE', ('LINK_LOCAL', 'GLOBAL', 'RLOC', 'ALOC', 'ML_EID')
-)
+ALL_NETWORK_BBRS_ADDRESS = 'ff32:40:fd00:db8:0:0:0:3'
+
+ALL_DOMAIN_BBRS_ADDRESS = 'ff32:40:fd00:7d03:7d03:7d03:0:3'
+ALL_DOMAIN_BBRS_ADDRESS_ALTER = 'ff32:40:fd00:7d04:7d04:7d04:0:3'
+
+DEFAULT_MASTER_KEY = bytearray([
+    0x00,
+    0x11,
+    0x22,
+    0x33,
+    0x44,
+    0x55,
+    0x66,
+    0x77,
+    0x88,
+    0x99,
+    0xaa,
+    0xbb,
+    0xcc,
+    0xdd,
+    0xee,
+    0xff,
+])
+
+ADDRESS_TYPE = Enum('ADDRESS_TYPE', ('LINK_LOCAL', 'GLOBAL', 'RLOC', 'ALOC', 'ML_EID'))
 RSSI = {
     'LINK_QULITY_0': -100,
     'LINK_QULITY_1': -95,
@@ -108,13 +115,13 @@ PROTOCOL_VERSION = 2
 
 def create_default_network_data_prefix_sub_tlvs_factories():
     return {
-        network_data.TlvType.HAS_ROUTE: network_data.HasRouteFactory(
-            routes_factory=network_data.RoutesFactory(
-                route_factory=network_data.RouteFactory()
-            )
-        ),
-        network_data.TlvType.BORDER_ROUTER: network_data.BorderRouterFactory(),
-        network_data.TlvType.LOWPAN_ID: network_data.LowpanIdFactory(),
+        network_data.TlvType.HAS_ROUTE:
+            network_data.HasRouteFactory(routes_factory=network_data.RoutesFactory(
+                route_factory=network_data.RouteFactory())),
+        network_data.TlvType.BORDER_ROUTER:
+            network_data.BorderRouterFactory(),
+        network_data.TlvType.LOWPAN_ID:
+            network_data.LowpanIdFactory(),
     }
 
 
@@ -149,33 +156,26 @@ def create_default_network_data_commissioning_data_sub_tlvs_factory():
 
 def create_default_network_data_tlvs_factories():
     return {
-        network_data.TlvType.PREFIX: network_data.PrefixFactory(
-            sub_tlvs_factory=create_default_network_data_prefix_sub_tlvs_factory()
-        ),
-        network_data.TlvType.SERVICE: network_data.ServiceFactory(
-            sub_tlvs_factory=create_default_network_data_service_sub_tlvs_factory()
-        ),
-        network_data.TlvType.COMMISSIONING: network_data.CommissioningDataFactory(
-            sub_tlvs_factory=create_default_network_data_commissioning_data_sub_tlvs_factory()
-        ),
+        network_data.TlvType.PREFIX:
+            network_data.PrefixFactory(sub_tlvs_factory=create_default_network_data_prefix_sub_tlvs_factory()),
+        network_data.TlvType.SERVICE:
+            network_data.ServiceFactory(sub_tlvs_factory=create_default_network_data_service_sub_tlvs_factory()),
+        network_data.TlvType.COMMISSIONING:
+            network_data.CommissioningDataFactory(
+                sub_tlvs_factory=create_default_network_data_commissioning_data_sub_tlvs_factory()),
     }
 
 
 def create_default_network_data_tlvs_factory():
-    return network_data.NetworkDataTlvsFactory(
-        sub_tlvs_factories=create_default_network_data_tlvs_factories()
-    )
+    return network_data.NetworkDataTlvsFactory(sub_tlvs_factories=create_default_network_data_tlvs_factories())
 
 
 def create_default_mle_tlv_route64_factory():
-    return mle.Route64Factory(
-        link_quality_and_route_data_factory=mle.LinkQualityAndRouteDataFactory())
+    return mle.Route64Factory(link_quality_and_route_data_factory=mle.LinkQualityAndRouteDataFactory())
 
 
 def create_default_mle_tlv_network_data_factory():
-    return mle.NetworkDataFactory(
-        network_data_tlvs_factory=create_default_network_data_tlvs_factory()
-    )
+    return mle.NetworkDataFactory(network_data_tlvs_factory=create_default_network_data_tlvs_factory())
 
 
 def create_default_mle_tlv_address_registration_factory():
@@ -186,14 +186,11 @@ def create_default_mle_tlv_address_registration_factory():
 
 
 def create_default_mle_tlv_thread_discovery_factory():
-    return mle.ThreadDiscoveryFactory(
-        thread_discovery_tlvs_factory=create_default_thread_discovery_tlvs_factory())
+    return mle.ThreadDiscoveryFactory(thread_discovery_tlvs_factory=create_default_thread_discovery_tlvs_factory())
 
 
 def create_default_thread_discovery_tlvs_factory():
-    return mesh_cop.ThreadDiscoveryTlvsFactory(
-        sub_tlvs_factories=create_default_thread_discovery_sub_tlvs_factories()
-    )
+    return mesh_cop.ThreadDiscoveryTlvsFactory(sub_tlvs_factories=create_default_thread_discovery_sub_tlvs_factories())
 
 
 def create_default_thread_discovery_sub_tlvs_factories():
@@ -241,46 +238,52 @@ def create_default_mle_tlvs_factories():
 
 
 def create_default_mle_crypto_engine(master_key):
-    return net_crypto.CryptoEngine(
-        crypto_material_creator=net_crypto.MleCryptoMaterialCreator(master_key)
-    )
+    return net_crypto.CryptoEngine(crypto_material_creator=net_crypto.MleCryptoMaterialCreator(master_key))
 
 
 def create_default_mle_message_factory(master_key):
     return mle.MleMessageFactory(
         aux_sec_hdr_factory=net_crypto.AuxiliarySecurityHeaderFactory(),
-        mle_command_factory=mle.MleCommandFactory(
-            tlvs_factories=create_default_mle_tlvs_factories()
-        ),
+        mle_command_factory=mle.MleCommandFactory(tlvs_factories=create_default_mle_tlvs_factories()),
         crypto_engine=create_default_mle_crypto_engine(master_key),
     )
 
 
 def create_deafult_network_tlvs_factories():
     return {
-        network_layer.TlvType.TARGET_EID: network_layer.TargetEidFactory(),
-        network_layer.TlvType.MAC_EXTENDED_ADDRESS: network_layer.MacExtendedAddressFactory(),
-        network_layer.TlvType.RLOC16: network_layer.Rloc16Factory(),
-        network_layer.TlvType.ML_EID: network_layer.MlEidFactory(),
-        network_layer.TlvType.STATUS: network_layer.StatusFactory(),
-        network_layer.TlvType.TIME_SINCE_LAST_TRANSACTION: network_layer.TimeSinceLastTransactionFactory(),
-        network_layer.TlvType.ROUTER_MASK: network_layer.RouterMaskFactory(),
-        network_layer.TlvType.ND_OPTION: network_layer.NdOptionFactory(),
-        network_layer.TlvType.ND_DATA: network_layer.NdDataFactory(),
-        network_layer.TlvType.THREAD_NETWORK_DATA: network_layer.ThreadNetworkDataFactory(
-            create_default_network_data_tlvs_factory()
-        ),
-        network_layer.TlvType.XTAL_ACCURACY: network_layer.XtalAccuracyFactory(),
+        network_layer.TlvType.TARGET_EID:
+            network_layer.TargetEidFactory(),
+        network_layer.TlvType.MAC_EXTENDED_ADDRESS:
+            network_layer.MacExtendedAddressFactory(),
+        network_layer.TlvType.RLOC16:
+            network_layer.Rloc16Factory(),
+        network_layer.TlvType.ML_EID:
+            network_layer.MlEidFactory(),
+        network_layer.TlvType.STATUS:
+            network_layer.StatusFactory(),
+        network_layer.TlvType.TIME_SINCE_LAST_TRANSACTION:
+            network_layer.TimeSinceLastTransactionFactory(),
+        network_layer.TlvType.ROUTER_MASK:
+            network_layer.RouterMaskFactory(),
+        network_layer.TlvType.ND_OPTION:
+            network_layer.NdOptionFactory(),
+        network_layer.TlvType.ND_DATA:
+            network_layer.NdDataFactory(),
+        network_layer.TlvType.THREAD_NETWORK_DATA:
+            network_layer.ThreadNetworkDataFactory(create_default_network_data_tlvs_factory()),
+        network_layer.TlvType.XTAL_ACCURACY:
+            network_layer.XtalAccuracyFactory(),
         # Routing information are distributed in a Thread network by MLE Routing TLV
         # which is in fact MLE Route64 TLV. Thread specificaton v1.1. - Chapter 5.20
-        network_layer.TlvType.MLE_ROUTING: create_default_mle_tlv_route64_factory(),
+        network_layer.TlvType.MLE_ROUTING:
+            create_default_mle_tlv_route64_factory(),
+        network_layer.TlvType.IPv6_ADDRESSES:
+            network_layer.IPv6AddressesFactory(),
     }
 
 
 def create_default_network_tlvs_factory():
-    return SubTlvsFactory(
-        sub_tlvs_factories=create_deafult_network_tlvs_factories()
-    )
+    return SubTlvsFactory(sub_tlvs_factories=create_deafult_network_tlvs_factories())
 
 
 def create_default_mesh_cop_tlvs_factories():
@@ -326,23 +329,55 @@ def create_default_mesh_cop_tlvs_factories():
 
 
 def create_default_mesh_cop_tlvs_factory():
-    return SubTlvsFactory(
-        sub_tlvs_factories=create_default_mesh_cop_tlvs_factories()
-    )
+    return SubTlvsFactory(sub_tlvs_factories=create_default_mesh_cop_tlvs_factories())
+
+
+def create_default_network_diag_tlv_factories():
+    return {
+        network_diag.TlvType.EXT_ADDRESS: network_layer.MacExtendedAddressFactory(),
+        network_diag.TlvType.ADDRESS16: mle.Address16Factory(),
+        network_diag.TlvType.MODE: mle.ModeFactory(),
+        network_diag.TlvType.POLLING_PERIOD: mle.TimeoutFactory(),
+        network_diag.TlvType.CONNECTIVITY: mle.ConnectivityFactory(),
+        network_diag.TlvType.ROUTE64: create_default_mle_tlv_route64_factory(),
+        network_diag.TlvType.LEADER_DATA: mle.LeaderDataFactory(),
+        network_diag.TlvType.NETWORK_DATA: create_default_mle_tlv_network_data_factory(),
+        network_diag.TlvType.IPV6_ADDRESS_LIST: network_diag.Ipv6AddressListFactory(),
+        network_diag.TlvType.MAC_COUNTERS: network_diag.MacCountersFactory(),
+        network_diag.TlvType.BATTERY_LEVEL: network_diag.BatteryLevelFactory(),
+        network_diag.TlvType.SUPPLY_VOLTAGE: network_diag.SupplyVoltageFactory(),
+        network_diag.TlvType.CHILD_TABLE: network_diag.ChildTableFactory(),
+        network_diag.TlvType.CHANNEL_PAGES: network_diag.ChannelPagesFactory(),
+        network_diag.TlvType.TYPE_LIST: network_diag.TypeListFactory(),
+        network_diag.TlvType.MAX_CHILD_TIMEOUT: network_diag.MaxChildTimeoutFactory()
+    }
+
+
+def create_default_network_diag_tlvs_factory():
+    return SubTlvsFactory(sub_tlvs_factories=create_default_network_diag_tlv_factories())
 
 
 def create_default_uri_path_based_payload_factories():
     network_layer_tlvs_factory = create_default_network_tlvs_factory()
     mesh_cop_tlvs_factory = create_default_mesh_cop_tlvs_factory()
+    network_diag_tlvs_factory = create_default_network_diag_tlvs_factory()
+
     return {
-        "/a/as": network_layer_tlvs_factory,
-        "/a/aq": network_layer_tlvs_factory,
-        "/a/ar": network_layer_tlvs_factory,
-        "/a/ae": network_layer_tlvs_factory,
-        "/a/an": network_layer_tlvs_factory,
-        "/a/sd": network_layer_tlvs_factory,
-        "/c/lp": mesh_cop_tlvs_factory,
-        "/c/cs": mesh_cop_tlvs_factory,
+        '/a/as': network_layer_tlvs_factory,
+        '/a/aq': network_layer_tlvs_factory,
+        '/a/ar': network_layer_tlvs_factory,
+        '/a/ae': network_layer_tlvs_factory,
+        '/a/an': network_layer_tlvs_factory,
+        '/a/sd': network_layer_tlvs_factory,
+        '/c/lp': mesh_cop_tlvs_factory,
+        '/c/cs': mesh_cop_tlvs_factory,
+        '/d/da': network_diag_tlvs_factory,
+        '/d/dg': network_diag_tlvs_factory,
+        '/d/dq': network_diag_tlvs_factory,
+        '/d/dr': network_diag_tlvs_factory,
+        '/n/mr': network_layer_tlvs_factory,
+        '/n/dr': network_layer_tlvs_factory,
+        '/n/dn': network_layer_tlvs_factory,
     }
 
 
@@ -359,9 +394,7 @@ def create_default_ipv6_hop_by_hop_options_factories():
 
 
 def create_default_ipv6_hop_by_hop_options_factory():
-    return ipv6.HopByHopOptionsFactory(
-        options_factories=create_default_ipv6_hop_by_hop_options_factories()
-    )
+    return ipv6.HopByHopOptionsFactory(options_factories=create_default_ipv6_hop_by_hop_options_factories())
 
 
 def create_default_based_on_src_dst_ports_udp_payload_factory(master_key):
@@ -374,9 +407,9 @@ def create_default_based_on_src_dst_ports_udp_payload_factory(master_key):
             19788: mle_message_factory,
             61631: coap_message_factory,
             1000: dtls_message_factory,
+            5683: coap_message_factory,
             5684: dtls_message_factory,
-        }
-    )
+        })
 
 
 def create_default_dtls_message_factory():
@@ -388,32 +421,34 @@ def create_default_ipv6_icmp_body_factories():
         ipv6.ICMP_DESTINATION_UNREACHABLE: ipv6.ICMPv6DestinationUnreachableFactory(),
         ipv6.ICMP_ECHO_REQUEST: ipv6.ICMPv6EchoBodyFactory(),
         ipv6.ICMP_ECHO_RESPONSE: ipv6.ICMPv6EchoBodyFactory(),
-        "default": ipv6.BytesPayloadFactory(),
+        'default': ipv6.BytesPayloadFactory(),
     }
 
 
 def create_default_ipv6_upper_layer_factories(master_key):
     return {
-        ipv6.IPV6_NEXT_HEADER_UDP: ipv6.UDPDatagramFactory(
-            udp_header_factory=ipv6.UDPHeaderFactory(),
-            udp_payload_factory=create_default_based_on_src_dst_ports_udp_payload_factory(
-                master_key
+        ipv6.IPV6_NEXT_HEADER_UDP:
+            ipv6.UDPDatagramFactory(
+                udp_header_factory=ipv6.UDPHeaderFactory(),
+                udp_payload_factory=create_default_based_on_src_dst_ports_udp_payload_factory(master_key),
             ),
-        ),
-        ipv6.IPV6_NEXT_HEADER_ICMP: ipv6.ICMPv6Factory(
-            body_factories=create_default_ipv6_icmp_body_factories()
-        ),
+        ipv6.IPV6_NEXT_HEADER_ICMP:
+            ipv6.ICMPv6Factory(body_factories=create_default_ipv6_icmp_body_factories()),
     }
 
 
 def create_default_lowpan_extension_headers_factories():
-    return {ipv6.IPV6_NEXT_HEADER_HOP_BY_HOP: lowpan.LowpanHopByHopFactory(
-        hop_by_hop_options_factory=create_default_ipv6_hop_by_hop_options_factory())}
+    return {
+        ipv6.IPV6_NEXT_HEADER_HOP_BY_HOP:
+            lowpan.LowpanHopByHopFactory(hop_by_hop_options_factory=create_default_ipv6_hop_by_hop_options_factory())
+    }
 
 
 def create_default_ipv6_extension_headers_factories():
-    return {ipv6.IPV6_NEXT_HEADER_HOP_BY_HOP: ipv6.HopByHopFactory(
-        hop_by_hop_options_factory=create_default_ipv6_hop_by_hop_options_factory())}
+    return {
+        ipv6.IPV6_NEXT_HEADER_HOP_BY_HOP:
+            ipv6.HopByHopFactory(hop_by_hop_options_factory=create_default_ipv6_hop_by_hop_options_factory())
+    }
 
 
 def create_default_ipv6_packet_factory(master_key):
@@ -425,12 +460,9 @@ def create_default_ipv6_packet_factory(master_key):
 
 def create_default_lowpan_decompressor(context_manager):
     return lowpan.LowpanDecompressor(
-        lowpan_ip_header_factory=lowpan.LowpanIpv6HeaderFactory(
-            context_manager=context_manager
-        ),
+        lowpan_ip_header_factory=lowpan.LowpanIpv6HeaderFactory(context_manager=context_manager),
         lowpan_extension_headers_factory=lowpan.LowpanExtensionHeadersFactory(
-            ext_headers_factories=create_default_lowpan_extension_headers_factories()
-        ),
+            ext_headers_factories=create_default_lowpan_extension_headers_factories()),
         lowpan_udp_header_factory=lowpan.LowpanUdpHeaderFactory(),
     )
 
@@ -442,9 +474,7 @@ def create_default_thread_context_manager():
     return context_manager
 
 
-def create_default_lowpan_parser(
-    context_manager, master_key=DEFAULT_MASTER_KEY
-):
+def create_default_lowpan_parser(context_manager, master_key=DEFAULT_MASTER_KEY):
     return lowpan.LowpanParser(
         lowpan_mesh_header_factory=lowpan.LowpanMeshHeaderFactory(),
         lowpan_decompressor=create_default_lowpan_decompressor(context_manager),

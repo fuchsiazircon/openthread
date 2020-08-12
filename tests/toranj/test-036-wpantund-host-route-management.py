@@ -43,7 +43,6 @@ from wpan import verify
 #        - filtering of self added routes is not enabled, and
 #        - it is added at lower preference level.
 
-
 test_name = __file__[:-3] if __file__.endswith('.py') else __file__
 print('-' * 120)
 print('Starting \'{}\''.format(test_name))
@@ -66,9 +65,7 @@ def verify_interface_routes(node, route_list):
             if (node_route.route_prefix, node_route.prefix_len, node_route.metric) == route:
                 break
         else:
-            raise wpan.VerifyError(
-                'Did not find route {} on node {}'.format(route, node)
-            )
+            raise wpan.VerifyError('Did not find route {} on node {}'.format(route, node))
 
 
 # -----------------------------------------------------------------------------------------------------------------------
@@ -99,7 +96,6 @@ wpan.Node.init_all_nodes()
 #        r3 ---- c3
 #
 # 3 routers, c3 is added to ensure r3 is promoted to a router quickly!
-
 
 r1.form("route-test")
 
@@ -163,8 +159,8 @@ r2.add_route(ROUTE3, prefix_len=LEN3, priority=HIGH_PRIORITY)
 
 # We expect to see all 3 routes added on r1 host interface with same priority levels as r2.
 def check_routes_on_r1_1():
-    verify_interface_routes(r1,
-                            [(ROUTE1, LEN1, LOW_METRIC), (ROUTE2, LEN2, MEDIUM_METRIC), (ROUTE3, LEN3, HIGH_METRIC)])
+    verify_interface_routes(r1, [(ROUTE1, LEN1, LOW_METRIC), (ROUTE2, LEN2, MEDIUM_METRIC),
+                                 (ROUTE3, LEN3, HIGH_METRIC)])
 
 
 wpan.verify_within(check_routes_on_r1_1, WAIT_TIME)

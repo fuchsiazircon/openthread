@@ -25,7 +25,6 @@
 # CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
-
 """
 >> Thread Host Controller Interface
 >> Device : OpenThread_WpanCtl THCI
@@ -45,7 +44,6 @@ from GRLLibs.UtilityModules.enums import PlatformDiagnosticPacket_Direction, Pla
 from GRLLibs.UtilityModules.ModuleHelper import ModuleHelper
 from GRLLibs.ThreadPacket.PlatformPackets import PlatformDiagnosticPacket, PlatformPackets
 from GRLLibs.UtilityModules.Plugins.AES_CMAC import Thread_PBKDF2
-
 """regex: used to split lines"""
 LINESEPX = re.compile(r'\r\n|\n')
 
@@ -76,9 +74,9 @@ class OpenThread_WpanCtl(IThci):
             # connection type 'ip' stands for SSH
             self.connectType = (kwargs.get('Param5')).strip().lower() if kwargs.get('Param5') is not None else 'usb'
             # comma separated CLI prompt, wpanctl cmd prefix, Wpan interface
-            (self.prompt, self.wpan_cmd_prefix, self.wpan_interface) = (
-                kwargs.get('Param8').strip().split(',') if kwargs.get('Param8') else ['#', 'wpanctl', 'wpan0']
-            )
+            (self.prompt, self.wpan_cmd_prefix,
+             self.wpan_interface) = (kwargs.get('Param8').strip().split(',')
+                                     if kwargs.get('Param8') else ['#', 'wpanctl', 'wpan0'])
             self.wpan_cmd_prefix += ' '
             # comma separated setting commands
             self.precmd = (kwargs.get('Param9')).strip().split(',') if kwargs.get('Param9') else []
@@ -301,7 +299,7 @@ class OpenThread_WpanCtl(IThci):
                 segments[i] = '0' * (4 - len(element)) + element
 
         if empty is not None:
-            segments = segments[:empty] + ['0000'] * (8 - len(segments) + 1) + segments[empty + 1 :]
+            segments = segments[:empty] + ['0000'] * (8 - len(segments) + 1) + segments[empty + 1:]
 
         return ':'.join(segments)
 
@@ -390,14 +388,19 @@ class OpenThread_WpanCtl(IThci):
         """
         print('call setAddressFilterMode() %s' % mode)
         try:
-            if re.match('list', mode, re.M | re.I):
-                cmd = self.wpan_cmd_prefix + 'setprop MAC:' + mode + ':Enabled 1'
-            elif mode == 'disabled':
-                cmd = self.wpan_cmd_prefix + 'setprop MAC:' + mode + ':Enabled 0'
+            if mode in ('whitelist', 'blacklist'):
+                cmd = self.wpan_cmd_prefix + 'setprop MAC:' + mode.capitalize() + ':Enabled 1'
+            elif mode == 'disable':
+                if self._addressfilterMode != 'disable':
+                    assert self._addressfilterMode in ('whitelist', 'blacklist'), self._addressfilterMode
+                    cmd = self.wpan_cmd_prefix + 'setprop MAC:' + self._addressfilterMode.capitalize() + ':Enabled 0'
+                else:
+                    return True
             else:
-                print('no such option')
-                return False
+                assert False, 'unknown address filter mode: %s' % mode
+
             if self.__sendCommand(cmd)[0] != 'Fail':
+                self._addressfilterMode = mode
                 return True
             return False
         except Exception as e:
@@ -489,10 +492,8 @@ class OpenThread_WpanCtl(IThci):
         """
         print('call stopOpenThreadWpan')
         try:
-            if (
-                self.__sendCommand(self.wpan_cmd_prefix + 'leave')[0] != 'Fail'
-                and self.__sendCommand(self.wpan_cmd_prefix + 'dataset erase')[0] != 'Fail'
-            ):
+            if (self.__sendCommand(self.wpan_cmd_prefix + 'leave')[0] != 'Fail' and
+                    self.__sendCommand(self.wpan_cmd_prefix + 'dataset erase')[0] != 'Fail'):
                 return True
             else:
                 return False
@@ -767,9 +768,10 @@ class OpenThread_WpanCtl(IThci):
                 else:
                     self.handle = paramiko.SSHClient()
                     self.handle.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-                    self.handle.connect(
-                        self.dutIpv4, port=int(self.dutPort), username=self.username, password=self.password
-                    )
+                    self.handle.connect(self.dutIpv4,
+                                        port=int(self.dutPort),
+                                        username=self.username,
+                                        password=self.password)
                 print('login success (ssh)')
                 self.deviceConnected = True
                 for precmd in self.precmd:
@@ -804,9 +806,8 @@ class OpenThread_WpanCtl(IThci):
                 self.UIStatusMsg = self.getVersionNumber()
                 if self.firmwarePrefix not in self.UIStatusMsg:
                     self.deviceConnected = False
-                    self.UIStatusMsg = (
-                        'Firmware Not Matching Expecting ' + self.firmwarePrefix + ' Now is ' + self.UIStatusMsg
-                    )
+                    self.UIStatusMsg = ('Firmware Not Matching Expecting ' + self.firmwarePrefix + ' Now is ' +
+                                        self.UIStatusMsg)
                     raise Exception('Err: OpenThread device Firmware not matching..')
                 self.__sendCommand(self.wpan_cmd_prefix + 'leave')
                 self.__sendCommand(self.wpan_cmd_prefix + 'dataset erase')
@@ -878,9 +879,6 @@ class OpenThread_WpanCtl(IThci):
 
         address64 = ''
         try:
-            if not xEUI:
-                address64 = self.mac
-
             if not isinstance(xEUI, str):
                 address64 = self.__convertLongToHex(xEUI, 16)
             else:
@@ -914,16 +912,13 @@ class OpenThread_WpanCtl(IThci):
         else:
             if bType == MacType.FactoryMac:
                 macAddr64 = self.__stripValue(
-                    self.__sendCommand(self.wpan_cmd_prefix + 'getprop -v NCP:HardwareAddress')[0]
-                )
+                    self.__sendCommand(self.wpan_cmd_prefix + 'getprop -v NCP:HardwareAddress')[0])
             elif bType == MacType.HashMac:
                 macAddr64 = self.__stripValue(
-                    self.__sendCommand(self.wpan_cmd_prefix + 'getprop -v NCP:MACAddress')[0]
-                )
+                    self.__sendCommand(self.wpan_cmd_prefix + 'getprop -v NCP:MACAddress')[0])
             else:
                 macAddr64 = self.__stripValue(
-                    self.__sendCommand(self.wpan_cmd_prefix + 'getprop -v NCP:ExtendedAddress')[0]
-                )
+                    self.__sendCommand(self.wpan_cmd_prefix + 'getprop -v NCP:ExtendedAddress')[0])
 
         return int(macAddr64, 16)
 
@@ -1049,8 +1044,7 @@ class OpenThread_WpanCtl(IThci):
                 return True
 
             if self._addressfilterMode != 'blacklist':
-                if self.__setAddressfilterMode('Blacklist'):
-                    self._addressfilterMode = 'blacklist'
+                self.__setAddressfilterMode('blacklist')
 
             cmd = self.wpan_cmd_prefix + 'insert MAC:Blacklist:Entries %s' % macAddr
             ret = self.__sendCommand(cmd)[0] != 'Fail'
@@ -1083,8 +1077,7 @@ class OpenThread_WpanCtl(IThci):
 
         try:
             if self._addressfilterMode != 'whitelist':
-                if self.__setAddressfilterMode('Whitelist'):
-                    self._addressfilterMode = 'whitelist'
+                self.__setAddressfilterMode('whitelist')
 
             cmd = self.wpan_cmd_prefix + 'insert MAC:Whitelist:Entries %s' % macAddr
             ret = self.__sendCommand(cmd)[0] != 'Fail'
@@ -1115,12 +1108,14 @@ class OpenThread_WpanCtl(IThci):
 
             # disable blacklist
             if self.__setAddressfilterMode('disable'):
-                self._addressfilterMode = 'disable'
                 # clear ops
-                cmd = self.wpan_cmd_prefix + 'remove MAC:Blocklist:Entries'
-                if self.__sendCommand(cmd)[0] != 'Fail':
-                    self._addressfilterSet.clear()
-                    return True
+                for addr in self._addressfilterSet:
+                    cmd = self.wpan_cmd_prefix + 'remove MAC:Blacklist:Entries ' + addr
+                    self.__sendCommand(cmd)
+
+                self._addressfilterSet.clear()
+                return True
+
             return False
         except Exception as e:
             ModuleHelper.WriteIntoDebugLogger('clearBlockList() Error: ' + str(e))
@@ -1142,12 +1137,14 @@ class OpenThread_WpanCtl(IThci):
 
             # disable whitelist
             if self.__setAddressfilterMode('disable'):
-                self._addressfilterMode = 'disable'
                 # clear ops
-                cmd = self.wpan_cmd_prefix + 'insert MAC:Whitelist:Entries'
-                if self.__sendCommand(cmd)[0] != 'Fail':
-                    self._addressfilterSet.clear()
-                    return True
+                for addr in self._addressfilterSet:
+                    cmd = self.wpan_cmd_prefix + 'remove MAC:Whitelist:Entries ' + addr
+                    self.__sendCommand(cmd)
+
+                self._addressfilterSet.clear()
+                return True
+
             return False
         except Exception as e:
             ModuleHelper.WriteIntoDebugLogger('clearAllowList() Error: ' + str(e))
@@ -1251,9 +1248,8 @@ class OpenThread_WpanCtl(IThci):
         """
         print('%s call getParentAddress' % self.port)
         parentInfo = []
-        parentInfo = self.__stripValue(self.__sendCommand(self.wpan_cmd_prefix + 'getprop -v Thread:Parent')).split(
-            ' '
-        )
+        parentInfo = self.__stripValue(self.__sendCommand(self.wpan_cmd_prefix +
+                                                          'getprop -v Thread:Parent')).split(' ')
 
         return parentInfo[0]
 
@@ -1324,7 +1320,7 @@ class OpenThread_WpanCtl(IThci):
         try:
             cmd = 'ping %s -c 1 -s %s -I %s' % (destination, str(length), self.wpan_interface)
             if self._is_net:
-                ssh_stdin, ssh_stdout, ssh_stderr = self.handle.exec_command(cmd)
+                self.handle.exec_command(cmd)
             else:
                 self._sendline(cmd)
                 self._expect(cmd)
@@ -1346,7 +1342,7 @@ class OpenThread_WpanCtl(IThci):
         try:
             cmd = 'ping %s -c 1 -s %s -I %s' % (destination, str(length), self.wpan_interface)
             if self._is_net:
-                ssh_stdin, ssh_stdout, ssh_stderr = self.handle.exec_command(cmd)
+                self.handle.exec_command(cmd)
             else:
                 self._sendline(cmd)
                 self._expect(cmd)
@@ -1617,9 +1613,15 @@ class OpenThread_WpanCtl(IThci):
         except Exception as e:
             ModuleHelper.WriteIntoDebugLogger('resetAndRejoin() Error: ' + str(e))
 
-    def configBorderRouter(
-        self, P_Prefix, P_stable=1, P_default=1, P_slaac_preferred=0, P_Dhcp=0, P_preference=0, P_on_mesh=1, P_nd_dns=0
-    ):
+    def configBorderRouter(self,
+                           P_Prefix,
+                           P_stable=1,
+                           P_default=1,
+                           P_slaac_preferred=0,
+                           P_Dhcp=0,
+                           P_preference=0,
+                           P_on_mesh=1,
+                           P_nd_dns=0):
         """configure the border router with a given prefix entry parameters
 
         Args:
@@ -1992,7 +1994,7 @@ class OpenThread_WpanCtl(IThci):
     def diagnosticReset(self, strDestinationAddr, listTLV_ids=[]):
         """@todo : required if as reference device"""
 
-    def startNativeCommissioner(self, strPSKc='GRLpassWord'):
+    def startNativeCommissioner(self, strPSKc='GRLPASSPHRASE'):
         # TODO: Support the whole Native Commissioner functionality
         # Currently it only aims to trigger a Discovery Request message to pass
         # Certification test 5.8.4
@@ -2026,7 +2028,7 @@ class OpenThread_WpanCtl(IThci):
     def setJoinKey(self, strPSKc):
         pass
 
-    def scanJoiner(self, xEUI='*', strPSKd='threadjpaketest'):
+    def scanJoiner(self, xEUI='*', strPSKd='THREADJPAKETEST'):
         """scan Joiner
 
         Args:
@@ -2095,7 +2097,7 @@ class OpenThread_WpanCtl(IThci):
         except Exception as e:
             ModuleHelper.WriteIntoDebugLogger('allowcommission() error: ' + str(e))
 
-    def joinCommissioned(self, strPSKd='threadjpaketest', waitTime=20):
+    def joinCommissioned(self, strPSKd='THREADJPAKETEST', waitTime=20):
         """start joiner
 
         Args:
@@ -2141,25 +2143,16 @@ class OpenThread_WpanCtl(IThci):
                 infoType = info[0].strip()
                 infoValue = info[1].strip()
                 if 'direction' in infoType:
-                    EncryptedPacket.Direction = (
-                        PlatformDiagnosticPacket_Direction.IN
-                        if 'recv' in infoValue
-                        else PlatformDiagnosticPacket_Direction.OUT
-                        if 'send' in infoValue
-                        else PlatformDiagnosticPacket_Direction.UNKNOWN
-                    )
+                    EncryptedPacket.Direction = (PlatformDiagnosticPacket_Direction.IN
+                                                 if 'recv' in infoValue else PlatformDiagnosticPacket_Direction.OUT if
+                                                 'send' in infoValue else PlatformDiagnosticPacket_Direction.UNKNOWN)
                 elif 'type' in infoType:
-                    EncryptedPacket.Type = (
-                        PlatformDiagnosticPacket_Type.JOIN_FIN_req
-                        if 'JOIN_FIN.req' in infoValue
-                        else PlatformDiagnosticPacket_Type.JOIN_FIN_rsp
-                        if 'JOIN_FIN.rsp' in infoValue
-                        else PlatformDiagnosticPacket_Type.JOIN_ENT_req
-                        if 'JOIN_ENT.ntf' in infoValue
-                        else PlatformDiagnosticPacket_Type.JOIN_ENT_rsp
-                        if 'JOIN_ENT.rsp' in infoValue
-                        else PlatformDiagnosticPacket_Type.UNKNOWN
-                    )
+                    EncryptedPacket.Type = (PlatformDiagnosticPacket_Type.JOIN_FIN_req
+                                            if 'JOIN_FIN.req' in infoValue else
+                                            PlatformDiagnosticPacket_Type.JOIN_FIN_rsp if 'JOIN_FIN.rsp' in infoValue
+                                            else PlatformDiagnosticPacket_Type.JOIN_ENT_req if 'JOIN_ENT.ntf' in
+                                            infoValue else PlatformDiagnosticPacket_Type.JOIN_ENT_rsp if 'JOIN_ENT.rsp'
+                                            in infoValue else PlatformDiagnosticPacket_Type.UNKNOWN)
                 elif 'len' in infoType:
                     bytesInEachLine = 16
                     EncryptedPacket.TLVsLength = int(infoValue)
@@ -2363,24 +2356,14 @@ class OpenThread_WpanCtl(IThci):
                     return False
 
             if listChannelMask is not None:
-                setChannelMaskCmd = (
-                    self.wpan_cmd_prefix
-                    + 'setprop Dataset:ChannelMaskPage0 '
-                    + '0x'
-                    + self.__convertLongToHex(self.__convertChannelMask(listChannelMask))
-                )
+                setChannelMaskCmd = (self.wpan_cmd_prefix + 'setprop Dataset:ChannelMaskPage0 ' + '0x' +
+                                     self.__convertLongToHex(self.__convertChannelMask(listChannelMask)))
                 if self.__sendCommand(setChannelMaskCmd)[0] == 'Fail':
                     return False
 
-            if (
-                sPSKc is not None
-                or listSecurityPolicy is not None
-                or xCommissioningSessionId is not None
-                or xTmfPort is not None
-                or xSteeringData is not None
-                or xBorderRouterLocator is not None
-                or BogusTLV is not None
-            ):
+            if (sPSKc is not None or listSecurityPolicy is not None or xCommissioningSessionId is not None or
+                    xTmfPort is not None or xSteeringData is not None or xBorderRouterLocator is not None or
+                    BogusTLV is not None):
                 setRawTLVCmd = self.wpan_cmd_prefix + 'setprop Dataset:RawTlvs '
 
             if sPSKc is not None:

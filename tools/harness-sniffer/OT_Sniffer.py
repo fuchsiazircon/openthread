@@ -25,7 +25,6 @@
 # CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
-
 ''''OpenThread Sniffer API implementation'''
 
 import os
@@ -35,6 +34,7 @@ from ISniffer import ISniffer
 
 
 class OT_Sniffer(ISniffer):
+
     def __init__(self, **kwargs):
         try:
             self.channel = kwargs.get('channel', 11)
@@ -53,7 +53,7 @@ class OT_Sniffer(ISniffer):
             if line.startswith('interface'):
                 try:
                     # e.g. interface {value=COM10:460800}{display=OpenThread Sniffer COM10}
-                    interface_port = line[line.index('value=') + 6 : line.index('}{display')]
+                    interface_port = line[line.index('value=') + 6:line.index('}{display')]
                     sniffers.append(OT_Sniffer(addressofDevice=interface_port, channel=ModuleHelper.Default_Channel))
                 except Exception as e:
                     ModuleHelper.WriteIntoDebugLogger('OT_Sniffer: [discoverSniffer] --> Error: ' + str(e))
@@ -72,7 +72,9 @@ class OT_Sniffer(ISniffer):
             # start sniffer
             self.setChannel(channelToCapture)
             p_where = subprocess.Popen(
-                'py -3 -c "import sys; print(sys.executable)"', stdout=subprocess.PIPE, shell=True,
+                'py -3 -c "import sys; print(sys.executable)"',
+                stdout=subprocess.PIPE,
+                shell=True,
             )
             # python_exe: e.g. C:\Python37\python.exe
             python_exe = p_where.stdout.readline().strip()

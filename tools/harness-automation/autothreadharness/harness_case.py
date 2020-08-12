@@ -178,8 +178,7 @@ class HarnessCase(unittest.TestCase):
         harness_info = ConfigParser.ConfigParser()
         harness_info.read('%s\\info.ini' % settings.HARNESS_HOME)
         if harness_info.has_option('Thread_Harness_Info', 'Version') and harness_info.has_option(
-            'Thread_Harness_Info', 'Mode'
-        ):
+                'Thread_Harness_Info', 'Mode'):
             harness_version = harness_info.get('Thread_Harness_Info', 'Version').rsplit(' ', 1)[1]
             harness_mode = harness_info.get('Thread_Harness_Info', 'Mode')
 
@@ -250,14 +249,13 @@ class HarnessCase(unittest.TestCase):
         harness_config = ConfigParser.ConfigParser()
         harness_config.read('%s\\Config\\Configuration.ini' % settings.HARNESS_HOME)
         if harness_config.has_option('THREAD_HARNESS_CONFIG', 'BrowserAutoNavigate') and harness_config.getboolean(
-            'THREAD_HARNESS_CONFIG', 'BrowserAutoNavigate'
-        ):
+                'THREAD_HARNESS_CONFIG', 'BrowserAutoNavigate'):
             logger.error('BrowserAutoNavigate in Configuration.ini should be False')
             raise FailError('BrowserAutoNavigate in Configuration.ini should be False')
         if settings.MIXED_DEVICE_TYPE:
-            if harness_config.has_option(
-                'THREAD_HARNESS_CONFIG', 'EnableDeviceSelection'
-            ) and not harness_config.getboolean('THREAD_HARNESS_CONFIG', 'EnableDeviceSelection'):
+            if harness_config.has_option('THREAD_HARNESS_CONFIG',
+                                         'EnableDeviceSelection') and not harness_config.getboolean(
+                                             'THREAD_HARNESS_CONFIG', 'EnableDeviceSelection'):
                 logger.error('EnableDeviceSelection in Configuration.ini should be True')
                 raise FailError('EnableDeviceSelection in Configuration.ini should be True')
 
@@ -298,15 +296,14 @@ class HarnessCase(unittest.TestCase):
             chrome_options.add_argument('--disable-extensions')
             chrome_options.add_argument('--disable-infobars')
             chrome_options.add_argument('--ignore-certificate-errors')
-            chrome_options.add_experimental_option(
-                'prefs', {'profile.managed_default_content_settings.notifications': 1}
-            )
+            chrome_options.add_experimental_option('prefs',
+                                                   {'profile.managed_default_content_settings.notifications': 1})
 
             browser = webdriver.Chrome(chrome_options=chrome_options)
             browser.set_page_load_timeout(20)
             browser.implicitly_wait(1)
-            browser.maximize_window()
             browser.get(settings.HARNESS_URL)
+            browser.maximize_window()
             self._browser = browser
             if not wait_until(lambda: 'Thread' in browser.title, 30):
                 self.assertIn('Thread', browser.title)
@@ -324,9 +321,8 @@ class HarnessCase(unittest.TestCase):
 
     def _init_rf_shield(self):
         if getattr(settings, 'SHIELD_CONTROLLER_TYPE', None) and getattr(settings, 'SHIELD_CONTROLLER_PARAMS', None):
-            self.rf_shield = get_rf_shield_controller(
-                shield_type=settings.SHIELD_CONTROLLER_TYPE, params=settings.SHIELD_CONTROLLER_PARAMS
-            )
+            self.rf_shield = get_rf_shield_controller(shield_type=settings.SHIELD_CONTROLLER_TYPE,
+                                                      params=settings.SHIELD_CONTROLLER_PARAMS)
         else:
             self.rf_shield = None
 
@@ -513,18 +509,15 @@ class HarnessCase(unittest.TestCase):
             selected_hw_num = selected_hw_num - 1
 
         devices = [
-            device
-            for device in settings.GOLDEN_DEVICES
-            if not self.history.is_bad_golden_device(device[0])
-            and not (settings.DUT_DEVICE and device[0] == settings.DUT_DEVICE[0])
+            device for device in settings.GOLDEN_DEVICES if not self.history.is_bad_golden_device(device[0]) and
+            not (settings.DUT_DEVICE and device[0] == settings.DUT_DEVICE[0])
         ]
         logger.info('Available golden devices: %s', json.dumps(devices, indent=2))
 
         shield_devices = [
-            shield_device
-            for shield_device in settings.SHIELD_GOLDEN_DEVICES
-            if not self.history.is_bad_golden_device(shield_device[0])
-            and not (settings.DUT2_DEVICE and shield_device[0] == settings.DUT2_DEVICE[0])
+            shield_device for shield_device in settings.SHIELD_GOLDEN_DEVICES
+            if not self.history.is_bad_golden_device(shield_device[0]) and
+            not (settings.DUT2_DEVICE and shield_device[0] == settings.DUT2_DEVICE[0])
         ]
         logger.info('Available shield golden devices: %s', json.dumps(shield_devices, indent=2))
         golden_devices_required = self.golden_devices_required
@@ -532,7 +525,6 @@ class HarnessCase(unittest.TestCase):
         dut_device = ()
         if settings.DUT_DEVICE:
             dut_device = settings.DUT_DEVICE
-
         """check if test case needs to use RF-shield box and its device order in Testbed page
         Two parameters case_need_shield & device_order should be set in the case script
         according to the requires: https://openthread.io/certification/test-cases#rf_shielding
@@ -617,10 +609,8 @@ class HarnessCase(unittest.TestCase):
                                 matched = True
                                 break
                             for device_item in shield_devices:
-                                if (
-                                    device_order_item[0] == mixed_device_item[0]
-                                    and mixed_device_item[1] == device_item[1]
-                                ):
+                                if (device_order_item[0] == mixed_device_item[0] and
+                                        mixed_device_item[1] == device_item[1]):
                                     golden_device_candidates.append(device_item)
                                     shield_devices.remove(device_item)
                                     matched = True
@@ -633,10 +623,8 @@ class HarnessCase(unittest.TestCase):
                                 matched = True
                                 break
                             for device_item in devices:
-                                if (
-                                    device_order_item[0] == mixed_device_item[0]
-                                    and mixed_device_item[1] == device_item[1]
-                                ):
+                                if (device_order_item[0] == mixed_device_item[0] and
+                                        mixed_device_item[1] == device_item[1]):
                                     golden_device_candidates.append(device_item)
                                     devices.remove(device_item)
                                     matched = True
@@ -760,8 +748,8 @@ class HarnessCase(unittest.TestCase):
                 self._connect_devices()
                 button_next = browser.find_element_by_id('nextBtn')
                 if not wait_until(
-                    lambda: 'disabled' not in button_next.get_attribute('class'),
-                    times=(30 + 4 * number_of_devices_to_add),
+                        lambda: 'disabled' not in button_next.get_attribute('class'),
+                        times=(30 + 4 * number_of_devices_to_add),
                 ):
                     bad_ones = []
                     selected_hw_set = test_bed.find_elements_by_class_name('selected-hw')
@@ -834,6 +822,15 @@ class HarnessCase(unittest.TestCase):
         finder = re.compile(r'.*\b' + case + r'\b')
         finder_dotted = re.compile(r'.*\b' + case.replace(' ', r'\.') + r'\b')
         for elem in elems:
+            # elem.txt might be null when the required reference devices could
+            # not be met (either due to the quantity or the type) for specific test.
+            # perform() will throw exceptions if elem.text is null since Chrome
+            # and chromedriver 80. If elem is not shown in current case list
+            # window, move_to_element() will not work either.
+            if not elem.text:
+                continue
+            # execute a javascript to scroll the window to the elem
+            self._browser.execute_script('arguments[0].scrollIntoView();', elem)
             action_chains = ActionChains(self._browser)
             action_chains.move_to_element(elem)
             action_chains.perform()
@@ -920,9 +917,9 @@ class HarnessCase(unittest.TestCase):
                 if 'SUCCESS: The process "dumpcap.exe" with PID ' in lines:
                     logger.info('Tshark should be ended now, lets wait at most 30 seconds.')
                     if not wait_until(lambda: 'tshark.exe' not in subprocess.check_output('tasklist'), 30):
-                        res = subprocess.check_output(
-                            'taskkill /t /f /im tshark.exe', stderr=subprocess.STDOUT, shell=True
-                        )
+                        res = subprocess.check_output('taskkill /t /f /im tshark.exe',
+                                                      stderr=subprocess.STDOUT,
+                                                      shell=True)
                         logger.info(res)
 
         # Wait until case really stopped

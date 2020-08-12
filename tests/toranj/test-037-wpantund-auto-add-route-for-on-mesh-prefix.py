@@ -61,9 +61,7 @@ def verify_interface_routes(node, route_list):
             if (node_route.route_prefix, node_route.prefix_len, node_route.metric) == route:
                 break
         else:
-            raise wpan.VerifyError(
-                'Did not find route {} on node {}'.format(route, node)
-            )
+            raise wpan.VerifyError('Did not find route {} on node {}'.format(route, node))
 
 
 # -----------------------------------------------------------------------------------------------------------------------
@@ -178,7 +176,6 @@ wpan.verify_within(check_routes_on_r1_is_empty, WAIT_TIME)
 
 r1.set(wpan.WPAN_DAEMON_OFF_MESH_ROUTE_AUTO_ADD_ON_INTERFACE, 'true')
 verify(r1.get(wpan.WPAN_DAEMON_OFF_MESH_ROUTE_AUTO_ADD_ON_INTERFACE) == 'true')
-
 
 r2.add_route(ROUTE5, prefix_len=LEN5, priority=MEDIUM_PRIORITY)
 r2.add_route(ROUTE4, prefix_len=LEN4, priority=MEDIUM_PRIORITY)

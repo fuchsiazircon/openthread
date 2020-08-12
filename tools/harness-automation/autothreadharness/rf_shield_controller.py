@@ -33,12 +33,12 @@ import logging
 import serial
 import time
 
-
 ABC = abc.ABC if sys.version_info >= (3, 4) else abc.ABCMeta('ABC', (), {})
 logger = logging.getLogger(__name__)
 
 
 class RfShieldController(ABC):
+
     @abc.abstractmethod
     def shield(self):
         pass
@@ -57,6 +57,7 @@ class RfShieldController(ABC):
 
 
 class RfSwitchController(RfShieldController):
+
     def __init__(self, channel, port):
         self._channel = channel
         self._port = port

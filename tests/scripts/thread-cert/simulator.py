@@ -48,12 +48,11 @@ def dbg_print(*args):
 
 
 class BaseSimulator(object):
+
     def __init__(self):
         self._nodes = {}
         self.commissioning_messages = {}
-        self._payload_parse_factory = mesh_cop.MeshCopCommandFactory(
-            mesh_cop.create_default_mesh_cop_tlv_factories()
-        )
+        self._payload_parse_factory = mesh_cop.MeshCopCommandFactory(mesh_cop.create_default_mesh_cop_tlv_factories())
         self._mesh_cop_msg_set = mesh_cop.create_mesh_cop_message_type_set()
 
     def __del__(self):
@@ -81,18 +80,17 @@ class BaseSimulator(object):
             if not node:
                 continue
             for (
-                direction,
-                type,
-                payload,
+                    direction,
+                    type,
+                    payload,
             ) in node.read_cert_messages_in_commissioning_log():
                 if direction == b'send':
-                    msg = self._payload_parse_factory.parse(
-                        type.decode("utf-8"), io.BytesIO(payload)
-                    )
+                    msg = self._payload_parse_factory.parse(type.decode("utf-8"), io.BytesIO(payload))
                     self.commissioning_messages[nodeid].append(msg)
 
 
 class RealTime(BaseSimulator):
+
     def __init__(self):
         super(RealTime, self).__init__()
         self._sniffer = config.create_default_thread_sniffer()
@@ -103,11 +101,12 @@ class RealTime(BaseSimulator):
 
     def get_messages_sent_by(self, nodeid):
         messages = self._sniffer.get_messages_sent_by(nodeid).messages
-        ret = message.MessagesSet(
-            messages, self.commissioning_messages[nodeid]
-        )
+        ret = message.MessagesSet(messages, self.commissioning_messages[nodeid])
         self.commissioning_messages[nodeid] = []
         return ret
+
+    def now(self):
+        return time.time()
 
     def go(self, duration, nodeid=None):
         time.sleep(duration)
@@ -134,10 +133,10 @@ class VirtualTime(BaseSimulator):
     BASE_PORT = 9000
     MAX_NODES = 34
     MAX_MESSAGE = 1024
-    END_OF_TIME = 0x7FFFFFFF
+    END_OF_TIME = float('inf')
     PORT_OFFSET = int(os.getenv('PORT_OFFSET', '0'))
 
-    BLOCK_TIMEOUT = 4
+    BLOCK_TIMEOUT = 10
 
     RADIO_ONLY = os.getenv('RADIO_DEVICE') is not None
     NCP_SIM = os.getenv('NODE_TYPE', 'sim') == 'ncp-sim'
@@ -174,14 +173,16 @@ class VirtualTime(BaseSimulator):
         self.sock.close()
         self.sock = None
 
-    def _add_message(self, nodeid, message):
+    def _add_message(self, nodeid, message_obj):
         addr = ('127.0.0.1', self.port + nodeid)
 
         # Ignore any exceptions
         try:
-            messages = self._message_factory.create(io.BytesIO(message))
+            messages = self._message_factory.create(io.BytesIO(message_obj))
             self.devices[addr]['msgs'] += messages
 
+        except message.DropPacketException:
+            print('Drop current packet because it cannot be handled in test scripts')
         except Exception as e:
             # Just print the exception to the console
             print("EXCEPTION: %s" % e)
@@ -207,9 +208,7 @@ class VirtualTime(BaseSimulator):
         messages = self.devices[addr]['msgs']
         self.devices[addr]['msgs'] = []
 
-        ret = message.MessagesSet(
-            messages, self.commissioning_messages[nodeid]
-        )
+        ret = message.MessagesSet(messages, self.commissioning_messages[nodeid])
         self.commissioning_messages[nodeid] = []
         return ret
 
@@ -239,14 +238,8 @@ class VirtualTime(BaseSimulator):
     def receive_events(self):
         """ Receive events until all devices are asleep. """
         while True:
-            if (
-                self.current_event
-                or len(self.awake_devices)
-                or (
-                    self._next_event_time() > self._pause_time
-                    and self.current_nodeid
-                )
-            ):
+            if (self.current_event or len(self.awake_devices) or
+                (self._next_event_time() > self._pause_time and self.current_nodeid)):
                 self.sock.settimeout(self.BLOCK_TIMEOUT)
                 try:
                     msg, addr = self.sock.recvfrom(self.MAX_MESSAGE)
@@ -311,10 +304,7 @@ class VirtualTime(BaseSimulator):
 
                 self.awake_devices.discard(addr)
 
-                if (
-                    self.current_event
-                    and self.current_event[self.EVENT_ADDR] == addr
-                ):
+                if (self.current_event and self.current_event[self.EVENT_ADDR] == addr):
                     # print "Done\t", self.current_event
                     self.current_event = None
 
@@ -335,9 +325,7 @@ class VirtualTime(BaseSimulator):
                         # print "-- Enqueue\t", event
                         bisect.insort(self.event_queue, event)
 
-                self._pcap.append(
-                    data, (event_time // 1000000, event_time % 1000000)
-                )
+                self._pcap.append(data, (event_time // 1000000, event_time % 1000000))
                 self._add_message(addr[1] - self.port, data)
 
                 # add radio transmit done events to event queue
@@ -461,13 +449,14 @@ class VirtualTime(BaseSimulator):
                 continue
             dbg_print('syncing', addr, elapsed)
             self.devices[addr]['time'] = self.current_time
-            message = struct.pack(
-                '=QBH', elapsed, self.OT_SIM_EVENT_ALARM_FIRED, 0
-            )
+            message = struct.pack('=QBH', elapsed, self.OT_SIM_EVENT_ALARM_FIRED, 0)
             self._send_message(message, addr)
             self.awake_devices.add(addr)
             self.receive_events()
         self.awake_devices.clear()
+
+    def now(self):
+        return self.current_time / 1000000
 
     def go(self, duration, nodeid=None):
         assert self.current_time == self._pause_time

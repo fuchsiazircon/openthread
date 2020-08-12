@@ -27,7 +27,6 @@
 # POSSIBILITY OF SUCH DAMAGE.
 #
 
-
 import ConfigParser
 import argparse
 import fnmatch
@@ -85,10 +84,8 @@ class SimpleTestResult(unittest.TestResult):
         # create start up script if auto reboot enabled
         if self.auto_reboot_args:
             test.auto_reboot = True
-            os.system(
-                'echo %s > "%s"'
-                % (' '.join(self.auto_reboot_args + ['-c', test.__class__.__name__]), RESUME_SCRIPT_PATH)
-            )
+            os.system('echo %s > "%s"' %
+                      (' '.join(self.auto_reboot_args + ['-c', test.__class__.__name__]), RESUME_SCRIPT_PATH))
 
         # record start timestamp
         self.started = time.strftime('%Y-%m-%dT%H:%M:%S')
@@ -229,8 +226,7 @@ def discover(
     harness_info = ConfigParser.ConfigParser()
     harness_info.read('%s\\info.ini' % settings.HARNESS_HOME)
     if harness_info.has_option('Thread_Harness_Info', 'Version') and harness_info.has_option(
-        'Thread_Harness_Info', 'Mode'
-    ):
+            'Thread_Harness_Info', 'Mode'):
         harness_version = harness_info.get('Thread_Harness_Info', 'Version').rsplit(' ', 1)[1]
         harness_mode = harness_info.get('Thread_Harness_Info', 'Mode')
 
@@ -247,7 +243,7 @@ def discover(
         discovered = unittest.defaultTestLoader.discover('cases_R140', pattern)
 
     if names and continue_from:
-        names = names[names.index(continue_from) :]
+        names = names[names.index(continue_from):]
 
     for s1 in discovered:
         for s2 in s1:
@@ -267,12 +263,10 @@ def discover(
                     continue
 
                 # skip cases
-                if case_name in log.keys():
-                    if (
-                        (log[case_name]['passed'] and ('p' in skip))
-                        or (log[case_name]['passed'] is False and ('f' in skip))
-                        or (log[case_name]['passed'] is None and ('e' in skip))
-                    ):
+                if case_name in log:
+                    if ((log[case_name]['passed'] and ('p' in skip)) or
+                        (log[case_name]['passed'] is False and ('f' in skip)) or (log[case_name]['passed'] is None and
+                                                                                  ('e' in skip))):
                         logger.warning('case[%s] skipped for its status[%s]', case_name, log[case_name]['passed'])
                         continue
 
@@ -291,9 +285,8 @@ def discover(
 
                 # max devices
                 if max_devices and case.golden_devices_required > max_devices:
-                    logger.warning(
-                        'case[%s] skipped for exceeding max golden devices allowed[%d]', case_name, max_devices
-                    )
+                    logger.warning('case[%s] skipped for exceeding max golden devices allowed[%d]', case_name,
+                                   max_devices)
                     continue
 
                 suite.addTest(case)
@@ -338,20 +331,30 @@ def discover(
 
 def main():
     parser = argparse.ArgumentParser(description='Thread harness test case runner')
-    parser.add_argument(
-        '--auto-reboot', '-a', action='store_true', default=False, help='restart system when harness service die'
-    )
-    parser.add_argument(
-        'names', metavar='NAME', type=str, nargs='*', default=None, help='test case name, omit to test all'
-    )
-    parser.add_argument(
-        '--blacklist', '-b', metavar='BLACKLIST_FILE', type=str, help='file to list test cases to skip', default=None
-    )
+    parser.add_argument('--auto-reboot',
+                        '-a',
+                        action='store_true',
+                        default=False,
+                        help='restart system when harness service die')
+    parser.add_argument('names',
+                        metavar='NAME',
+                        type=str,
+                        nargs='*',
+                        default=None,
+                        help='test case name, omit to test all')
+    parser.add_argument('--blacklist',
+                        '-b',
+                        metavar='BLACKLIST_FILE',
+                        type=str,
+                        help='file to list test cases to skip',
+                        default=None)
     parser.add_argument('--continue-from', '-c', type=str, default=None, help='first case to test')
     parser.add_argument('--delete-history', '-d', action='store_true', default=False, help='clear history on startup')
-    parser.add_argument(
-        '--keep-explorer', '-e', action='store_true', default=False, help='do not restart explorer.exe at the end'
-    )
+    parser.add_argument('--keep-explorer',
+                        '-e',
+                        action='store_true',
+                        default=False,
+                        help='do not restart explorer.exe at the end')
     parser.add_argument('--name-greps', '-g', action='append', default=None, help='grep case by names')
     parser.add_argument('--list-file', '-i', type=str, default=None, help='file to list cases names to test')
     parser.add_argument(
@@ -372,13 +375,18 @@ def main():
         default=settings.OUTPUT_PATH + '\\result.json',
         help='file to store and read current status',
     )
-    parser.add_argument(
-        '--pattern', '-p', metavar='PATTERN', type=str, help='file name pattern, default to "*.py"', default='*.py'
-    )
+    parser.add_argument('--pattern',
+                        '-p',
+                        metavar='PATTERN',
+                        type=str,
+                        help='file name pattern, default to "*.py"',
+                        default='*.py')
     parser.add_argument('--rerun-fails', '-r', type=int, default=0, help='number of times to rerun failed test cases')
-    parser.add_argument(
-        '--add-all-devices', '-t', action='store_true', default=False, help='add all devices to the test bed'
-    )
+    parser.add_argument('--add-all-devices',
+                        '-t',
+                        action='store_true',
+                        default=False,
+                        help='add all devices to the test bed')
     parser.add_argument('--max-devices', '-u', type=int, default=0, help='max golden devices allowed')
 
     args = vars(parser.parse_args())

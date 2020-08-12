@@ -26,7 +26,6 @@
 #  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 #  POSSIBILITY OF SUCH DAMAGE.
 #
-
 """ Module to provide codec utilities for .pcap formatters. """
 
 import struct
@@ -81,6 +80,7 @@ class PcapCodec(object):
         pkt = self.encode_frame(frame, *timestamp)
         self._pcap_file.write(pkt)
         self._pcap_file.flush()
+        return pkt
 
     def __del__(self):
         self._pcap_file.close()

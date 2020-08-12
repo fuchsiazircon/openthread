@@ -39,9 +39,7 @@ import network_data
 
 
 def convert_route_to_bytearray(route):
-    return struct.pack(
-        ">HB", route.border_router_16, ((route.prf & 0x03) << 6)
-    )
+    return struct.pack(">HB", route.border_router_16, ((route.prf & 0x03) << 6))
 
 
 def convert_routes_to_bytearray(routes):
@@ -60,13 +58,9 @@ def convert_border_router_to_bytearray(border_router):
     data = struct.pack(
         ">HBB",
         border_router.border_router_16,
-        (border_router.o & 0x01)
-        | ((border_router.r & 0x01) << 1)
-        | ((border_router.c & 0x01) << 2)
-        | ((border_router.d & 0x01) << 3)
-        | ((border_router.s & 0x01) << 4)
-        | ((border_router.p & 0x01) << 5)
-        | ((border_router.prf & 0x03) << 6),
+        (border_router.o & 0x01) | ((border_router.r & 0x01) << 1) | ((border_router.c & 0x01) << 2) |
+        ((border_router.d & 0x01) << 3) | ((border_router.s & 0x01) << 4) | ((border_router.p & 0x01) << 5) |
+        ((border_router.prf & 0x03) << 6),
         ((border_router.n & 0x01) << 7),
     )
 
@@ -74,9 +68,7 @@ def convert_border_router_to_bytearray(border_router):
 
 
 def convert_lowpan_id_to_bytearray(lowpan_id):
-    return bytearray(
-        [lowpan_id.cid | (lowpan_id.c << 4), lowpan_id.context_length]
-    )
+    return bytearray([lowpan_id.cid | (lowpan_id.c << 4), lowpan_id.context_length])
 
 
 def convert_prefix_sub_tlvs_to_bytearray(sub_tlvs):
@@ -124,16 +116,12 @@ def convert_service_sub_tlvs_to_bytearray(sub_tlvs):
 
 
 def convert_service_to_bytearray(service):
-    return (
-        struct.pack(
-            ">BLB",
-            ((service.t & 0x01) << 7) | ((service.id) & 0x0F),
-            service.enterprise_number,
-            service.service_data_length,
-        )
-        + service.service_data
-        + convert_service_sub_tlvs_to_bytearray(service.sub_tlvs)
-    )
+    return (struct.pack(
+        ">BLB",
+        ((service.t & 0x01) << 7) | ((service.id) & 0x0F),
+        service.enterprise_number,
+        service.service_data_length,
+    ) + service.service_data + convert_service_sub_tlvs_to_bytearray(service.sub_tlvs))
 
 
 def any_border_router_16():
@@ -171,12 +159,7 @@ def any_prefix(prefix_length=None):
     if prefix_length is None:
         prefix_length = any_prefix_length()
 
-    return bytearray(
-        [
-            random.getrandbits(8)
-            for _ in range(int(math.ceil(prefix_length / 8)))
-        ]
-    )
+    return bytearray([random.getrandbits(8) for _ in range(int(math.ceil(prefix_length / 8)))])
 
 
 def any_p():
@@ -231,9 +214,7 @@ def any_border_router():
 
 
 def any_lowpan_id():
-    return network_data.LowpanId(
-        any_c(), any_cid(), any_context_length(), any_stable()
-    )
+    return network_data.LowpanId(any_c(), any_cid(), any_context_length(), any_stable())
 
 
 def any_prefix_sub_tlvs():
@@ -283,9 +264,7 @@ def any_server_data(data_length=None):
 
 
 def any_server():
-    return network_data.Server(
-        any_server_16(), any_server_data(), any_stable()
-    )
+    return network_data.Server(any_server_16(), any_server_data(), any_stable())
 
 
 def any_service_sub_tlvs():
@@ -305,8 +284,8 @@ def any_stable():
 
 
 class TestRoute(unittest.TestCase):
-    def test_should_return_border_router_16_value_when_border_router_16_property_is_called(
-            self):
+
+    def test_should_return_border_router_16_value_when_border_router_16_property_is_called(self):
         # GIVEN
         border_router_16 = any_border_router_16()
 
@@ -332,18 +311,15 @@ class TestRoute(unittest.TestCase):
 
 
 class TestRouteFactory(unittest.TestCase):
-    def test_should_create_Route_from_bytearray_when_parse_method_is_called(
-        self
-    ):
+
+    def test_should_create_Route_from_bytearray_when_parse_method_is_called(self):
         # GIVEN
         border_router_16 = any_border_router_16()
         prf = any_prf()
 
         factory = network_data.RouteFactory()
 
-        data = convert_route_to_bytearray(
-            network_data.Route(border_router_16, prf)
-        )
+        data = convert_route_to_bytearray(network_data.Route(border_router_16, prf))
 
         # WHEN
         actual_route = factory.parse(io.BytesIO(data), None)
@@ -355,8 +331,8 @@ class TestRouteFactory(unittest.TestCase):
 
 
 class TestRoutesFactory(unittest.TestCase):
-    def test_should_create_Route_list_from_bytearray_when_parse_method_is_called(
-            self):
+
+    def test_should_create_Route_list_from_bytearray_when_parse_method_is_called(self):
         # GIVEN
         routes = any_routes()
 
@@ -372,6 +348,7 @@ class TestRoutesFactory(unittest.TestCase):
 
 
 class TestHasRoute(unittest.TestCase):
+
     def test_should_return_routes_value_when_routes_property_is_called(self):
         # GIVEN
         routes = any_routes()
@@ -398,16 +375,13 @@ class TestHasRoute(unittest.TestCase):
 
 
 class TestHasRouteFactory(unittest.TestCase):
-    def test_should_create_HasRoute_from_bytearray_when_parse_method_is_called(
-        self
-    ):
+
+    def test_should_create_HasRoute_from_bytearray_when_parse_method_is_called(self):
         # GIVEN
         routes = any_routes()
         stable = any_stable()
 
-        factory = network_data.HasRouteFactory(
-            network_data.RoutesFactory(network_data.RouteFactory())
-        )
+        factory = network_data.HasRouteFactory(network_data.RoutesFactory(network_data.RouteFactory()))
 
         data = convert_routes_to_bytearray(routes)
 
@@ -424,9 +398,8 @@ class TestHasRouteFactory(unittest.TestCase):
 
 
 class TestPrefix(unittest.TestCase):
-    def test_should_return_domain_id_value_when_domain_id_property_is_called(
-        self
-    ):
+
+    def test_should_return_domain_id_value_when_domain_id_property_is_called(self):
         # GIVEN
         domain_id = any_domain_id()
 
@@ -444,8 +417,7 @@ class TestPrefix(unittest.TestCase):
         # THEN
         self.assertEqual(domain_id, actual_domain_id)
 
-    def test_should_return_prefix_length_value_when_prefix_length_property_is_called(
-            self):
+    def test_should_return_prefix_length_value_when_prefix_length_property_is_called(self):
         # GIVEN
         prefix_length = any_prefix_length()
 
@@ -481,9 +453,7 @@ class TestPrefix(unittest.TestCase):
         # THEN
         self.assertEqual(prefix, actual_prefix)
 
-    def test_should_return_sub_tlvs_value_when_sub_tlvs_property_is_called(
-        self
-    ):
+    def test_should_return_sub_tlvs_value_when_sub_tlvs_property_is_called(self):
         # GIVEN
         sub_tlvs = any_prefix_sub_tlvs()
 
@@ -521,15 +491,12 @@ class TestPrefix(unittest.TestCase):
 
 
 class TestPrefixSubTlvsFactory(unittest.TestCase):
-    def test_should_create_SubTlvs_from_bytearray_when_parse_method_is_called(
-        self
-    ):
+
+    def test_should_create_SubTlvs_from_bytearray_when_parse_method_is_called(self):
         # GIVEN
         sub_tlvs = any_prefix_sub_tlvs()
 
-        factory = network_data.PrefixSubTlvsFactory(
-            config.create_default_network_data_prefix_sub_tlvs_factories()
-        )
+        factory = network_data.PrefixSubTlvsFactory(config.create_default_network_data_prefix_sub_tlvs_factories())
 
         data = convert_prefix_sub_tlvs_to_bytearray(sub_tlvs)
 
@@ -542,24 +509,17 @@ class TestPrefixSubTlvsFactory(unittest.TestCase):
 
 
 class TestPrefixFactory(unittest.TestCase):
-    def test_should_create_Prefix_from_bytearray_when_parse_method_is_called(
-        self
-    ):
+
+    def test_should_create_Prefix_from_bytearray_when_parse_method_is_called(self):
         # GIVEN
         domain_id = any_domain_id()
         prefix_length = any_prefix_length()
         prefix = any_prefix(prefix_length)
         sub_tlvs = any_prefix_sub_tlvs()
 
-        factory = network_data.PrefixFactory(
-            config.create_default_network_data_prefix_sub_tlvs_factory()
-        )
+        factory = network_data.PrefixFactory(config.create_default_network_data_prefix_sub_tlvs_factory())
 
-        data = (
-            bytearray([domain_id, prefix_length])
-            + prefix
-            + convert_prefix_sub_tlvs_to_bytearray(sub_tlvs)
-        )
+        data = (bytearray([domain_id, prefix_length]) + prefix + convert_prefix_sub_tlvs_to_bytearray(sub_tlvs))
 
         message_info = common.MessageInfo()
 
@@ -575,8 +535,8 @@ class TestPrefixFactory(unittest.TestCase):
 
 
 class TestBorderRouter(unittest.TestCase):
-    def test_should_return_border_router_16_value_when_border_router_16_property_is_called(
-            self):
+
+    def test_should_return_border_router_16_value_when_border_router_16_property_is_called(self):
         # GIVEN
         border_router_16 = any_border_router_16()
 
@@ -808,8 +768,8 @@ class TestBorderRouter(unittest.TestCase):
 
 
 class TestBorderRouterFactory(unittest.TestCase):
-    def test_should_create_BorderRouter_from_bytearray_when_parse_method_is_called(
-            self):
+
+    def test_should_create_BorderRouter_from_bytearray_when_parse_method_is_called(self):
         # GIVEN
         border_router_16 = any_border_router_16()
         prf = any_prf()
@@ -825,10 +785,7 @@ class TestBorderRouterFactory(unittest.TestCase):
         factory = network_data.BorderRouterFactory()
 
         data = convert_border_router_to_bytearray(
-            network_data.BorderRouter(
-                border_router_16, prf, p, s, d, c, r, o, n, stable
-            )
-        )
+            network_data.BorderRouter(border_router_16, prf, p, s, d, c, r, o, n, stable))
 
         message_info = common.MessageInfo()
         message_info.stable = stable
@@ -837,12 +794,8 @@ class TestBorderRouterFactory(unittest.TestCase):
         actual_border_router = factory.parse(io.BytesIO(data), message_info)
 
         # THEN
-        self.assertTrue(
-            isinstance(actual_border_router, network_data.BorderRouter)
-        )
-        self.assertEqual(
-            border_router_16, actual_border_router.border_router_16
-        )
+        self.assertTrue(isinstance(actual_border_router, network_data.BorderRouter))
+        self.assertEqual(border_router_16, actual_border_router.border_router_16)
         self.assertEqual(prf, actual_border_router.prf)
         self.assertEqual(p, actual_border_router.p)
         self.assertEqual(s, actual_border_router.s)
@@ -855,13 +808,12 @@ class TestBorderRouterFactory(unittest.TestCase):
 
 
 class TestLowpanId(unittest.TestCase):
+
     def test_should_return_c_value_when_c_property_is_called(self):
         # GIVEN
         c = any_c()
 
-        lowpan_id = network_data.LowpanId(
-            c, any_cid(), any_context_length(), any_stable()
-        )
+        lowpan_id = network_data.LowpanId(c, any_cid(), any_context_length(), any_stable())
 
         # WHEN
         actual_c = lowpan_id.c
@@ -873,9 +825,7 @@ class TestLowpanId(unittest.TestCase):
         # GIVEN
         cid = any_cid()
 
-        lowpan_id = network_data.LowpanId(
-            any_c(), cid, any_context_length(), any_stable()
-        )
+        lowpan_id = network_data.LowpanId(any_c(), cid, any_context_length(), any_stable())
 
         # WHEN
         actual_cid = lowpan_id.cid
@@ -883,14 +833,11 @@ class TestLowpanId(unittest.TestCase):
         # THEN
         self.assertEqual(cid, actual_cid)
 
-    def test_should_return_context_length_value_when_context_length_property_is_called(
-            self):
+    def test_should_return_context_length_value_when_context_length_property_is_called(self):
         # GIVEN
         context_length = any_context_length()
 
-        lowpan_id = network_data.LowpanId(
-            any_c(), any_cid(), context_length, any_stable()
-        )
+        lowpan_id = network_data.LowpanId(any_c(), any_cid(), context_length, any_stable())
 
         # WHEN
         actual_context_length = lowpan_id.context_length
@@ -902,9 +849,7 @@ class TestLowpanId(unittest.TestCase):
         # GIVEN
         stable = any_stable()
 
-        lowpan_id = network_data.LowpanId(
-            any_c(), any_cid(), any_context_length(), stable
-        )
+        lowpan_id = network_data.LowpanId(any_c(), any_cid(), any_context_length(), stable)
 
         # WHEN
         actual_stable = lowpan_id.stable
@@ -914,9 +859,8 @@ class TestLowpanId(unittest.TestCase):
 
 
 class TestLowpanIdFactory(unittest.TestCase):
-    def test_should_create_LowpanId_from_bytearray_when_parse_method_is_called(
-        self
-    ):
+
+    def test_should_create_LowpanId_from_bytearray_when_parse_method_is_called(self):
         # GIVEN
         c = any_c()
         cid = any_cid()
@@ -925,9 +869,7 @@ class TestLowpanIdFactory(unittest.TestCase):
 
         factory = network_data.LowpanIdFactory()
 
-        data = convert_lowpan_id_to_bytearray(
-            network_data.LowpanId(c, cid, context_length, stable)
-        )
+        data = convert_lowpan_id_to_bytearray(network_data.LowpanId(c, cid, context_length, stable))
 
         message_info = common.MessageInfo()
         message_info.stable = stable
@@ -943,6 +885,7 @@ class TestLowpanIdFactory(unittest.TestCase):
 
 
 class TestService(unittest.TestCase):
+
     def test_should_return_t_value_when_t_property_is_called(self):
         # GIVEN
         t = any_t()
@@ -983,8 +926,7 @@ class TestService(unittest.TestCase):
         # THEN
         self.assertEqual(_id, actual_id)
 
-    def test_should_return_enterprise_number_value_when_enterprise_number_property_is_called(
-            self):
+    def test_should_return_enterprise_number_value_when_enterprise_number_property_is_called(self):
         # GIVEN
         enterprise_number = any_enterprise_number()
 
@@ -1004,8 +946,7 @@ class TestService(unittest.TestCase):
         # THEN
         self.assertEqual(enterprise_number, actual_enterprise_number)
 
-    def test_should_return_service_data_length_value_when_service_data_length_property_is_called(
-            self):
+    def test_should_return_service_data_length_value_when_service_data_length_property_is_called(self):
         # GIVEN
         service_data_length = any_service_data_length()
 
@@ -1025,8 +966,7 @@ class TestService(unittest.TestCase):
         # THEN
         self.assertEqual(service_data_length, actual_service_data_length)
 
-    def test_should_return_service_data_value_when_service_data_property_is_called(
-            self):
+    def test_should_return_service_data_value_when_service_data_property_is_called(self):
         # GIVEN
         service_data = any_service_data()
 
@@ -1046,9 +986,7 @@ class TestService(unittest.TestCase):
         # THEN
         self.assertEqual(service_data, actual_service_data)
 
-    def test_should_return_sub_tlvs_value_when_sub_tlvs_property_is_called(
-        self
-    ):
+    def test_should_return_sub_tlvs_value_when_sub_tlvs_property_is_called(self):
         # GIVEN
         sub_tlvs = any_service_sub_tlvs()
 
@@ -1090,15 +1028,12 @@ class TestService(unittest.TestCase):
 
 
 class TestServiceSubTlvsFactory(unittest.TestCase):
-    def test_should_create_SubTlvs_from_bytearray_when_parse_method_is_called(
-        self
-    ):
+
+    def test_should_create_SubTlvs_from_bytearray_when_parse_method_is_called(self):
         # GIVEN
         sub_tlvs = any_service_sub_tlvs()
 
-        factory = network_data.ServiceSubTlvsFactory(
-            config.create_default_network_data_service_sub_tlvs_factories()
-        )
+        factory = network_data.ServiceSubTlvsFactory(config.create_default_network_data_service_sub_tlvs_factories())
 
         data = convert_service_sub_tlvs_to_bytearray(sub_tlvs)
 
@@ -1111,9 +1046,8 @@ class TestServiceSubTlvsFactory(unittest.TestCase):
 
 
 class TestServiceFactory(unittest.TestCase):
-    def test_should_create_Service_from_bytearray_when_parse_method_is_called(
-        self
-    ):
+
+    def test_should_create_Service_from_bytearray_when_parse_method_is_called(self):
         # GIVEN
         t = any_t()
         _id = any_id()
@@ -1123,9 +1057,7 @@ class TestServiceFactory(unittest.TestCase):
         sub_tlvs = any_service_sub_tlvs()
         stable = any_stable()
 
-        factory = network_data.ServiceFactory(
-            config.create_default_network_data_service_sub_tlvs_factory()
-        )
+        factory = network_data.ServiceFactory(config.create_default_network_data_service_sub_tlvs_factory())
 
         data = convert_service_to_bytearray(
             network_data.Service(
@@ -1136,8 +1068,7 @@ class TestServiceFactory(unittest.TestCase):
                 service_data,
                 sub_tlvs,
                 stable,
-            )
-        )
+            ))
 
         message_info = common.MessageInfo()
         message_info.stable = stable
@@ -1150,23 +1081,18 @@ class TestServiceFactory(unittest.TestCase):
         self.assertEqual(t, actual_service.t)
         self.assertEqual(_id, actual_service.id)
         self.assertEqual(enterprise_number, actual_service.enterprise_number)
-        self.assertEqual(
-            service_data_length, actual_service.service_data_length
-        )
+        self.assertEqual(service_data_length, actual_service.service_data_length)
         self.assertEqual(service_data, actual_service.service_data)
         self.assertEqual(sub_tlvs, actual_service.sub_tlvs)
 
 
 class TestServer(unittest.TestCase):
-    def test_should_return_server_16_value_when_server_16_property_is_called(
-        self
-    ):
+
+    def test_should_return_server_16_value_when_server_16_property_is_called(self):
         # GIVEN
         server_16 = any_server_16()
 
-        server = network_data.Server(
-            server_16, any_server_data(), any_stable()
-        )
+        server = network_data.Server(server_16, any_server_data(), any_stable())
 
         # WHEN
         actual_server_16 = server.server_16
@@ -1174,14 +1100,11 @@ class TestServer(unittest.TestCase):
         # THEN
         self.assertEqual(server_16, actual_server_16)
 
-    def test_should_return_server_data_value_when_server_data_property_is_called(
-            self):
+    def test_should_return_server_data_value_when_server_data_property_is_called(self):
         # GIVEN
         server_data = any_server_data()
 
-        server = network_data.Server(
-            any_server_16(), server_data, any_stable()
-        )
+        server = network_data.Server(any_server_16(), server_data, any_stable())
 
         # WHEN
         actual_server_data = server.server_data
@@ -1193,9 +1116,7 @@ class TestServer(unittest.TestCase):
         # GIVEN
         stable = any_stable()
 
-        server = network_data.Server(
-            any_server_16(), any_server_data(), stable
-        )
+        server = network_data.Server(any_server_16(), any_server_data(), stable)
 
         # WHEN
         actual_stable = server.stable
@@ -1205,9 +1126,8 @@ class TestServer(unittest.TestCase):
 
 
 class TestServerFactory(unittest.TestCase):
-    def test_should_create_Server_from_bytearray_when_parse_method_is_called(
-        self
-    ):
+
+    def test_should_create_Server_from_bytearray_when_parse_method_is_called(self):
         # GIVEN
         server_16 = any_server_16()
         server_data = any_server_data()
@@ -1215,9 +1135,7 @@ class TestServerFactory(unittest.TestCase):
 
         factory = network_data.ServerFactory()
 
-        data = convert_server_to_bytearray(
-            network_data.Server(server_16, server_data, stable)
-        )
+        data = convert_server_to_bytearray(network_data.Server(server_16, server_data, stable))
 
         message_info = common.MessageInfo()
         message_info.stable = stable

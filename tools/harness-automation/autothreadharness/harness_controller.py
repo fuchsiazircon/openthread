@@ -27,7 +27,6 @@
 # POSSIBILITY OF SUCH DAMAGE.
 #
 
-
 import ConfigParser
 import logging
 import os
@@ -89,8 +88,8 @@ class HarnessController(object):
         else:
             env = dict(
                 os.environ,
-                PYTHONPATH='%s\\Thread_Harness;%s\\ThirdParty\\hsdk-python\\src'
-                % (settings.HARNESS_HOME, settings.HARNESS_HOME),
+                PYTHONPATH='%s\\Thread_Harness;%s\\ThirdParty\\hsdk-python\\src' %
+                (settings.HARNESS_HOME, settings.HARNESS_HOME),
             )
 
             self.harness_file = '%s\\harness-%s.log' % (self.result_dir, time.strftime('%Y%m%d%H%M%S'))

@@ -70,7 +70,7 @@ Joiner::Joiner(Instance &aInstance)
     SetIdFromIeeeEui64();
     mDiscerner.Clear();
     memset(mJoinerRouters, 0, sizeof(mJoinerRouters));
-    Get<Coap::Coap>().AddResource(mJoinerEntrust);
+    Get<Tmf::TmfAgent>().AddResource(mJoinerEntrust);
 }
 
 void Joiner::SetIdFromIeeeEui64(void)
@@ -156,9 +156,9 @@ otError Joiner::Start(const char *     aPskd,
     SuccessOrExit(error = Get<Coap::CoapSecure>().Start(kJoinerUdpPort));
     Get<Coap::CoapSecure>().SetPsk(joinerPskd);
 
-    for (JoinerRouter *router = &mJoinerRouters[0]; router < OT_ARRAY_END(mJoinerRouters); router++)
+    for (JoinerRouter &router : mJoinerRouters)
     {
-        router->mPriority = 0; // Priority zero means entry is not in-use.
+        router.mPriority = 0; // Priority zero means entry is not in-use.
     }
 
     SuccessOrExit(error = PrepareJoinerFinalizeMessage(aProvisioningUrl, aVendorName, aVendorModel, aVendorSwVersion,
@@ -379,7 +379,7 @@ exit:
 otError Joiner::Connect(JoinerRouter &aRouter)
 {
     otError       error = OT_ERROR_NOT_FOUND;
-    Ip6::SockAddr sockaddr;
+    Ip6::SockAddr sockAddr(aRouter.mJoinerUdpPort);
 
     otLogInfoMeshCoP("Joiner connecting to %s, pan:0x%04x, chan:%d", aRouter.mExtAddr.ToString().AsCString(),
                      aRouter.mPanId, aRouter.mChannel);
@@ -388,10 +388,9 @@ otError Joiner::Connect(JoinerRouter &aRouter)
     SuccessOrExit(error = Get<Mac::Mac>().SetPanChannel(aRouter.mChannel));
     SuccessOrExit(error = Get<Ip6::Filter>().AddUnsecurePort(kJoinerUdpPort));
 
-    sockaddr.GetAddress().SetToLinkLocalAddress(aRouter.mExtAddr);
-    sockaddr.mPort = aRouter.mJoinerUdpPort;
+    sockAddr.GetAddress().SetToLinkLocalAddress(aRouter.mExtAddr);
 
-    SuccessOrExit(error = Get<Coap::CoapSecure>().Connect(sockaddr, Joiner::HandleSecureCoapClientConnect, this));
+    SuccessOrExit(error = Get<Coap::CoapSecure>().Connect(sockAddr, Joiner::HandleSecureCoapClientConnect, this));
 
     SetState(OT_JOINER_STATE_CONNECT);
 
@@ -612,12 +611,12 @@ void Joiner::SendJoinerEntrustResponse(const Coap::Message &aRequest, const Ip6:
     Coap::Message *  message;
     Ip6::MessageInfo responseInfo(aRequestInfo);
 
-    VerifyOrExit((message = NewMeshCoPMessage(Get<Coap::Coap>())) != nullptr, error = OT_ERROR_NO_BUFS);
+    VerifyOrExit((message = NewMeshCoPMessage(Get<Tmf::TmfAgent>())) != nullptr, error = OT_ERROR_NO_BUFS);
     SuccessOrExit(error = message->SetDefaultResponseHeader(aRequest));
     message->SetSubType(Message::kSubTypeJoinerEntrust);
 
     responseInfo.GetSockAddr().Clear();
-    SuccessOrExit(error = Get<Coap::Coap>().SendMessage(*message, responseInfo));
+    SuccessOrExit(error = Get<Tmf::TmfAgent>().SendMessage(*message, responseInfo));
 
     SetState(OT_JOINER_STATE_JOINED);
 

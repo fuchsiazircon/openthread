@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2019, The OpenThread Authors.
+ *  Copyright (c) 2020, The OpenThread Authors.
  *  All rights reserved.
  *
  *  Redistribution and use in source and binary forms, with or without
@@ -28,36 +28,37 @@
 
 /**
  * @file
- *   This file provides the static fields for CLI server.
+ *   This file includes definitions for Multicast Listener Registration states of multicast addresses.
  */
 
-#include "cli_server.hpp"
+#ifndef MLR_TYPES_HPP_
+#define MLR_TYPES_HPP_
+
+#include "openthread-core-config.h"
+
+#if OPENTHREAD_CONFIG_MLR_ENABLE || OPENTHREAD_CONFIG_TMF_PROXY_MLR_ENABLE
 
 namespace ot {
-namespace Cli {
 
-Server *Server::sServer = nullptr;
+/**
+ * @addtogroup core-mlr
+ *
+ * @{
+ *
+ */
 
-int Server::OutputFormat(const char *aFormat, ...)
+/**
+ * Multicast Listener Registration state for multicast addresses.
+ *
+ */
+enum MlrState
 {
-    int     rval;
-    va_list ap;
+    kMlrStateToRegister,  ///< The multicast address is to be registered.
+    kMlrStateRegistering, ///< The multicast address is being registered.
+    kMlrStateRegistered,  ///< The multicast address is registered.
+};
 
-    va_start(ap, aFormat);
-    rval = OutputFormatV(aFormat, ap);
-    va_end(ap);
-
-    return rval;
-}
-
-int Server::OutputFormatV(const char *aFormat, va_list aArguments)
-{
-    char buf[kMaxLineLength];
-
-    vsnprintf(buf, sizeof(buf), aFormat, aArguments);
-
-    return Output(buf, static_cast<uint16_t>(strlen(buf)));
-}
-
-} // namespace Cli
 } // namespace ot
+
+#endif // OPENTHREAD_CONFIG_MLR_ENABLE || OPENTHREAD_CONFIG_TMF_PROXY_MLR_ENABLE
+#endif // MLR_TYPES_HPP_

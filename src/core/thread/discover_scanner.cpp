@@ -53,6 +53,7 @@ DiscoverScanner::DiscoverScanner(Instance &aInstance)
     , mScanChannels()
     , mState(kStateIdle)
     , mScanChannel(0)
+    , mAdvDataLength(0)
     , mEnableFiltering(false)
     , mShouldRestorePanId(false)
 {
@@ -66,10 +67,12 @@ otError DiscoverScanner::Discover(const Mac::ChannelMask &aScanChannels,
                                   Handler                 aCallback,
                                   void *                  aContext)
 {
-    otError                      error   = OT_ERROR_NONE;
-    Message *                    message = nullptr;
-    Ip6::Address                 destination;
-    MeshCoP::DiscoveryRequestTlv discoveryRequest;
+    otError                         error   = OT_ERROR_NONE;
+    Message *                       message = nullptr;
+    Tlv                             tlv;
+    Ip6::Address                    destination;
+    MeshCoP::DiscoveryRequestTlv    discoveryRequest;
+    MeshCoP::JoinerAdvertisementTlv joinerAdvertisement;
 
     VerifyOrExit(mState == kStateIdle, error = OT_ERROR_BUSY);
 
@@ -106,12 +109,31 @@ otError DiscoverScanner::Discover(const Mac::ChannelMask &aScanChannels,
     message->SetPanId(aPanId);
     SuccessOrExit(error = Get<Mle>().AppendHeader(*message, Header::kCommandDiscoveryRequest));
 
-    // Append MLE Discovery TLV with a single sub-TLV (MeshCoP Discovery Request).
+    // Prepare sub-TLV MeshCoP Discovery Request.
     discoveryRequest.Init();
     discoveryRequest.SetVersion(kThreadVersion);
     discoveryRequest.SetJoiner(aJoiner);
 
-    SuccessOrExit(error = Tlv::AppendTlv(*message, Tlv::kDiscovery, &discoveryRequest, sizeof(discoveryRequest)));
+    if (mAdvDataLength != 0)
+    {
+        // Prepare sub-TLV MeshCoP Joiner Advertisement.
+        joinerAdvertisement.Init();
+        joinerAdvertisement.SetOui(mOui);
+        joinerAdvertisement.SetAdvData(mAdvData, mAdvDataLength);
+    }
+
+    // Append Discovery TLV with one or two sub-TLVs.
+    tlv.SetType(Tlv::kDiscovery);
+    tlv.SetLength(
+        static_cast<uint8_t>(discoveryRequest.GetSize() + ((mAdvDataLength != 0) ? joinerAdvertisement.GetSize() : 0)));
+
+    SuccessOrExit(error = message->Append(&tlv, sizeof(tlv)));
+    SuccessOrExit(error = discoveryRequest.AppendTo(*message));
+
+    if (mAdvDataLength != 0)
+    {
+        SuccessOrExit(error = joinerAdvertisement.AppendTo(*message));
+    }
 
     destination.SetToLinkLocalAllRoutersMulticast();
 
@@ -132,7 +154,7 @@ otError DiscoverScanner::Discover(const Mac::ChannelMask &aScanChannels,
     mScanChannel = Mac::ChannelMask::kChannelIteratorFirst;
     mState       = (mScanChannels.GetNextChannel(mScanChannel) == OT_ERROR_NONE) ? kStateScanning : kStateScanDone;
 
-    otLogInfoMle("Send Discovery Request (%s)", destination.ToString().AsCString());
+    Mle::Log("Send Discovery Request", destination);
 
 exit:
 
@@ -141,6 +163,23 @@ exit:
         message->Free();
     }
 
+    return error;
+}
+
+otError DiscoverScanner::SetJoinerAdvertisement(uint32_t aOui, const uint8_t *aAdvData, uint8_t aAdvDataLength)
+{
+    otError error = OT_ERROR_NONE;
+
+    VerifyOrExit((aAdvData != nullptr) && (aAdvDataLength != 0) &&
+                     (aAdvDataLength <= MeshCoP::JoinerAdvertisementTlv::kAdvDataMaxLength) && (aOui <= kMaxOui),
+                 error = OT_ERROR_INVALID_ARGS);
+
+    mOui           = aOui;
+    mAdvDataLength = aAdvDataLength;
+
+    memcpy(mAdvData, aAdvData, aAdvDataLength);
+
+exit:
     return error;
 }
 
@@ -253,7 +292,7 @@ exit:
 void DiscoverScanner::HandleDiscoveryResponse(const Message &aMessage, const Ip6::MessageInfo &aMessageInfo) const
 {
     otError                       error    = OT_ERROR_NONE;
-    const otThreadLinkInfo *      linkInfo = static_cast<const otThreadLinkInfo *>(aMessageInfo.GetLinkInfo());
+    const ThreadLinkInfo *        linkInfo = aMessageInfo.GetThreadLinkInfo();
     Tlv                           tlv;
     MeshCoP::Tlv                  meshcopTlv;
     MeshCoP::DiscoveryResponseTlv discoveryResponse;
@@ -263,7 +302,7 @@ void DiscoverScanner::HandleDiscoveryResponse(const Message &aMessage, const Ip6
     uint16_t                      end;
     bool                          didCheckSteeringData = false;
 
-    otLogInfoMle("Receive Discovery Response (%s)", aMessageInfo.GetPeerAddr().ToString().AsCString());
+    Mle::Log("Receive Discovery Response", aMessageInfo.GetPeerAddr());
 
     VerifyOrExit(mState == kStateScanning, error = OT_ERROR_DROP);
 
@@ -348,11 +387,7 @@ void DiscoverScanner::HandleDiscoveryResponse(const Message &aMessage, const Ip6
     }
 
 exit:
-
-    if (error != OT_ERROR_NONE)
-    {
-        otLogWarnMle("Failed to process Discovery Response: %s", otThreadErrorToString(error));
-    }
+    Mle::LogProcessError("Discovery Response", error);
 }
 
 } // namespace Mle

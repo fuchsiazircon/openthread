@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2019, The OpenThread Authors.
+ *  Copyright (c) 2020, The OpenThread Authors.
  *  All rights reserved.
  *
  *  Redistribution and use in source and binary forms, with or without
@@ -26,25 +26,67 @@
  *  POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include "platform-simulation.h"
+/**
+ * @file
+ *   This file includes definitions for TMF functionality.
+ */
 
-#if OPENTHREAD_CONFIG_OTNS_ENABLE
+#ifndef OT_CORE_THREAD_TMF_HPP_
+#define OT_CORE_THREAD_TMF_HPP_
 
-#include <openthread/platform/alarm-micro.h>
+#include "coap/coap.hpp"
 
-void otPlatOtnsStatus(const char *aStatus)
+namespace ot {
+namespace Tmf {
+
+enum
 {
-    struct Event event;
-    uint16_t     statusLength = (uint16_t)strlen(aStatus);
+    kUdpPort = 61631, ///< TMF UDP Port
+};
 
-    assert(statusLength < sizeof(event.mData));
+/**
+ * This class implements functionality of the Thread TMF agent.
+ *
+ */
+class TmfAgent : public Coap::Coap
+{
+public:
+    /**
+     * This constructor initializes the object.
+     *
+     * @param[in] aInstance      A reference to the OpenThread instance.
+     *
+     */
+    explicit TmfAgent(Instance &aInstance)
+        : Coap::Coap(aInstance)
+    {
+        SetInterceptor(&Filter, this);
+    }
 
-    memcpy(event.mData, aStatus, statusLength);
-    event.mDataLength = statusLength;
-    event.mDelay      = 0;
-    event.mEvent      = OT_SIM_EVENT_OTNS_STATUS_PUSH;
+    /**
+     * This method starts the TMF agent.
+     *
+     * @retval OT_ERROR_NONE    Successfully started the CoAP service.
+     * @retval OT_ERROR_ALREADY Already started.
+     *
+     */
+    otError Start(void);
 
-    otSimSendEvent(&event);
-}
+    /**
+     * This method returns whether Thread Management Framework Addressing Rules are met.
+     *
+     * @retval TRUE   if Thread Management Framework Addressing Rules are met.
+     * @retval FALSE  if Thread Management Framework Addressing Rules are not met.
+     *
+     */
+    bool IsTmfMessage(const Ip6::MessageInfo &aMessageInfo) const;
 
-#endif // OPENTHREAD_CONFIG_OTNS_ENABLE
+private:
+    otError        Start(uint16_t aPort);
+    static otError Filter(const ot::Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo, void *aContext);
+};
+
+} // namespace Tmf
+} // namespace ot
+
+#endif //  OT_CORE_THREAD_TMF_HPP_

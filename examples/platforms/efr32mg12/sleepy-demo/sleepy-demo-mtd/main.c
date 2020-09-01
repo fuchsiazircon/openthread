@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2019, The OpenThread Authors.
+ *  Copyright (c) 2020, The OpenThread Authors.
  *  All rights reserved.
  *
  *  Redistribution and use in source and binary forms, with or without
@@ -277,11 +277,11 @@ void initUdp(void)
         return;
     }
 
-    error = otUdpBind(&sMtdSocket, &sockaddr);
+    error = otUdpBind(instance, &sMtdSocket, &sockaddr);
 
     if (error != OT_ERROR_NONE)
     {
-        otUdpClose(&sMtdSocket);
+        otUdpClose(instance, &sMtdSocket);
         return;
     }
 }
@@ -333,7 +333,7 @@ void applicationTick(void)
 
             if (error == OT_ERROR_NONE)
             {
-                error = otUdpSend(&sMtdSocket, message, &messageInfo);
+                error = otUdpSend(instance, &sMtdSocket, message, &messageInfo);
 
                 if (error == OT_ERROR_NONE)
                 {

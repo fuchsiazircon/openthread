@@ -31,40 +31,31 @@ from ipaddress import ip_address
 import unittest
 
 import command
-import config
 import mesh_cop
 import mle
-import node
+import thread_cert
 
 COMMISSIONER = 1
 LEADER = 2
 
 
-class Cert_9_2_02_MGMTCommissionerSet(unittest.TestCase):
-    def setUp(self):
-        self.simulator = config.create_default_simulator()
+class Cert_9_2_02_MGMTCommissionerSet(thread_cert.TestCase):
+    SUPPORT_NCP = False
 
-        self.nodes = {}
-        for i in range(1, 3):
-            self.nodes[i] = node.Node(i, simulator=self.simulator)
-
-        self.nodes[COMMISSIONER].set_panid(0xface)
-        self.nodes[COMMISSIONER].set_mode('rsdn')
-        self.nodes[COMMISSIONER].add_whitelist(self.nodes[LEADER].get_addr64())
-        self.nodes[COMMISSIONER].enable_whitelist()
-        self.nodes[COMMISSIONER].set_router_selection_jitter(1)
-
-        self.nodes[LEADER].set_panid(0xface)
-        self.nodes[LEADER].set_mode('rsdn')
-        self.nodes[LEADER].add_whitelist(self.nodes[COMMISSIONER].get_addr64())
-        self.nodes[LEADER].enable_whitelist()
-        self.nodes[LEADER].set_router_selection_jitter(1)
-
-    def tearDown(self):
-        for n in list(self.nodes.values()):
-            n.stop()
-            n.destroy()
-        self.simulator.stop()
+    TOPOLOGY = {
+        COMMISSIONER: {
+            'mode': 'rsdn',
+            'panid': 0xface,
+            'router_selection_jitter': 1,
+            'whitelist': [LEADER]
+        },
+        LEADER: {
+            'mode': 'rsdn',
+            'panid': 0xface,
+            'router_selection_jitter': 1,
+            'whitelist': [COMMISSIONER]
+        },
+    }
 
     def test(self):
         self.nodes[LEADER].start()
@@ -84,19 +75,17 @@ class Cert_9_2_02_MGMTCommissionerSet(unittest.TestCase):
         self.simulator.go(3)
         self.simulator.get_messages_sent_by(COMMISSIONER)  # Skip LEAD_PET.req
 
-        # Get CommissionerSesssionId from LEAD_PET.rsp
+        # Get CommissionerSessionId from LEAD_PET.rsp
         leader_messages = self.simulator.get_messages_sent_by(LEADER)
         msg = leader_messages.next_coap_message('2.04', assert_enabled=True)
         commissioner_session_id_tlv = command.get_sub_tlv(
-            msg.coap.payload, mesh_cop.CommissionerSessionId
-        )
+            msg.coap.payload, mesh_cop.CommissionerSessionId)
 
         # Step 2 - Harness instructs commissioner to send
         # MGMT_COMMISSIONER_SET.req to Leader
         steering_data_tlv = mesh_cop.SteeringData(bytes([0xff]))
         self.nodes[COMMISSIONER].commissioner_mgmtset_with_tlvs(
-            [steering_data_tlv]
-        )
+            [steering_data_tlv])
         self.simulator.go(5)
 
         # Step 3 - Leader responds to MGMT_COMMISSIONER_SET.req with
@@ -105,19 +94,16 @@ class Cert_9_2_02_MGMTCommissionerSet(unittest.TestCase):
         msg = leader_messages.next_coap_message('2.04')
         # (mesh_cop.State(mesh_cop.MeshCopState.REJECT),) <- this a tuple, don't delete the comma
         command.check_coap_message(
-            msg, [mesh_cop.State(mesh_cop.MeshCopState.REJECT)]
-        )
+            msg, [mesh_cop.State(mesh_cop.MeshCopState.REJECT)])
         self.simulator.get_messages_sent_by(COMMISSIONER)  # Skip LEAD_PET.req
 
         # Step 4 - Harness instructs commissioner to send
         # MGMT_COMMISSIONER_SET.req to Leader
         self.nodes[COMMISSIONER].commissioner_mgmtset_with_tlvs(
-            [steering_data_tlv, commissioner_session_id_tlv]
-        )
+            [steering_data_tlv, commissioner_session_id_tlv])
         self.simulator.go(5)
         commissioner_messages = self.simulator.get_messages_sent_by(
-            COMMISSIONER
-        )
+            COMMISSIONER)
         msg = commissioner_messages.next_coap_message('0.02', uri_path='/c/cs')
         rloc = ip_address(self.nodes[LEADER].get_rloc())
         leader_aloc = ip_address(self.nodes[LEADER].get_addr_leader_aloc())
@@ -131,8 +117,7 @@ class Cert_9_2_02_MGMTCommissionerSet(unittest.TestCase):
         leader_messages = self.simulator.get_messages_sent_by(LEADER)
         msg = leader_messages.next_coap_message('2.04')
         command.check_coap_message(
-            msg, [mesh_cop.State(mesh_cop.MeshCopState.ACCEPT)]
-        )
+            msg, [mesh_cop.State(mesh_cop.MeshCopState.ACCEPT)])
 
         # Step 6 - Leader sends a multicast MLE Data Response
         msg = leader_messages.next_mle_message(mle.CommandType.DATA_RESPONSE)
@@ -146,16 +131,14 @@ class Cert_9_2_02_MGMTCommissionerSet(unittest.TestCase):
                         mesh_cop.SteeringData,
                         mesh_cop.BorderAgentLocator,
                     ],
-                )
-            ),
+                )),
         )
 
         # Step 7 - Harness instructs commissioner to send
         # MGMT_COMMISSIONER_SET.req to Leader
         border_agent_locator_tlv = mesh_cop.BorderAgentLocator(0x0400)
         self.nodes[COMMISSIONER].commissioner_mgmtset_with_tlvs(
-            [commissioner_session_id_tlv, border_agent_locator_tlv]
-        )
+            [commissioner_session_id_tlv, border_agent_locator_tlv])
         self.simulator.go(5)
 
         # Step 8 - Leader responds to MGMT_COMMISSIONER_SET.req with
@@ -163,18 +146,15 @@ class Cert_9_2_02_MGMTCommissionerSet(unittest.TestCase):
         leader_messages = self.simulator.get_messages_sent_by(LEADER)
         msg = leader_messages.next_coap_message('2.04')
         command.check_coap_message(
-            msg, [mesh_cop.State(mesh_cop.MeshCopState.REJECT)]
-        )
+            msg, [mesh_cop.State(mesh_cop.MeshCopState.REJECT)])
 
         # Step 9 - Harness instructs commissioner to send
         # MGMT_COMMISSIONER_SET.req to Leader
-        self.nodes[COMMISSIONER].commissioner_mgmtset_with_tlvs(
-            [
-                steering_data_tlv,
-                commissioner_session_id_tlv,
-                border_agent_locator_tlv,
-            ]
-        )
+        self.nodes[COMMISSIONER].commissioner_mgmtset_with_tlvs([
+            steering_data_tlv,
+            commissioner_session_id_tlv,
+            border_agent_locator_tlv,
+        ])
         self.simulator.go(5)
 
         # Step 10 - Leader responds to MGMT_COMMISSIONER_SET.req with
@@ -182,14 +162,12 @@ class Cert_9_2_02_MGMTCommissionerSet(unittest.TestCase):
         leader_messages = self.simulator.get_messages_sent_by(LEADER)
         msg = leader_messages.next_coap_message('2.04')
         command.check_coap_message(
-            msg, [mesh_cop.State(mesh_cop.MeshCopState.REJECT)]
-        )
+            msg, [mesh_cop.State(mesh_cop.MeshCopState.REJECT)])
 
         # Step 11 - Harness instructs commissioner to send
         # MGMT_COMMISSIONER_SET.req to Leader
         self.nodes[COMMISSIONER].commissioner_mgmtset_with_tlvs(
-            [mesh_cop.CommissionerSessionId(0xffff), steering_data_tlv]
-        )
+            [mesh_cop.CommissionerSessionId(0xffff), steering_data_tlv])
         self.simulator.go(5)
 
         # Step 12 - Leader responds to MGMT_COMMISSIONER_SET.req with
@@ -197,18 +175,15 @@ class Cert_9_2_02_MGMTCommissionerSet(unittest.TestCase):
         leader_messages = self.simulator.get_messages_sent_by(LEADER)
         msg = leader_messages.next_coap_message('2.04')
         command.check_coap_message(
-            msg, [mesh_cop.State(mesh_cop.MeshCopState.REJECT)]
-        )
+            msg, [mesh_cop.State(mesh_cop.MeshCopState.REJECT)])
 
         # Step 13 - Harness instructs commissioner to send
         # MGMT_COMMISSIONER_SET.req to Leader
-        self.nodes[COMMISSIONER].commissioner_mgmtset_with_tlvs(
-            [
-                commissioner_session_id_tlv,
-                steering_data_tlv,
-                mesh_cop.Channel(0x0, 0x0),
-            ]
-        )
+        self.nodes[COMMISSIONER].commissioner_mgmtset_with_tlvs([
+            commissioner_session_id_tlv,
+            steering_data_tlv,
+            mesh_cop.Channel(0x0, 0x0),
+        ])
         self.simulator.go(5)
 
         # Step 14 - Leader responds to MGMT_COMMISSIONER_SET.req with
@@ -216,8 +191,7 @@ class Cert_9_2_02_MGMTCommissionerSet(unittest.TestCase):
         leader_messages = self.simulator.get_messages_sent_by(LEADER)
         msg = leader_messages.next_coap_message('2.04')
         command.check_coap_message(
-            msg, [mesh_cop.State(mesh_cop.MeshCopState.ACCEPT)]
-        )
+            msg, [mesh_cop.State(mesh_cop.MeshCopState.ACCEPT)])
 
         # Step 15 - Send ICMPv6 Echo Request to Leader
         leader_rloc = self.nodes[LEADER].get_rloc()

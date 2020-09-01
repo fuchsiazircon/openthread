@@ -16,6 +16,24 @@
       "revId": "26a1828317ffc341c4d4d7eddb84c75c93c48fb3",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
       "unresolved": false
+    },
+    {
+      "key": {
+        "uuid": "f60ea7b9_4d5f20ca",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2020-09-01T18:00:46Z",
+      "side": 1,
+      "message": "Added in the commit message",
+      "parentUuid": "02bcdc32_a7f7fbcc",
+      "revId": "26a1828317ffc341c4d4d7eddb84c75c93c48fb3",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": false
     }
   ]
 }

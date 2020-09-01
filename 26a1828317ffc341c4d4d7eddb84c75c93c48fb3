@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "key": {
+        "uuid": "02bcdc32_a7f7fbcc",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 32032
+      },
+      "writtenOn": "2020-09-01T17:55:25Z",
+      "side": 1,
+      "message": "Wondering if we can add info in the commit to indicate which upstream version/hash we are updating to. ",
+      "revId": "26a1828317ffc341c4d4d7eddb84c75c93c48fb3",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": false
+    }
+  ]
+}

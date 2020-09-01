@@ -25,11 +25,13 @@
 #  POSSIBILITY OF SUCH DAMAGE.
 #
 
-static_library("lib-ot-core") {
+source_set("lib-ot-core") {
 
  cflags_cc = [ "-Wno-non-virtual-dtor" ]
 
  sources = [
+    "src/core/api/backbone_router_api.cpp",
+    "src/core/api/backbone_router_ftd_api.cpp",
     "src/core/api/border_agent_api.cpp",
     "src/core/api/border_router_api.cpp",
     "src/core/api/channel_manager_api.cpp",
@@ -64,6 +66,8 @@ static_library("lib-ot-core") {
     "src/core/api/thread_api.cpp",
     "src/core/api/thread_ftd_api.cpp",
     "src/core/api/udp_api.cpp",
+    "src/core/backbone_router/bbr_leader.cpp",
+    "src/core/backbone_router/bbr_local.cpp",
     "src/core/coap/coap.cpp",
     "src/core/coap/coap_message.cpp",
     "src/core/coap/coap_secure.cpp",
@@ -109,8 +113,8 @@ static_library("lib-ot-core") {
     "src/core/meshcop/energy_scan_client.cpp",
     "src/core/meshcop/joiner.cpp",
     "src/core/meshcop/joiner_router.cpp",
-    "src/core/meshcop/leader.cpp",
     "src/core/meshcop/meshcop.cpp",
+    "src/core/meshcop/meshcop_leader.cpp",
     "src/core/meshcop/meshcop_tlvs.cpp",
     "src/core/meshcop/panid_query_client.cpp",
     "src/core/meshcop/timestamp.cpp",
@@ -128,11 +132,14 @@ static_library("lib-ot-core") {
     "src/core/net/udp6.cpp",
     "src/core/radio/radio_callbacks.cpp",
     "src/core/radio/radio_platform.cpp",
+    "src/core/radio/radio.cpp",
+    "src/core/radio/radio.hpp",
     "src/core/thread/address_resolver.cpp",
     "src/core/thread/announce_begin_server.cpp",
     "src/core/thread/announce_sender.cpp",
     "src/core/thread/child_table.cpp",
-    "src/core/thread/device_mode.cpp",
+    "src/core/thread/discover_scanner.cpp",
+    "src/core/thread/dua_manager.cpp",
     "src/core/thread/energy_scan_server.cpp",
     "src/core/thread/indirect_sender.cpp",
     "src/core/thread/key_manager.cpp",
@@ -143,10 +150,12 @@ static_library("lib-ot-core") {
     "src/core/thread/mesh_forwarder_mtd.cpp",
     "src/core/thread/mle.cpp",
     "src/core/thread/mle_router.cpp",
+    "src/core/thread/mle_types.cpp",
     "src/core/thread/network_data.cpp",
     "src/core/thread/network_data_leader.cpp",
     "src/core/thread/network_data_leader_ftd.cpp",
     "src/core/thread/network_data_local.cpp",
+    "src/core/thread/network_data_notifier.cpp",
     "src/core/thread/network_diagnostic.cpp",
     "src/core/thread/panid_query_server.cpp",
     "src/core/thread/router_table.cpp",
@@ -161,10 +170,26 @@ static_library("lib-ot-core") {
     "src/core/utils/jam_detector.cpp",
     "src/core/utils/parse_cmdline.cpp",
     "src/core/utils/slaac_address.cpp",
-    "src/ncp/hdlc.cpp",
-    "src/ncp/spinel.c",
-    "src/ncp/spinel_decoder.cpp",
-    "src/ncp/spinel_encoder.cpp",
+    "src/ncp/ncp_base.cpp",
+    "src/ncp/ncp_base_dispatcher.cpp",
+    "src/ncp/ncp_base_radio.cpp",
+    "src/ncp/ncp_base.hpp",
+    "src/ncp/ncp_base_mtd.cpp",
+    "src/ncp/ncp_base_ftd.cpp",
+    "src/ncp/ncp_config.h",
+    "src/ncp/changed_props_set.cpp",
+    "src/ncp/changed_props_set.h",
+
+    "src/lib/hdlc/hdlc.cpp",
+    "src/lib/hdlc/hdlc.hpp",
+    "src/lib/spinel/spinel.c",
+    "src/lib/spinel/spinel_decoder.cpp",
+    "src/lib/spinel/spinel_decoder.hpp",
+    "src/lib/spinel/spinel_encoder.cpp",
+    "src/lib/spinel/spinel_encoder.hpp",
+    "src/lib/spinel/spinel_buffer.cpp",
+    "src/lib/spinel/spinel_buffer.hpp",
+    "src/lib/platform/exit_code.c",
     "third_party/mbedtls/repo/library/md.c",
     "third_party/mbedtls/repo/library/md_wrap.c",
     "third_party/mbedtls/repo/library/memory_buffer_alloc.c",
@@ -189,7 +214,7 @@ static_library("lib-ot-core") {
     "third_party/mbedtls/repo/library/ssl_ticket.c",
     "third_party/mbedtls/repo/library/ssl_tls.c",
     "third_party/mbedtls/repo/library/aes.c",
-    "third_party/mbedtls/repo/library/ecp.c"
+    "third_party/mbedtls/repo/library/ecp.c",
   ]
 
   # Remove the example as it is not meant for compilation
@@ -202,9 +227,10 @@ static_library("lib-ot-core") {
     "src",
     "src/core",
     "src/ncp",
+    "src/lib/spinel",
     "third_party",
     "third_party/mbedtls",
-    "third_party/mbedtls/repo/include"
+    "third_party/mbedtls/repo/include",
   ]
 
   defines = [
@@ -212,7 +238,10 @@ static_library("lib-ot-core") {
     "OPENTHREAD_FTD=1",
     "SPINEL_PLATFORM_HEADER=\"spinel_platform.h\"",
     "OPENTHREAD_CONFIG_FILE=<openthread-config-android.h>",
+    "OPENTHREAD_SPINEL_CONFIG_OPENTHREAD_MESSAGE_ENABLE=1",
     "PACKAGE_NAME=\"OPENTHREAD-CORE\"",
-    "PACKAGE_VERSION=\"1.0.0\""
+    "PACKAGE_VERSION=\"1.0.0\"",
+    "OPENTHREAD_CONFIG_LOG_PLATFORM=1",
+    "OPENTHREAD_CONFIG_LOG_LEVEL=6",
   ]
 }

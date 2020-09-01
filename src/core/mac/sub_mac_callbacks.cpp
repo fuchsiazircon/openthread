@@ -36,7 +36,10 @@
 #include "common/code_utils.hpp"
 #include "common/instance.hpp"
 #include "common/locator-getters.hpp"
+
+#if OPENTHREAD_FTD || OPENTHREAD_MTD
 #include "mac/mac.hpp"
+#endif
 
 namespace ot {
 namespace Mac {
@@ -104,6 +107,11 @@ void SubMac::Callbacks::EnergyScanDone(int8_t aMaxRssi)
     }
 }
 
+void SubMac::Callbacks::FrameCounterUpdated(uint32_t aFrameCounter)
+{
+    Get<KeyManager>().MacFrameCounterUpdated(aFrameCounter);
+}
+
 #elif OPENTHREAD_RADIO
 
 void SubMac::Callbacks::ReceiveDone(RxFrame *aFrame, otError aError)
@@ -132,6 +140,11 @@ void SubMac::Callbacks::TransmitDone(TxFrame &aFrame, RxFrame *aAckFrame, otErro
 void SubMac::Callbacks::EnergyScanDone(int8_t aMaxRssi)
 {
     Get<LinkRaw>().InvokeEnergyScanDone(aMaxRssi);
+}
+
+void SubMac::Callbacks::FrameCounterUpdated(uint32_t aFrameCounter)
+{
+    OT_UNUSED_VARIABLE(aFrameCounter);
 }
 
 #endif // OPENTHREAD_RADIO

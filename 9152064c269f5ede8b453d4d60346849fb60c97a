@@ -16,6 +16,24 @@
       "revId": "9152064c269f5ede8b453d4d60346849fb60c97a",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
       "unresolved": true
+    },
+    {
+      "key": {
+        "uuid": "fc9914bf_1d103a9e",
+        "filename": "BUILD.gn",
+        "patchSetId": 1
+      },
+      "lineNbr": 29,
+      "author": {
+        "id": 24521
+      },
+      "writtenOn": "2020-09-11T19:47:44Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "f622ab3b_8728da38",
+      "revId": "9152064c269f5ede8b453d4d60346849fb60c97a",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": false
     }
   ]
 }

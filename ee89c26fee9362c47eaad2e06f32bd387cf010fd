@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "key": {
+        "uuid": "dd5b369d_7f00adfd",
+        "filename": "BUILD.gn",
+        "patchSetId": 1
+      },
+      "lineNbr": 28,
+      "author": {
+        "id": 5050
+      },
+      "writtenOn": "2020-09-13T23:45:12Z",
+      "side": 1,
+      "message": "We usually call this \"lib-ot-core_config\". Can you also set\n\n  visibility \u003d [ \":*\" ]\n\nto make sure other targets cannot depend on this one directly?",
+      "revId": "ee89c26fee9362c47eaad2e06f32bd387cf010fd",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    },
+    {
+      "key": {
+        "uuid": "9afda58d_dcf5976d",
+        "filename": "BUILD.gn",
+        "patchSetId": 1
+      },
+      "lineNbr": 31,
+      "author": {
+        "id": 5050
+      },
+      "writtenOn": "2020-09-13T23:45:12Z",
+      "side": 1,
+      "message": "This flag wasn\u0027t previously part of the public_config, can we make it internal only?",
+      "revId": "ee89c26fee9362c47eaad2e06f32bd387cf010fd",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    }
+  ]
+}

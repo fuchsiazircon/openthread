@@ -25,13 +25,15 @@
 #  POSSIBILITY OF SUCH DAMAGE.
 #
 
-source_set("lib-ot-core") {
+config("no-warnings") {
   # Suppress warnings in upstream code that are triggered by Fuchsia compilation flags.
   cflags_cc = [
     "-Wno-non-virtual-dtor",
     "-Wno-conversion",
   ]
+}
 
+source_set("lib-ot-core") {
   sources = [
     "src/core/api/backbone_router_api.cpp",
     "src/core/api/backbone_router_ftd_api.cpp",
@@ -244,4 +246,6 @@ source_set("lib-ot-core") {
     "OPENTHREAD_CONFIG_LOG_PLATFORM=1",
     "OPENTHREAD_CONFIG_LOG_LEVEL=6",
   ]
+
+  public_configs = [ ":no-warnings" ]
 }

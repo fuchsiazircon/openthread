@@ -65,5 +65,8 @@
 /* OpenThread examples */
 #define OPENTHREAD_EXAMPLES none
 
+/* OpenThread diagnostic feature */
+#define OPENTHREAD_CONFIG_DIAG_ENABLE 1
+
 /* The settings storage path on android. */
 #define OPENTHREAD_CONFIG_POSIX_SETTINGS_PATH "/data/thread"

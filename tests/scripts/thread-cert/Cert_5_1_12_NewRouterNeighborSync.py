@@ -42,33 +42,28 @@ class Cert_5_1_12_NewRouterSync(thread_cert.TestCase):
         LEADER: {
             'mode': 'rsdn',
             'panid': 0xface,
-            'whitelist': [ROUTER1, ROUTER2]
+            'allowlist': [ROUTER1, ROUTER2]
         },
         ROUTER1: {
             'mode': 'rsdn',
             'panid': 0xface,
             'router_selection_jitter': 1,
-            'whitelist': [LEADER]
+            'allowlist': [LEADER]
         },
         ROUTER2: {
             'mode': 'rsdn',
             'panid': 0xface,
             'router_selection_jitter': 1,
-            'whitelist': [LEADER]
+            'allowlist': [LEADER]
         },
     }
 
-    def verify_step_4(self, router1_messages, router2_messages, req_receiver,
-                      accept_receiver):
-        if router2_messages.contains_mle_message(
-                mle.CommandType.LINK_REQUEST) and (
-                    router1_messages.contains_mle_message(
-                        mle.CommandType.LINK_ACCEPT) or
-                    router1_messages.contains_mle_message(
-                        mle.CommandType.LINK_ACCEPT_AND_REQUEST)):
+    def verify_step_4(self, router1_messages, router2_messages, req_receiver, accept_receiver):
+        if router2_messages.contains_mle_message(mle.CommandType.LINK_REQUEST) and (
+                router1_messages.contains_mle_message(mle.CommandType.LINK_ACCEPT) or
+                router1_messages.contains_mle_message(mle.CommandType.LINK_ACCEPT_AND_REQUEST)):
 
-            msg = router2_messages.next_mle_message(
-                mle.CommandType.LINK_REQUEST)
+            msg = router2_messages.next_mle_message(mle.CommandType.LINK_REQUEST)
 
             msg.assertSentToNode(self.nodes[req_receiver])
             msg.assertMleMessageContainsTlv(mle.SourceAddress)
@@ -127,8 +122,8 @@ class Cert_5_1_12_NewRouterSync(thread_cert.TestCase):
         msg.assertMleMessageContainsTlv(mle.LeaderData)
         msg.assertMleMessageContainsTlv(mle.Route64)
 
-        self.nodes[ROUTER1].add_whitelist(self.nodes[ROUTER2].get_addr64())
-        self.nodes[ROUTER2].add_whitelist(self.nodes[ROUTER1].get_addr64())
+        self.nodes[ROUTER1].add_allowlist(self.nodes[ROUTER2].get_addr64())
+        self.nodes[ROUTER2].add_allowlist(self.nodes[ROUTER1].get_addr64())
 
         self.simulator.go(35)
 
@@ -138,10 +133,8 @@ class Cert_5_1_12_NewRouterSync(thread_cert.TestCase):
 
         # 4 - Router1, Router2
         self.assertTrue(
-            self.verify_step_4(router1_messages, router2_messages, ROUTER1,
-                               ROUTER2) or
-            self.verify_step_4(router2_messages, router1_messages, ROUTER2,
-                               ROUTER1))
+            self.verify_step_4(router1_messages, router2_messages, ROUTER1, ROUTER2) or
+            self.verify_step_4(router2_messages, router1_messages, ROUTER2, ROUTER1))
 
 
 if __name__ == '__main__':

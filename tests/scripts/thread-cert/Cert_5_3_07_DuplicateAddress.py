@@ -49,37 +49,37 @@ class Cert_5_3_7_DuplicateAddress(thread_cert.TestCase):
         DUT_LEADER: {
             'mode': 'rsdn',
             'panid': 0xface,
-            'whitelist': [ROUTER1, ROUTER2, MED3]
+            'allowlist': [ROUTER1, ROUTER2, MED3]
         },
         ROUTER1: {
             'mode': 'rsdn',
             'panid': 0xface,
             'router_selection_jitter': 1,
-            'whitelist': [DUT_LEADER, MED1]
+            'allowlist': [DUT_LEADER, MED1]
         },
         ROUTER2: {
             'mode': 'rsdn',
             'panid': 0xface,
             'router_selection_jitter': 1,
-            'whitelist': [DUT_LEADER, SED1]
+            'allowlist': [DUT_LEADER, SED1]
         },
         MED1: {
             'is_mtd': True,
             'mode': 'rsn',
             'panid': 0xface,
-            'whitelist': [ROUTER1]
+            'allowlist': [ROUTER1]
         },
         SED1: {
             'is_mtd': True,
             'mode': 's',
             'panid': 0xface,
-            'whitelist': [ROUTER2]
+            'allowlist': [ROUTER2]
         },
         MED3: {
             'is_mtd': True,
             'mode': 'rsn',
             'panid': 0xface,
-            'whitelist': [DUT_LEADER]
+            'allowlist': [DUT_LEADER]
         },
     }
 
@@ -128,8 +128,7 @@ class Cert_5_3_7_DuplicateAddress(thread_cert.TestCase):
         # address.
         dut_messages = self.simulator.get_messages_sent_by(DUT_LEADER)
         msg = dut_messages.next_coap_message('0.02', '/a/aq')
-        command.check_address_query(msg, self.nodes[DUT_LEADER],
-                                    config.REALM_LOCAL_ALL_ROUTERS_ADDRESS)
+        command.check_address_query(msg, self.nodes[DUT_LEADER], config.REALM_LOCAL_ALL_ROUTERS_ADDRESS)
 
         # 5 & 6
         # Verify DUT_LEADER sent an Address Error Notification to the Realm
@@ -137,8 +136,7 @@ class Cert_5_3_7_DuplicateAddress(thread_cert.TestCase):
         self.simulator.go(5)
         dut_messages = self.simulator.get_messages_sent_by(DUT_LEADER)
         msg = dut_messages.next_coap_message('0.02', '/a/ae')
-        command.check_address_error_notification(
-            msg, self.nodes[DUT_LEADER], config.REALM_LOCAL_ALL_ROUTERS_ADDRESS)
+        command.check_address_error_notification(msg, self.nodes[DUT_LEADER], config.REALM_LOCAL_ALL_ROUTERS_ADDRESS)
 
 
 if __name__ == '__main__':

@@ -49,6 +49,7 @@
 #include "common/non_copyable.hpp"
 #include "common/random_manager.hpp"
 #include "common/tasklet.hpp"
+#include "common/time_ticker.hpp"
 #include "common/timer.hpp"
 #include "diags/factory_diags.hpp"
 #include "radio/radio.hpp"
@@ -58,9 +59,9 @@
 #include "mac/link_raw.hpp"
 #endif
 #if OPENTHREAD_FTD || OPENTHREAD_MTD
-#include "coap/coap.hpp"
 #include "common/code_utils.hpp"
 #include "crypto/mbedtls.hpp"
+#include "thread/tmf.hpp"
 #if !OPENTHREAD_CONFIG_MULTIPLE_INSTANCE_ENABLE
 #include "utils/heap.hpp"
 #endif
@@ -343,10 +344,11 @@ private:
     Radio mRadio;
 
 #if OPENTHREAD_MTD || OPENTHREAD_FTD
-    // Notifier, Settings, and MessagePool are initialized  before
-    // other member variables since other classes/objects from their
-    // constructor may use them.
+    // Notifier, TimeTicker, Settings, and MessagePool are initialized
+    // before other member variables since other classes/objects from
+    // their constructor may use them.
     Notifier       mNotifier;
+    TimeTicker     mTimeTicker;
     Settings       mSettings;
     SettingsDriver mSettingsDriver;
     MessagePool    mMessagePool;
@@ -413,6 +415,11 @@ template <> inline Notifier &Instance::Get(void)
     return mNotifier;
 }
 
+template <> inline TimeTicker &Instance::Get(void)
+{
+    return mTimeTicker;
+}
+
 template <> inline Settings &Instance::Get(void)
 {
     return mSettings;
@@ -441,6 +448,11 @@ template <> inline Mle::MleRouter &Instance::Get(void)
 template <> inline Mle::DiscoverScanner &Instance::Get(void)
 {
     return mThreadNetif.mDiscoverScanner;
+}
+
+template <> inline NeighborTable &Instance::Get(void)
+{
+    return mThreadNetif.mMleRouter.mNeighborTable;
 }
 
 #if OPENTHREAD_FTD
@@ -519,6 +531,13 @@ template <> inline DataPollHandler &Instance::Get(void)
     return mThreadNetif.mMeshForwarder.mIndirectSender.mDataPollHandler;
 }
 
+#if OPENTHREAD_CONFIG_MAC_CSL_TRANSMITTER_ENABLE
+template <> inline CslTxScheduler &Instance::Get(void)
+{
+    return mThreadNetif.mMeshForwarder.mIndirectSender.mCslTxScheduler;
+}
+#endif
+
 template <> inline AddressResolver &Instance::Get(void)
 {
     return mThreadNetif.mAddressResolver;
@@ -589,9 +608,9 @@ template <> inline Ip6::Mpl &Instance::Get(void)
     return mIp6.mMpl;
 }
 
-template <> inline Coap::Coap &Instance::Get(void)
+template <> inline Tmf::TmfAgent &Instance::Get(void)
 {
-    return mThreadNetif.mCoap;
+    return mThreadNetif.mTmfAgent;
 }
 
 #if OPENTHREAD_CONFIG_DTLS_ENABLE
@@ -647,14 +666,14 @@ template <> inline NetworkDiagnostic::NetworkDiagnostic &Instance::Get(void)
 #endif
 
 #if OPENTHREAD_CONFIG_DHCP6_CLIENT_ENABLE
-template <> inline Dhcp6::Dhcp6Client &Instance::Get(void)
+template <> inline Dhcp6::Client &Instance::Get(void)
 {
     return mThreadNetif.mDhcp6Client;
 }
 #endif
 
 #if OPENTHREAD_CONFIG_DHCP6_SERVER_ENABLE
-template <> inline Dhcp6::Dhcp6Server &Instance::Get(void)
+template <> inline Dhcp6::Server &Instance::Get(void)
 {
     return mThreadNetif.mDhcp6Server;
 }
@@ -736,9 +755,34 @@ template <> inline BackboneRouter::Local &Instance::Get(void)
 {
     return mThreadNetif.mBackboneRouterLocal;
 }
+template <> inline BackboneRouter::Manager &Instance::Get(void)
+{
+    return mThreadNetif.mBackboneRouterManager;
+}
+template <> inline BackboneRouter::MulticastListenersTable &Instance::Get(void)
+{
+    return mThreadNetif.mBackboneRouterManager.GetMulticastListenersTable();
+}
+
+template <> inline BackboneRouter::NdProxyTable &Instance::Get(void)
+{
+    return mThreadNetif.mBackboneRouterManager.GetNdProxyTable();
+}
+
+template <> inline BackboneRouter::BackboneTmfAgent &Instance::Get(void)
+{
+    return mThreadNetif.mBackboneRouterManager.GetBackboneTmfAgent();
+}
 #endif
 
-#if OPENTHREAD_CONFIG_DUA_ENABLE
+#if OPENTHREAD_CONFIG_MLR_ENABLE || OPENTHREAD_CONFIG_TMF_PROXY_MLR_ENABLE
+template <> inline MlrManager &Instance::Get(void)
+{
+    return mThreadNetif.mMlrManager;
+}
+#endif
+
+#if OPENTHREAD_CONFIG_DUA_ENABLE || OPENTHREAD_CONFIG_TMF_PROXY_DUA_ENABLE
 template <> inline DuaManager &Instance::Get(void)
 {
     return mThreadNetif.mDuaManager;

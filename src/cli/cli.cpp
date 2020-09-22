@@ -41,7 +41,6 @@
 #include <openthread/icmp6.h>
 #include <openthread/link.h>
 #include <openthread/ncp.h>
-#include <openthread/netdata.h>
 #include <openthread/thread.h>
 #if OPENTHREAD_CONFIG_TIME_SYNC_ENABLE
 #include <openthread/network_time.h>
@@ -92,168 +91,23 @@
 #include <openthread/platform/debug_uart.h>
 #endif
 
-#include "cli_server.hpp"
 #include "common/encoding.hpp"
 #include "common/string.hpp"
 
 using ot::Encoding::BigEndian::HostSwap16;
 using ot::Encoding::BigEndian::HostSwap32;
 
-#define INDENT_SIZE (4)
-
 namespace ot {
 
 namespace Cli {
 
-const struct Command Interpreter::sCommands[] = {
-#if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2)
-    {"bbr", &Interpreter::ProcessBackboneRouter},
-#endif
-    {"bufferinfo", &Interpreter::ProcessBufferInfo},
-    {"channel", &Interpreter::ProcessChannel},
-#if OPENTHREAD_FTD
-    {"child", &Interpreter::ProcessChild},
-    {"childip", &Interpreter::ProcessChildIp},
-    {"childmax", &Interpreter::ProcessChildMax},
-#endif
-    {"childtimeout", &Interpreter::ProcessChildTimeout},
-#if OPENTHREAD_CONFIG_COAP_API_ENABLE
-    {"coap", &Interpreter::ProcessCoap},
-#endif
-#if OPENTHREAD_CONFIG_COAP_SECURE_API_ENABLE
-    {"coaps", &Interpreter::ProcessCoapSecure},
-#endif
-#if OPENTHREAD_CONFIG_PLATFORM_RADIO_COEX_ENABLE
-    {"coex", &Interpreter::ProcessCoexMetrics},
-#endif
-#if OPENTHREAD_CONFIG_COMMISSIONER_ENABLE && OPENTHREAD_FTD
-    {"commissioner", &Interpreter::ProcessCommissioner},
-#endif
-#if OPENTHREAD_FTD
-    {"contextreusedelay", &Interpreter::ProcessContextIdReuseDelay},
-#endif
-    {"counters", &Interpreter::ProcessCounters},
-    {"dataset", &Interpreter::ProcessDataset},
-#if OPENTHREAD_FTD
-    {"delaytimermin", &Interpreter::ProcessDelayTimerMin},
-#endif
-#if OPENTHREAD_CONFIG_DIAG_ENABLE
-    {"diag", &Interpreter::ProcessDiag},
-#endif
-    {"discover", &Interpreter::ProcessDiscover},
-#if OPENTHREAD_CONFIG_DNS_CLIENT_ENABLE
-    {"dns", &Interpreter::ProcessDns},
-#endif
-#if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2)
-    {"domainname", &Interpreter::ProcessDomainName},
-#endif
-#if OPENTHREAD_CONFIG_DUA_ENABLE
-    {"dua", &Interpreter::ProcessDua},
-#endif
-#if OPENTHREAD_FTD
-    {"eidcache", &Interpreter::ProcessEidCache},
-#endif
-    {"eui64", &Interpreter::ProcessEui64},
-#if OPENTHREAD_POSIX
-    {"exit", &Interpreter::ProcessExit},
-#endif
-    {"log", &Interpreter::ProcessLog},
-    {"extaddr", &Interpreter::ProcessExtAddress},
-    {"extpanid", &Interpreter::ProcessExtPanId},
-    {"factoryreset", &Interpreter::ProcessFactoryReset},
-    {"help", &Interpreter::ProcessHelp},
-    {"ifconfig", &Interpreter::ProcessIfconfig},
-    {"ipaddr", &Interpreter::ProcessIpAddr},
-    {"ipmaddr", &Interpreter::ProcessIpMulticastAddr},
-#if OPENTHREAD_CONFIG_JOINER_ENABLE
-    {"joiner", &Interpreter::ProcessJoiner},
-#endif
-#if OPENTHREAD_FTD
-    {"joinerport", &Interpreter::ProcessJoinerPort},
-#endif
-    {"keysequence", &Interpreter::ProcessKeySequence},
-    {"leaderdata", &Interpreter::ProcessLeaderData},
-#if OPENTHREAD_FTD
-    {"leaderpartitionid", &Interpreter::ProcessLeaderPartitionId},
-    {"leaderweight", &Interpreter::ProcessLeaderWeight},
-#endif
-    {"mac", &Interpreter::ProcessMac},
-#if OPENTHREAD_CONFIG_MAC_FILTER_ENABLE
-    {"macfilter", &Interpreter::ProcessMacFilter},
-#endif
-    {"masterkey", &Interpreter::ProcessMasterKey},
-    {"mode", &Interpreter::ProcessMode},
-#if OPENTHREAD_FTD
-    {"neighbor", &Interpreter::ProcessNeighbor},
-#endif
-#if OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE || OPENTHREAD_CONFIG_TMF_NETDATA_SERVICE_ENABLE
-    {"netdataregister", &Interpreter::ProcessNetworkDataRegister},
-#endif
-    {"netdatashow", &Interpreter::ProcessNetworkDataShow},
-#if OPENTHREAD_CONFIG_PLATFORM_NETIF_ENABLE
-    {"netif", &Interpreter::ProcessNetif},
-#endif
-    {"netstat", &Interpreter::ProcessNetstat},
-#if OPENTHREAD_FTD || OPENTHREAD_CONFIG_TMF_NETWORK_DIAG_MTD_ENABLE
-    {"networkdiagnostic", &Interpreter::ProcessNetworkDiagnostic},
-#endif // OPENTHREAD_FTD || OPENTHREAD_CONFIG_TMF_NETWORK_DIAG_MTD_ENABLE
-#if OPENTHREAD_FTD
-    {"networkidtimeout", &Interpreter::ProcessNetworkIdTimeout},
-#endif
-    {"networkname", &Interpreter::ProcessNetworkName},
-#if OPENTHREAD_CONFIG_TIME_SYNC_ENABLE
-    {"networktime", &Interpreter::ProcessNetworkTime},
-#endif
-    {"panid", &Interpreter::ProcessPanId},
-    {"parent", &Interpreter::ProcessParent},
-#if OPENTHREAD_FTD
-    {"parentpriority", &Interpreter::ProcessParentPriority},
-#endif
-    {"ping", &Interpreter::ProcessPing},
-    {"pollperiod", &Interpreter::ProcessPollPeriod},
-    {"promiscuous", &Interpreter::ProcessPromiscuous},
-#if OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE
-    {"prefix", &Interpreter::ProcessPrefix},
-#endif
-#if OPENTHREAD_FTD
-    {"preferrouterid", &Interpreter::ProcessPreferRouterId},
-    {"pskc", &Interpreter::ProcessPskc},
-#endif
-    {"rcp", &Interpreter::ProcessRcp},
-#if OPENTHREAD_FTD
-    {"releaserouterid", &Interpreter::ProcessReleaseRouterId},
-#endif
-    {"reset", &Interpreter::ProcessReset},
-    {"rloc16", &Interpreter::ProcessRloc16},
-#if OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE
-    {"route", &Interpreter::ProcessRoute},
-#endif
-#if OPENTHREAD_FTD
-    {"router", &Interpreter::ProcessRouter},
-    {"routerdowngradethreshold", &Interpreter::ProcessRouterDowngradeThreshold},
-    {"routereligible", &Interpreter::ProcessRouterEligible},
-    {"routerselectionjitter", &Interpreter::ProcessRouterSelectionJitter},
-    {"routerupgradethreshold", &Interpreter::ProcessRouterUpgradeThreshold},
-#endif
-    {"scan", &Interpreter::ProcessScan},
-#if OPENTHREAD_CONFIG_TMF_NETDATA_SERVICE_ENABLE
-    {"service", &Interpreter::ProcessService},
-#endif
-    {"singleton", &Interpreter::ProcessSingleton},
-#if OPENTHREAD_CONFIG_SNTP_CLIENT_ENABLE
-    {"sntp", &Interpreter::ProcessSntp},
-#endif
-    {"state", &Interpreter::ProcessState},
-    {"thread", &Interpreter::ProcessThread},
-    {"txpower", &Interpreter::ProcessTxPower},
-    {"udp", &Interpreter::ProcessUdp},
-    {"version", &Interpreter::ProcessVersion},
-};
+constexpr Interpreter::Command Interpreter::sCommands[];
+
+Interpreter *Interpreter::sInterpreter = nullptr;
 
 Interpreter::Interpreter(Instance *aInstance)
     : mUserCommands(nullptr)
     , mUserCommandsLength(0)
-    , mServer(nullptr)
     , mPingLength(kDefaultPingLength)
     , mPingCount(kDefaultPingCount)
     , mPingInterval(kDefaultPingInterval)
@@ -267,8 +121,9 @@ Interpreter::Interpreter(Instance *aInstance)
 #if OPENTHREAD_CONFIG_SNTP_CLIENT_ENABLE
     , mSntpQueryingInProgress(false)
 #endif
-    , mUdp(*this)
     , mDataset(*this)
+    , mNetworkData(*this)
+    , mUdp(*this)
 #if OPENTHREAD_CONFIG_COAP_API_ENABLE
     , mCoap(*this)
 #endif
@@ -286,6 +141,9 @@ Interpreter::Interpreter(Instance *aInstance)
 #if OPENTHREAD_FTD || OPENTHREAD_CONFIG_TMF_NETWORK_DIAG_MTD_ENABLE
     otThreadSetReceiveDiagnosticGetCallback(mInstance, &Interpreter::HandleDiagnosticGetResponse, this);
 #endif
+#if OPENTHREAD_FTD
+    otThreadSetDiscoveryRequestCallback(mInstance, &Interpreter::HandleDiscoveryRequest, this);
+#endif
 
     mIcmpHandler.mReceiveCallback = Interpreter::HandleIcmpReceive;
     mIcmpHandler.mContext         = this;
@@ -293,7 +151,7 @@ Interpreter::Interpreter(Instance *aInstance)
 
 #if OPENTHREAD_CONFIG_DNS_CLIENT_ENABLE
     memset(mResolvingHostname, 0, sizeof(mResolvingHostname));
-#endif // OPENTHREAD_CONFIG_DNS_CLIENT_ENABLE
+#endif
 }
 
 int Interpreter::Hex2Bin(const char *aHex, uint8_t *aBin, uint16_t aBinLength, bool aAllowTruncate)
@@ -357,29 +215,33 @@ exit:
     return rval;
 }
 
-void Interpreter::AppendResult(otError aError) const
+void Interpreter::OutputResult(otError aError)
 {
-    if (aError == OT_ERROR_NONE)
+    switch (aError)
     {
-        mServer->OutputFormat("Done\r\n");
-    }
-    else
-    {
-        mServer->OutputFormat("Error %d: %s\r\n", aError, otThreadErrorToString(aError));
+    case OT_ERROR_NONE:
+        OutputLine("Done");
+        break;
+
+    case OT_ERROR_PENDING:
+        break;
+
+    default:
+        OutputLine("Error %d: %s", aError, otThreadErrorToString(aError));
     }
 }
 
-void Interpreter::OutputBytes(const uint8_t *aBytes, uint8_t aLength) const
+void Interpreter::OutputBytes(const uint8_t *aBytes, uint8_t aLength)
 {
     for (int i = 0; i < aLength; i++)
     {
-        mServer->OutputFormat("%02x", aBytes[i]);
+        OutputFormat("%02x", aBytes[i]);
     }
 }
 
-int Interpreter::OutputIp6Address(const otIp6Address &aAddress) const
+int Interpreter::OutputIp6Address(const otIp6Address &aAddress)
 {
-    return mServer->OutputFormat(
+    return OutputFormat(
         "%x:%x:%x:%x:%x:%x:%x:%x", HostSwap16(aAddress.mFields.m16[0]), HostSwap16(aAddress.mFields.m16[1]),
         HostSwap16(aAddress.mFields.m16[2]), HostSwap16(aAddress.mFields.m16[3]), HostSwap16(aAddress.mFields.m16[4]),
         HostSwap16(aAddress.mFields.m16[5]), HostSwap16(aAddress.mFields.m16[6]), HostSwap16(aAddress.mFields.m16[7]));
@@ -397,6 +259,30 @@ otError Interpreter::ParseUnsignedLong(char *aString, unsigned long &aUnsignedLo
     char *endptr;
     aUnsignedLong = strtoul(aString, &endptr, 0);
     return (*endptr == '\0') ? OT_ERROR_NONE : OT_ERROR_INVALID_ARGS;
+}
+
+otError Interpreter::ParseJoinerDiscerner(char *aString, otJoinerDiscerner &aDiscerner)
+{
+    otError       error     = OT_ERROR_NONE;
+    char *        separator = strstr(aString, "/");
+    unsigned long length;
+
+    VerifyOrExit(separator != nullptr, error = OT_ERROR_NOT_FOUND);
+
+    SuccessOrExit(error = ParseUnsignedLong(separator + 1, length));
+    VerifyOrExit(length > 0 && length <= 64, error = OT_ERROR_INVALID_ARGS);
+
+    {
+        char *             end;
+        unsigned long long value = strtoull(aString, &end, 0);
+        aDiscerner.mValue        = value;
+        VerifyOrExit(end == separator, error = OT_ERROR_INVALID_ARGS);
+    }
+
+    aDiscerner.mLength = static_cast<uint8_t>(length);
+
+exit:
+    return error;
 }
 
 otError Interpreter::ParsePingInterval(const char *aString, uint32_t &aInterval)
@@ -445,26 +331,28 @@ exit:
     return error;
 }
 
-void Interpreter::ProcessHelp(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessHelp(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
 
-    for (unsigned int i = 0; i < OT_ARRAY_LENGTH(sCommands); i++)
+    static_assert(IsArraySorted(sCommands, OT_ARRAY_LENGTH(sCommands)), "Command list is not sorted");
+
+    for (const Command &command : sCommands)
     {
-        mServer->OutputFormat("%s\r\n", sCommands[i].mName);
+        OutputLine("%s", command.mName);
     }
 
     for (uint8_t i = 0; i < mUserCommandsLength; i++)
     {
-        mServer->OutputFormat("%s\r\n", mUserCommands[i].mName);
+        OutputLine("%s", mUserCommands[i].mName);
     }
 
-    AppendResult(OT_ERROR_NONE);
+    return OT_ERROR_NONE;
 }
 
 #if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2)
-void Interpreter::ProcessBackboneRouter(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessBackboneRouter(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgs);
     otError                error = OT_ERROR_INVALID_COMMAND;
@@ -474,15 +362,15 @@ void Interpreter::ProcessBackboneRouter(uint8_t aArgsLength, char *aArgs[])
     {
         if (otBackboneRouterGetPrimary(mInstance, &config) == OT_ERROR_NONE)
         {
-            mServer->OutputFormat("BBR Primary:\r\n");
-            mServer->OutputFormat("server16: 0x%04X\r\n", config.mServer16);
-            mServer->OutputFormat("seqno:    %d\r\n", config.mSequenceNumber);
-            mServer->OutputFormat("delay:    %d secs\r\n", config.mReregistrationDelay);
-            mServer->OutputFormat("timeout:  %d secs\r\n", config.mMlrTimeout);
+            OutputLine("BBR Primary:");
+            OutputLine("server16: 0x%04X", config.mServer16);
+            OutputLine("seqno:    %d", config.mSequenceNumber);
+            OutputLine("delay:    %d secs", config.mReregistrationDelay);
+            OutputLine("timeout:  %d secs", config.mMlrTimeout);
         }
         else
         {
-            mServer->OutputFormat("BBR Primary: None\r\n");
+            OutputLine("BBR Primary: None");
         }
 
         error = OT_ERROR_NONE;
@@ -490,14 +378,121 @@ void Interpreter::ProcessBackboneRouter(uint8_t aArgsLength, char *aArgs[])
 #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
     else
     {
-        error = ProcessBackboneRouterLocal(aArgsLength, aArgs);
-    }
-#endif
+#if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
+        if (strcmp(aArgs[0], "mgmt") == 0)
+        {
+            unsigned long value;
 
-    AppendResult(error);
+            VerifyOrExit(aArgsLength >= 2, error = OT_ERROR_INVALID_COMMAND);
+
+            if (strcmp(aArgs[1], "dua") == 0)
+            {
+                otIp6InterfaceIdentifier *mlIid = nullptr;
+                otIp6InterfaceIdentifier  iid;
+
+                VerifyOrExit((aArgsLength == 3 || aArgsLength == 4), error = OT_ERROR_INVALID_ARGS);
+
+                SuccessOrExit(error = ParseUnsignedLong(aArgs[2], value));
+
+                if (aArgsLength == 4)
+                {
+                    VerifyOrExit(Hex2Bin(aArgs[3], iid.mFields.m8, sizeof(iid)) == sizeof(iid),
+                                 error = OT_ERROR_INVALID_ARGS);
+                    mlIid = &iid;
+                }
+
+                otBackboneRouterConfigNextDuaRegistrationResponse(mInstance, mlIid, static_cast<uint8_t>(value));
+                ExitNow();
+            }
+            else if (strcmp(aArgs[1], "mlr") == 0)
+            {
+                error = ProcessBackboneRouterMgmtMlr(aArgsLength - 2, aArgs + 2);
+                ExitNow();
+            }
+        }
+#endif // OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
+        SuccessOrExit(error = ProcessBackboneRouterLocal(aArgsLength, aArgs));
+    }
+
+exit:
+#endif // OPENTHREAD_FTD && OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
+    return error;
 }
 
 #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
+
+#if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
+otError Interpreter::ProcessBackboneRouterMgmtMlr(uint8_t aArgsLength, char **aArgs)
+{
+    OT_UNUSED_VARIABLE(aArgsLength);
+    OT_UNUSED_VARIABLE(aArgs);
+
+    otError error = OT_ERROR_INVALID_COMMAND;
+
+    VerifyOrExit(aArgsLength >= 1, OT_NOOP);
+
+    if (!strcmp(aArgs[0], "listener"))
+    {
+        if (aArgsLength == 1)
+        {
+            PrintMulticastListenersTable();
+            error = OT_ERROR_NONE;
+        }
+        else if (!strcmp(aArgs[1], "clear"))
+        {
+            otBackboneRouterMulticastListenerClear(mInstance);
+            error = OT_ERROR_NONE;
+        }
+        else if (!strcmp(aArgs[1], "add"))
+        {
+            struct otIp6Address address;
+            unsigned long       value;
+            uint32_t            timeout = 0;
+
+            VerifyOrExit(aArgsLength == 3 || aArgsLength == 4, error = OT_ERROR_INVALID_ARGS);
+
+            SuccessOrExit(error = otIp6AddressFromString(aArgs[2], &address));
+            if (aArgsLength == 4)
+            {
+                SuccessOrExit(error = ParseUnsignedLong(aArgs[3], value));
+                timeout = static_cast<uint32_t>(value);
+            }
+
+            error = otBackboneRouterMulticastListenerAdd(mInstance, &address, timeout);
+        }
+    }
+    else if (!strcmp(aArgs[0], "response"))
+    {
+        unsigned long value;
+
+        VerifyOrExit(aArgsLength == 2, error = OT_ERROR_INVALID_ARGS);
+        SuccessOrExit(error = ParseUnsignedLong(aArgs[1], value));
+
+        otBackboneRouterConfigNextMulticastListenerRegistrationResponse(mInstance, static_cast<uint8_t>(value));
+    }
+    else
+    {
+        error = OT_ERROR_INVALID_COMMAND;
+    }
+
+exit:
+    return error;
+}
+
+void Interpreter::PrintMulticastListenersTable(void)
+{
+    otBackboneRouterMulticastListenerIterator iter = OT_BACKBONE_ROUTER_MULTICAST_LISTENER_ITERATOR_INIT;
+    otBackboneRouterMulticastListenerInfo     listenerInfo;
+
+    while (otBackboneRouterMulticastListenerGetNext(mInstance, &iter, &listenerInfo) == OT_ERROR_NONE)
+    {
+        OutputIp6Address(listenerInfo.mAddress);
+        OutputLine(" %u", listenerInfo.mTimeout);
+    }
+}
+
+#endif // OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
+
 otError Interpreter::ProcessBackboneRouterLocal(uint8_t aArgsLength, char *aArgs[])
 {
     otError                error = OT_ERROR_NONE;
@@ -516,7 +511,7 @@ otError Interpreter::ProcessBackboneRouterLocal(uint8_t aArgsLength, char *aArgs
     {
         if (aArgsLength == 1)
         {
-            mServer->OutputFormat("%d\r\n", otBackboneRouterGetRegistrationJitter(mInstance));
+            OutputLine("%d", otBackboneRouterGetRegistrationJitter(mInstance));
         }
         else if (aArgsLength == 2)
         {
@@ -533,13 +528,13 @@ otError Interpreter::ProcessBackboneRouterLocal(uint8_t aArgsLength, char *aArgs
         switch (otBackboneRouterGetState(mInstance))
         {
         case OT_BACKBONE_ROUTER_STATE_DISABLED:
-            mServer->OutputFormat("Disabled\r\n");
+            OutputLine("Disabled");
             break;
         case OT_BACKBONE_ROUTER_STATE_SECONDARY:
-            mServer->OutputFormat("Secondary\r\n");
+            OutputLine("Secondary");
             break;
         case OT_BACKBONE_ROUTER_STATE_PRIMARY:
-            mServer->OutputFormat("Primary\r\n");
+            OutputLine("Primary");
             break;
         }
     }
@@ -549,9 +544,9 @@ otError Interpreter::ProcessBackboneRouterLocal(uint8_t aArgsLength, char *aArgs
 
         if (aArgsLength == 1)
         {
-            mServer->OutputFormat("seqno:    %d\r\n", config.mSequenceNumber);
-            mServer->OutputFormat("delay:    %d secs\r\n", config.mReregistrationDelay);
-            mServer->OutputFormat("timeout:  %d secs\r\n", config.mMlrTimeout);
+            OutputLine("seqno:    %d", config.mSequenceNumber);
+            OutputLine("delay:    %d secs", config.mReregistrationDelay);
+            OutputLine("timeout:  %d secs", config.mMlrTimeout);
         }
         else
         {
@@ -594,14 +589,14 @@ exit:
 }
 #endif // OPENTHREAD_FTD && OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
 
-void Interpreter::ProcessDomainName(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessDomainName(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
     if (aArgsLength == 0)
     {
         const char *domainName = otThreadGetDomainName(mInstance);
-        mServer->OutputFormat("%s\r\n", static_cast<const char *>(domainName));
+        OutputLine("%s", static_cast<const char *>(domainName));
     }
     else
     {
@@ -609,11 +604,11 @@ void Interpreter::ProcessDomainName(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
 #if OPENTHREAD_CONFIG_DUA_ENABLE
-void Interpreter::ProcessDua(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessDua(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -628,7 +623,7 @@ void Interpreter::ProcessDua(uint8_t aArgsLength, char *aArgs[])
         if (iid != nullptr)
         {
             OutputBytes(iid->mFields.m8, sizeof(otIp6InterfaceIdentifier));
-            mServer->OutputFormat("\r\n");
+            OutputLine("");
         }
         break;
     }
@@ -653,13 +648,13 @@ void Interpreter::ProcessDua(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif // OPENTHREAD_CONFIG_DUA_ENABLE
 
 #endif // (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2)
 
-void Interpreter::ProcessBufferInfo(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessBufferInfo(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
@@ -668,56 +663,78 @@ void Interpreter::ProcessBufferInfo(uint8_t aArgsLength, char *aArgs[])
 
     otMessageGetBufferInfo(mInstance, &bufferInfo);
 
-    mServer->OutputFormat("total: %d\r\n", bufferInfo.mTotalBuffers);
-    mServer->OutputFormat("free: %d\r\n", bufferInfo.mFreeBuffers);
-    mServer->OutputFormat("6lo send: %d %d\r\n", bufferInfo.m6loSendMessages, bufferInfo.m6loSendBuffers);
-    mServer->OutputFormat("6lo reas: %d %d\r\n", bufferInfo.m6loReassemblyMessages, bufferInfo.m6loReassemblyBuffers);
-    mServer->OutputFormat("ip6: %d %d\r\n", bufferInfo.mIp6Messages, bufferInfo.mIp6Buffers);
-    mServer->OutputFormat("mpl: %d %d\r\n", bufferInfo.mMplMessages, bufferInfo.mMplBuffers);
-    mServer->OutputFormat("mle: %d %d\r\n", bufferInfo.mMleMessages, bufferInfo.mMleBuffers);
-    mServer->OutputFormat("arp: %d %d\r\n", bufferInfo.mArpMessages, bufferInfo.mArpBuffers);
-    mServer->OutputFormat("coap: %d %d\r\n", bufferInfo.mCoapMessages, bufferInfo.mCoapBuffers);
-    mServer->OutputFormat("coap secure: %d %d\r\n", bufferInfo.mCoapSecureMessages, bufferInfo.mCoapSecureBuffers);
-    mServer->OutputFormat("application coap: %d %d\r\n", bufferInfo.mApplicationCoapMessages,
-                          bufferInfo.mApplicationCoapBuffers);
+    OutputLine("total: %d", bufferInfo.mTotalBuffers);
+    OutputLine("free: %d", bufferInfo.mFreeBuffers);
+    OutputLine("6lo send: %d %d", bufferInfo.m6loSendMessages, bufferInfo.m6loSendBuffers);
+    OutputLine("6lo reas: %d %d", bufferInfo.m6loReassemblyMessages, bufferInfo.m6loReassemblyBuffers);
+    OutputLine("ip6: %d %d", bufferInfo.mIp6Messages, bufferInfo.mIp6Buffers);
+    OutputLine("mpl: %d %d", bufferInfo.mMplMessages, bufferInfo.mMplBuffers);
+    OutputLine("mle: %d %d", bufferInfo.mMleMessages, bufferInfo.mMleBuffers);
+    OutputLine("arp: %d %d", bufferInfo.mArpMessages, bufferInfo.mArpBuffers);
+    OutputLine("coap: %d %d", bufferInfo.mCoapMessages, bufferInfo.mCoapBuffers);
+    OutputLine("coap secure: %d %d", bufferInfo.mCoapSecureMessages, bufferInfo.mCoapSecureBuffers);
+    OutputLine("application coap: %d %d", bufferInfo.mApplicationCoapMessages, bufferInfo.mApplicationCoapBuffers);
 
-    AppendResult(OT_ERROR_NONE);
+    return OT_ERROR_NONE;
 }
 
-void Interpreter::ProcessChannel(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessCcaThreshold(uint8_t aArgsLength, char *aArgs[])
+{
+    otError error = OT_ERROR_NONE;
+
+    if (aArgsLength == 0)
+    {
+        int8_t cca;
+
+        SuccessOrExit(error = otPlatRadioGetCcaEnergyDetectThreshold(mInstance, &cca));
+        OutputLine("%d dBm", cca);
+    }
+    else
+    {
+        long value;
+
+        SuccessOrExit(error = ParseLong(aArgs[0], value));
+        SuccessOrExit(error = otPlatRadioSetCcaEnergyDetectThreshold(mInstance, static_cast<int8_t>(value)));
+    }
+
+exit:
+    return error;
+}
+
+otError Interpreter::ProcessChannel(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%d\r\n", otLinkGetChannel(mInstance));
+        OutputLine("%d", otLinkGetChannel(mInstance));
     }
     else if (strcmp(aArgs[0], "supported") == 0)
     {
-        mServer->OutputFormat("0x%x\r\n", otPlatRadioGetSupportedChannelMask(mInstance));
+        OutputLine("0x%x", otPlatRadioGetSupportedChannelMask(mInstance));
     }
     else if (strcmp(aArgs[0], "preferred") == 0)
     {
-        mServer->OutputFormat("0x%x\r\n", otPlatRadioGetPreferredChannelMask(mInstance));
+        OutputLine("0x%x", otPlatRadioGetPreferredChannelMask(mInstance));
     }
 #if OPENTHREAD_CONFIG_CHANNEL_MONITOR_ENABLE
     else if (strcmp(aArgs[0], "monitor") == 0)
     {
         if (aArgsLength == 1)
         {
-            mServer->OutputFormat("enabled: %d\r\n", otChannelMonitorIsEnabled(mInstance));
+            OutputLine("enabled: %d", otChannelMonitorIsEnabled(mInstance));
             if (otChannelMonitorIsEnabled(mInstance))
             {
                 uint32_t channelMask = otLinkGetSupportedChannelMask(mInstance);
                 uint8_t  channelNum  = sizeof(channelMask) * CHAR_BIT;
 
-                mServer->OutputFormat("interval: %u\r\n", otChannelMonitorGetSampleInterval(mInstance));
-                mServer->OutputFormat("threshold: %d\r\n", otChannelMonitorGetRssiThreshold(mInstance));
-                mServer->OutputFormat("window: %u\r\n", otChannelMonitorGetSampleWindow(mInstance));
-                mServer->OutputFormat("count: %u\r\n", otChannelMonitorGetSampleCount(mInstance));
+                OutputLine("interval: %u", otChannelMonitorGetSampleInterval(mInstance));
+                OutputLine("threshold: %d", otChannelMonitorGetRssiThreshold(mInstance));
+                OutputLine("window: %u", otChannelMonitorGetSampleWindow(mInstance));
+                OutputLine("count: %u", otChannelMonitorGetSampleCount(mInstance));
 
-                mServer->OutputFormat("occupancies:\r\n");
+                OutputLine("occupancies:");
                 for (uint8_t channel = 0; channel < channelNum; channel++)
                 {
                     uint32_t occupancy = 0;
@@ -729,11 +746,11 @@ void Interpreter::ProcessChannel(uint8_t aArgsLength, char *aArgs[])
 
                     occupancy = otChannelMonitorGetChannelOccupancy(mInstance, channel);
 
-                    mServer->OutputFormat("ch %d (0x%04x) ", channel, occupancy);
+                    OutputFormat("ch %d (0x%04x) ", channel, occupancy);
                     occupancy = (occupancy * 10000) / 0xffff;
-                    mServer->OutputFormat("%2d.%02d%% busy\r\n", occupancy / 100, occupancy % 100);
+                    OutputLine("%2d.%02d%% busy", occupancy / 100, occupancy % 100);
                 }
-                mServer->OutputFormat("\r\n");
+                OutputLine("");
             }
         }
         else if (strcmp(aArgs[1], "start") == 0)
@@ -755,18 +772,18 @@ void Interpreter::ProcessChannel(uint8_t aArgsLength, char *aArgs[])
     {
         if (aArgsLength == 1)
         {
-            mServer->OutputFormat("channel: %d\r\n", otChannelManagerGetRequestedChannel(mInstance));
-            mServer->OutputFormat("auto: %d\r\n", otChannelManagerGetAutoChannelSelectionEnabled(mInstance));
+            OutputLine("channel: %d", otChannelManagerGetRequestedChannel(mInstance));
+            OutputLine("auto: %d", otChannelManagerGetAutoChannelSelectionEnabled(mInstance));
 
             if (otChannelManagerGetAutoChannelSelectionEnabled(mInstance))
             {
                 Mac::ChannelMask supportedMask(otChannelManagerGetSupportedChannels(mInstance));
                 Mac::ChannelMask favoredMask(otChannelManagerGetFavoredChannels(mInstance));
 
-                mServer->OutputFormat("delay: %d\r\n", otChannelManagerGetDelay(mInstance));
-                mServer->OutputFormat("interval: %lu\r\n", otChannelManagerGetAutoChannelSelectionInterval(mInstance));
-                mServer->OutputFormat("supported: %s\r\n", supportedMask.ToString().AsCString());
-                mServer->OutputFormat("favored: %s\r\n", supportedMask.ToString().AsCString());
+                OutputLine("delay: %d", otChannelManagerGetDelay(mInstance));
+                OutputLine("interval: %u", otChannelManagerGetAutoChannelSelectionInterval(mInstance));
+                OutputLine("supported: %s", supportedMask.ToString().AsCString());
+                OutputLine("favored: %s", supportedMask.ToString().AsCString());
             }
         }
         else if (strcmp(aArgs[1], "change") == 0)
@@ -826,11 +843,11 @@ void Interpreter::ProcessChannel(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
 #if OPENTHREAD_FTD
-void Interpreter::ProcessChild(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessChild(uint8_t aArgsLength, char *aArgs[])
 {
     otError     error = OT_ERROR_NONE;
     otChildInfo childInfo;
@@ -847,10 +864,8 @@ void Interpreter::ProcessChild(uint8_t aArgsLength, char *aArgs[])
 
         if (isTable)
         {
-            mServer->OutputFormat(
-                "| ID  | RLOC16 | Timeout    | Age        | LQ In | C_VN |R|S|D|N| Extended MAC     |\r\n");
-            mServer->OutputFormat(
-                "+-----+--------+------------+------------+-------+------+-+-+-+-+------------------+\r\n");
+            OutputLine("| ID  | RLOC16 | Timeout    | Age        | LQ In | C_VN |R|S|D|N| Extended MAC     |");
+            OutputLine("+-----+--------+------------+------------+-------+------+-+-+-+-+------------------+");
         }
 
         maxChildren = otThreadGetMaxAllowedChildren(mInstance);
@@ -864,83 +879,83 @@ void Interpreter::ProcessChild(uint8_t aArgsLength, char *aArgs[])
 
             if (isTable)
             {
-                mServer->OutputFormat("| %3d ", childInfo.mChildId);
-                mServer->OutputFormat("| 0x%04x ", childInfo.mRloc16);
-                mServer->OutputFormat("| %10d ", childInfo.mTimeout);
-                mServer->OutputFormat("| %10d ", childInfo.mAge);
-                mServer->OutputFormat("| %5d ", childInfo.mLinkQualityIn);
-                mServer->OutputFormat("| %4d ", childInfo.mNetworkDataVersion);
-                mServer->OutputFormat("|%1d", childInfo.mRxOnWhenIdle);
-                mServer->OutputFormat("|%1d", childInfo.mSecureDataRequest);
-                mServer->OutputFormat("|%1d", childInfo.mFullThreadDevice);
-                mServer->OutputFormat("|%1d", childInfo.mFullNetworkData);
-                mServer->OutputFormat("| ");
+                OutputFormat("| %3d ", childInfo.mChildId);
+                OutputFormat("| 0x%04x ", childInfo.mRloc16);
+                OutputFormat("| %10d ", childInfo.mTimeout);
+                OutputFormat("| %10d ", childInfo.mAge);
+                OutputFormat("| %5d ", childInfo.mLinkQualityIn);
+                OutputFormat("| %4d ", childInfo.mNetworkDataVersion);
+                OutputFormat("|%1d", childInfo.mRxOnWhenIdle);
+                OutputFormat("|%1d", childInfo.mSecureDataRequest);
+                OutputFormat("|%1d", childInfo.mFullThreadDevice);
+                OutputFormat("|%1d", childInfo.mFullNetworkData);
+                OutputFormat("| ");
 
-                for (size_t j = 0; j < sizeof(childInfo.mExtAddress); j++)
+                for (uint8_t b : childInfo.mExtAddress.m8)
                 {
-                    mServer->OutputFormat("%02x", childInfo.mExtAddress.m8[j]);
+                    OutputFormat("%02x", b);
                 }
 
-                mServer->OutputFormat(" |\r\n");
+                OutputLine(" |");
             }
             else
             {
-                mServer->OutputFormat("%d ", childInfo.mChildId);
+                OutputFormat("%d ", childInfo.mChildId);
             }
         }
 
-        mServer->OutputFormat("\r\n");
+        OutputLine("");
         ExitNow();
     }
 
     SuccessOrExit(error = ParseLong(aArgs[0], value));
     SuccessOrExit(error = otThreadGetChildInfoById(mInstance, static_cast<uint16_t>(value), &childInfo));
 
-    mServer->OutputFormat("Child ID: %d\r\n", childInfo.mChildId);
-    mServer->OutputFormat("Rloc: %04x\r\n", childInfo.mRloc16);
-    mServer->OutputFormat("Ext Addr: ");
+    OutputLine("Child ID: %d", childInfo.mChildId);
+    OutputLine("Rloc: %04x", childInfo.mRloc16);
+    OutputFormat("Ext Addr: ");
 
-    for (size_t j = 0; j < sizeof(childInfo.mExtAddress); j++)
+    for (uint8_t b : childInfo.mExtAddress.m8)
     {
-        mServer->OutputFormat("%02x", childInfo.mExtAddress.m8[j]);
+        OutputFormat("%02x", b);
     }
 
-    mServer->OutputFormat("\r\n");
-    mServer->OutputFormat("Mode: ");
+    OutputLine("");
+    OutputFormat("Mode: ");
 
     if (childInfo.mRxOnWhenIdle)
     {
-        mServer->OutputFormat("r");
+        OutputFormat("r");
     }
 
     if (childInfo.mSecureDataRequest)
     {
-        mServer->OutputFormat("s");
+        OutputFormat("s");
     }
 
     if (childInfo.mFullThreadDevice)
     {
-        mServer->OutputFormat("d");
+        OutputFormat("d");
     }
 
     if (childInfo.mFullNetworkData)
     {
-        mServer->OutputFormat("n");
+        OutputFormat("n");
     }
 
-    mServer->OutputFormat("\r\n");
+    OutputLine("");
 
-    mServer->OutputFormat("Net Data: %d\r\n", childInfo.mNetworkDataVersion);
-    mServer->OutputFormat("Timeout: %d\r\n", childInfo.mTimeout);
-    mServer->OutputFormat("Age: %d\r\n", childInfo.mAge);
-    mServer->OutputFormat("Link Quality In: %d\r\n", childInfo.mLinkQualityIn);
-    mServer->OutputFormat("RSSI: %d\r\n", childInfo.mAverageRssi);
+    OutputLine("Net Data: %d", childInfo.mNetworkDataVersion);
+    OutputLine("Timeout: %d", childInfo.mTimeout);
+    OutputLine("Age: %d", childInfo.mAge);
+    OutputLine("Link Quality In: %d", childInfo.mLinkQualityIn);
+    OutputLine("RSSI: %d", childInfo.mAverageRssi);
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessChildIp(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessChildIp(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgs);
     otError error = OT_ERROR_NONE;
@@ -965,9 +980,9 @@ void Interpreter::ProcessChildIp(uint8_t aArgsLength, char *aArgs[])
 
             while (otThreadGetChildNextIp6Address(mInstance, childIndex, &iterator, &ip6Address) == OT_ERROR_NONE)
             {
-                mServer->OutputFormat("%04x: ", childInfo.mRloc16);
+                OutputFormat("%04x: ", childInfo.mRloc16);
                 OutputIp6Address(ip6Address);
-                mServer->OutputFormat("\r\n");
+                OutputLine("");
             }
         }
     }
@@ -975,7 +990,7 @@ void Interpreter::ProcessChildIp(uint8_t aArgsLength, char *aArgs[])
     {
         if (aArgsLength == 1)
         {
-            mServer->OutputFormat("%d\r\n", otThreadGetMaxChildIpAddresses(mInstance));
+            OutputLine("%d", otThreadGetMaxChildIpAddresses(mInstance));
         }
 #if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
         else if (aArgsLength == 2)
@@ -998,17 +1013,17 @@ void Interpreter::ProcessChildIp(uint8_t aArgsLength, char *aArgs[])
 #if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
 exit:
 #endif
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessChildMax(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessChildMax(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%d\r\n", otThreadGetMaxAllowedChildren(mInstance));
+        OutputLine("%d", otThreadGetMaxAllowedChildren(mInstance));
     }
     else
     {
@@ -1017,18 +1032,18 @@ void Interpreter::ProcessChildMax(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif // OPENTHREAD_FTD
 
-void Interpreter::ProcessChildTimeout(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessChildTimeout(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%d\r\n", otThreadGetChildTimeout(mInstance));
+        OutputLine("%d", otThreadGetChildTimeout(mInstance));
     }
     else
     {
@@ -1037,39 +1052,31 @@ void Interpreter::ProcessChildTimeout(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
 #if OPENTHREAD_CONFIG_COAP_API_ENABLE
-
-void Interpreter::ProcessCoap(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessCoap(uint8_t aArgsLength, char *aArgs[])
 {
-    otError error;
-    error = mCoap.Process(aArgsLength, aArgs);
-    AppendResult(error);
+    return mCoap.Process(aArgsLength, aArgs);
 }
-
-#endif // OPENTHREAD_CONFIG_COAP_API_ENABLE
+#endif
 
 #if OPENTHREAD_CONFIG_COAP_SECURE_API_ENABLE
-
-void Interpreter::ProcessCoapSecure(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessCoapSecure(uint8_t aArgsLength, char *aArgs[])
 {
-    otError error;
-    error = mCoapSecure.Process(aArgsLength, aArgs);
-    AppendResult(error);
+    return mCoapSecure.Process(aArgsLength, aArgs);
 }
-
-#endif // OPENTHREAD_CONFIG_COAP_SECURE_API_ENABLE
+#endif
 
 #if OPENTHREAD_CONFIG_PLATFORM_RADIO_COEX_ENABLE
-void Interpreter::ProcessCoexMetrics(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessCoexMetrics(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%s\r\n", otPlatRadioIsCoexEnabled(mInstance) ? "Enabled" : "Disabled");
+        OutputLine("%s", otPlatRadioIsCoexEnabled(mInstance) ? "Enabled" : "Disabled");
     }
     else if (strcmp(aArgs[0], "enable") == 0)
     {
@@ -1085,29 +1092,27 @@ void Interpreter::ProcessCoexMetrics(uint8_t aArgsLength, char *aArgs[])
 
         SuccessOrExit(error = otPlatRadioGetCoexMetrics(mInstance, &metrics));
 
-        mServer->OutputFormat("Stopped: %s\r\n", metrics.mStopped ? "true" : "false");
-        mServer->OutputFormat("Grant Glitch: %u\r\n", metrics.mNumGrantGlitch);
-        mServer->OutputFormat("Transmit metrics\r\n");
-        mServer->OutputFormat("    Request: %u\r\n", metrics.mNumTxRequest);
-        mServer->OutputFormat("    Grant Immediate: %u\r\n", metrics.mNumTxGrantImmediate);
-        mServer->OutputFormat("    Grant Wait: %u\r\n", metrics.mNumTxGrantWait);
-        mServer->OutputFormat("    Grant Wait Activated: %u\r\n", metrics.mNumTxGrantWaitActivated);
-        mServer->OutputFormat("    Grant Wait Timeout: %u\r\n", metrics.mNumTxGrantWaitTimeout);
-        mServer->OutputFormat("    Grant Deactivated During Request: %u\r\n",
-                              metrics.mNumTxGrantDeactivatedDuringRequest);
-        mServer->OutputFormat("    Delayed Grant: %u\r\n", metrics.mNumTxDelayedGrant);
-        mServer->OutputFormat("    Average Request To Grant Time: %u\r\n", metrics.mAvgTxRequestToGrantTime);
-        mServer->OutputFormat("Receive metrics\r\n");
-        mServer->OutputFormat("    Request: %u\r\n", metrics.mNumRxRequest);
-        mServer->OutputFormat("    Grant Immediate: %u\r\n", metrics.mNumRxGrantImmediate);
-        mServer->OutputFormat("    Grant Wait: %u\r\n", metrics.mNumRxGrantWait);
-        mServer->OutputFormat("    Grant Wait Activated: %u\r\n", metrics.mNumRxGrantWaitActivated);
-        mServer->OutputFormat("    Grant Wait Timeout: %u\r\n", metrics.mNumRxGrantWaitTimeout);
-        mServer->OutputFormat("    Grant Deactivated During Request: %u\r\n",
-                              metrics.mNumRxGrantDeactivatedDuringRequest);
-        mServer->OutputFormat("    Delayed Grant: %u\r\n", metrics.mNumRxDelayedGrant);
-        mServer->OutputFormat("    Average Request To Grant Time: %u\r\n", metrics.mAvgRxRequestToGrantTime);
-        mServer->OutputFormat("    Grant None: %u\r\n", metrics.mNumRxGrantNone);
+        OutputLine("Stopped: %s", metrics.mStopped ? "true" : "false");
+        OutputLine("Grant Glitch: %u", metrics.mNumGrantGlitch);
+        OutputLine("Transmit metrics");
+        OutputLine("    Request: %u", metrics.mNumTxRequest);
+        OutputLine("    Grant Immediate: %u", metrics.mNumTxGrantImmediate);
+        OutputLine("    Grant Wait: %u", metrics.mNumTxGrantWait);
+        OutputLine("    Grant Wait Activated: %u", metrics.mNumTxGrantWaitActivated);
+        OutputLine("    Grant Wait Timeout: %u", metrics.mNumTxGrantWaitTimeout);
+        OutputLine("    Grant Deactivated During Request: %u", metrics.mNumTxGrantDeactivatedDuringRequest);
+        OutputLine("    Delayed Grant: %u", metrics.mNumTxDelayedGrant);
+        OutputLine("    Average Request To Grant Time: %u", metrics.mAvgTxRequestToGrantTime);
+        OutputLine("Receive metrics");
+        OutputLine("    Request: %u", metrics.mNumRxRequest);
+        OutputLine("    Grant Immediate: %u", metrics.mNumRxGrantImmediate);
+        OutputLine("    Grant Wait: %u", metrics.mNumRxGrantWait);
+        OutputLine("    Grant Wait Activated: %u", metrics.mNumRxGrantWaitActivated);
+        OutputLine("    Grant Wait Timeout: %u", metrics.mNumRxGrantWaitTimeout);
+        OutputLine("    Grant Deactivated During Request: %u", metrics.mNumRxGrantDeactivatedDuringRequest);
+        OutputLine("    Delayed Grant: %u", metrics.mNumRxDelayedGrant);
+        OutputLine("    Average Request To Grant Time: %u", metrics.mAvgRxRequestToGrantTime);
+        OutputLine("    Grant None: %u", metrics.mNumRxGrantNone);
     }
     else
     {
@@ -1115,19 +1120,19 @@ void Interpreter::ProcessCoexMetrics(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif // OPENTHREAD_CONFIG_PLATFORM_RADIO_COEX_ENABLE
 
 #if OPENTHREAD_FTD
-void Interpreter::ProcessContextIdReuseDelay(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessContextIdReuseDelay(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%d\r\n", otThreadGetContextIdReuseDelay(mInstance));
+        OutputLine("%d", otThreadGetContextIdReuseDelay(mInstance));
     }
     else
     {
@@ -1136,18 +1141,18 @@ void Interpreter::ProcessContextIdReuseDelay(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
-#endif // OPENTHREAD_FTD
+#endif
 
-void Interpreter::ProcessCounters(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessCounters(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("mac\r\n");
-        mServer->OutputFormat("mle\r\n");
+        OutputLine("mac");
+        OutputLine("mle");
     }
     else if (strcmp(aArgs[0], "mac") == 0)
     {
@@ -1155,37 +1160,37 @@ void Interpreter::ProcessCounters(uint8_t aArgsLength, char *aArgs[])
         {
             const otMacCounters *macCounters = otLinkGetCounters(mInstance);
 
-            mServer->OutputFormat("TxTotal: %d\r\n", macCounters->mTxTotal);
-            mServer->OutputFormat("    TxUnicast: %d\r\n", macCounters->mTxUnicast);
-            mServer->OutputFormat("    TxBroadcast: %d\r\n", macCounters->mTxBroadcast);
-            mServer->OutputFormat("    TxAckRequested: %d\r\n", macCounters->mTxAckRequested);
-            mServer->OutputFormat("    TxAcked: %d\r\n", macCounters->mTxAcked);
-            mServer->OutputFormat("    TxNoAckRequested: %d\r\n", macCounters->mTxNoAckRequested);
-            mServer->OutputFormat("    TxData: %d\r\n", macCounters->mTxData);
-            mServer->OutputFormat("    TxDataPoll: %d\r\n", macCounters->mTxDataPoll);
-            mServer->OutputFormat("    TxBeacon: %d\r\n", macCounters->mTxBeacon);
-            mServer->OutputFormat("    TxBeaconRequest: %d\r\n", macCounters->mTxBeaconRequest);
-            mServer->OutputFormat("    TxOther: %d\r\n", macCounters->mTxOther);
-            mServer->OutputFormat("    TxRetry: %d\r\n", macCounters->mTxRetry);
-            mServer->OutputFormat("    TxErrCca: %d\r\n", macCounters->mTxErrCca);
-            mServer->OutputFormat("    TxErrBusyChannel: %d\r\n", macCounters->mTxErrBusyChannel);
-            mServer->OutputFormat("RxTotal: %d\r\n", macCounters->mRxTotal);
-            mServer->OutputFormat("    RxUnicast: %d\r\n", macCounters->mRxUnicast);
-            mServer->OutputFormat("    RxBroadcast: %d\r\n", macCounters->mRxBroadcast);
-            mServer->OutputFormat("    RxData: %d\r\n", macCounters->mRxData);
-            mServer->OutputFormat("    RxDataPoll: %d\r\n", macCounters->mRxDataPoll);
-            mServer->OutputFormat("    RxBeacon: %d\r\n", macCounters->mRxBeacon);
-            mServer->OutputFormat("    RxBeaconRequest: %d\r\n", macCounters->mRxBeaconRequest);
-            mServer->OutputFormat("    RxOther: %d\r\n", macCounters->mRxOther);
-            mServer->OutputFormat("    RxAddressFiltered: %d\r\n", macCounters->mRxAddressFiltered);
-            mServer->OutputFormat("    RxDestAddrFiltered: %d\r\n", macCounters->mRxDestAddrFiltered);
-            mServer->OutputFormat("    RxDuplicated: %d\r\n", macCounters->mRxDuplicated);
-            mServer->OutputFormat("    RxErrNoFrame: %d\r\n", macCounters->mRxErrNoFrame);
-            mServer->OutputFormat("    RxErrNoUnknownNeighbor: %d\r\n", macCounters->mRxErrUnknownNeighbor);
-            mServer->OutputFormat("    RxErrInvalidSrcAddr: %d\r\n", macCounters->mRxErrInvalidSrcAddr);
-            mServer->OutputFormat("    RxErrSec: %d\r\n", macCounters->mRxErrSec);
-            mServer->OutputFormat("    RxErrFcs: %d\r\n", macCounters->mRxErrFcs);
-            mServer->OutputFormat("    RxErrOther: %d\r\n", macCounters->mRxErrOther);
+            OutputLine("TxTotal: %d", macCounters->mTxTotal);
+            OutputLine("    TxUnicast: %d", macCounters->mTxUnicast);
+            OutputLine("    TxBroadcast: %d", macCounters->mTxBroadcast);
+            OutputLine("    TxAckRequested: %d", macCounters->mTxAckRequested);
+            OutputLine("    TxAcked: %d", macCounters->mTxAcked);
+            OutputLine("    TxNoAckRequested: %d", macCounters->mTxNoAckRequested);
+            OutputLine("    TxData: %d", macCounters->mTxData);
+            OutputLine("    TxDataPoll: %d", macCounters->mTxDataPoll);
+            OutputLine("    TxBeacon: %d", macCounters->mTxBeacon);
+            OutputLine("    TxBeaconRequest: %d", macCounters->mTxBeaconRequest);
+            OutputLine("    TxOther: %d", macCounters->mTxOther);
+            OutputLine("    TxRetry: %d", macCounters->mTxRetry);
+            OutputLine("    TxErrCca: %d", macCounters->mTxErrCca);
+            OutputLine("    TxErrBusyChannel: %d", macCounters->mTxErrBusyChannel);
+            OutputLine("RxTotal: %d", macCounters->mRxTotal);
+            OutputLine("    RxUnicast: %d", macCounters->mRxUnicast);
+            OutputLine("    RxBroadcast: %d", macCounters->mRxBroadcast);
+            OutputLine("    RxData: %d", macCounters->mRxData);
+            OutputLine("    RxDataPoll: %d", macCounters->mRxDataPoll);
+            OutputLine("    RxBeacon: %d", macCounters->mRxBeacon);
+            OutputLine("    RxBeaconRequest: %d", macCounters->mRxBeaconRequest);
+            OutputLine("    RxOther: %d", macCounters->mRxOther);
+            OutputLine("    RxAddressFiltered: %d", macCounters->mRxAddressFiltered);
+            OutputLine("    RxDestAddrFiltered: %d", macCounters->mRxDestAddrFiltered);
+            OutputLine("    RxDuplicated: %d", macCounters->mRxDuplicated);
+            OutputLine("    RxErrNoFrame: %d", macCounters->mRxErrNoFrame);
+            OutputLine("    RxErrNoUnknownNeighbor: %d", macCounters->mRxErrUnknownNeighbor);
+            OutputLine("    RxErrInvalidSrcAddr: %d", macCounters->mRxErrInvalidSrcAddr);
+            OutputLine("    RxErrSec: %d", macCounters->mRxErrSec);
+            OutputLine("    RxErrFcs: %d", macCounters->mRxErrFcs);
+            OutputLine("    RxErrOther: %d", macCounters->mRxErrOther);
         }
         else if ((aArgsLength == 2) && (strcmp(aArgs[1], "reset") == 0))
         {
@@ -1202,16 +1207,15 @@ void Interpreter::ProcessCounters(uint8_t aArgsLength, char *aArgs[])
         {
             const otMleCounters *mleCounters = otThreadGetMleCounters(mInstance);
 
-            mServer->OutputFormat("Role Disabled: %d\r\n", mleCounters->mDisabledRole);
-            mServer->OutputFormat("Role Detached: %d\r\n", mleCounters->mDetachedRole);
-            mServer->OutputFormat("Role Child: %d\r\n", mleCounters->mChildRole);
-            mServer->OutputFormat("Role Router: %d\r\n", mleCounters->mRouterRole);
-            mServer->OutputFormat("Role Leader: %d\r\n", mleCounters->mLeaderRole);
-            mServer->OutputFormat("Attach Attempts: %d\r\n", mleCounters->mAttachAttempts);
-            mServer->OutputFormat("Partition Id Changes: %d\r\n", mleCounters->mPartitionIdChanges);
-            mServer->OutputFormat("Better Partition Attach Attempts: %d\r\n",
-                                  mleCounters->mBetterPartitionAttachAttempts);
-            mServer->OutputFormat("Parent Changes: %d\r\n", mleCounters->mParentChanges);
+            OutputLine("Role Disabled: %d", mleCounters->mDisabledRole);
+            OutputLine("Role Detached: %d", mleCounters->mDetachedRole);
+            OutputLine("Role Child: %d", mleCounters->mChildRole);
+            OutputLine("Role Router: %d", mleCounters->mRouterRole);
+            OutputLine("Role Leader: %d", mleCounters->mLeaderRole);
+            OutputLine("Attach Attempts: %d", mleCounters->mAttachAttempts);
+            OutputLine("Partition Id Changes: %d", mleCounters->mPartitionIdChanges);
+            OutputLine("Better Partition Attach Attempts: %d", mleCounters->mBetterPartitionAttachAttempts);
+            OutputLine("Parent Changes: %d", mleCounters->mParentChanges);
         }
         else if ((aArgsLength == 2) && (strcmp(aArgs[1], "reset") == 0))
         {
@@ -1228,17 +1232,55 @@ void Interpreter::ProcessCounters(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
+#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
+otError Interpreter::ProcessCsl(uint8_t aArgsLength, char *argv[])
+{
+    otError error = OT_ERROR_INVALID_ARGS;
+
+    if (aArgsLength == 0)
+    {
+        OutputLine("Channel: %u", otLinkCslGetChannel(mInstance));
+        OutputLine("Period: %u(in units of 10 symbols), %ums", otLinkCslGetPeriod(mInstance),
+                   otLinkCslGetPeriod(mInstance) * kUsPerTenSymbols / 1000);
+        OutputLine("Timeout: %us", otLinkCslGetTimeout(mInstance));
+        error = OT_ERROR_NONE;
+    }
+    else if (aArgsLength == 2)
+    {
+        long value;
+
+        SuccessOrExit(error = ParseLong(argv[1], value));
+
+        if (strcmp(argv[0], "channel") == 0)
+        {
+            SuccessOrExit(error = otLinkCslSetChannel(mInstance, static_cast<uint8_t>(value)));
+        }
+        else if (strcmp(argv[0], "period") == 0)
+        {
+            SuccessOrExit(error = otLinkCslSetPeriod(mInstance, static_cast<uint16_t>(value)));
+        }
+        else if (strcmp(argv[0], "timeout") == 0)
+        {
+            SuccessOrExit(error = otLinkCslSetTimeout(mInstance, static_cast<uint32_t>(value)));
+        }
+    }
+
+exit:
+    return error;
+}
+#endif // OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
+
 #if OPENTHREAD_FTD
-void Interpreter::ProcessDelayTimerMin(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessDelayTimerMin(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%d\r\n", (otDatasetGetDelayTimerMinimal(mInstance) / 1000));
+        OutputLine("%d", (otDatasetGetDelayTimerMinimal(mInstance) / 1000));
     }
     else if (aArgsLength == 1)
     {
@@ -1252,11 +1294,11 @@ void Interpreter::ProcessDelayTimerMin(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif
 
-void Interpreter::ProcessDiscover(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessDiscover(uint8_t aArgsLength, char *aArgs[])
 {
     otError  error        = OT_ERROR_NONE;
     uint32_t scanChannels = 0;
@@ -1272,18 +1314,17 @@ void Interpreter::ProcessDiscover(uint8_t aArgsLength, char *aArgs[])
 
     SuccessOrExit(error = otThreadDiscover(mInstance, scanChannels, OT_PANID_BROADCAST, false, false,
                                            &Interpreter::HandleActiveScanResult, this));
-    mServer->OutputFormat("| J | Network Name     | Extended PAN     | PAN  | MAC Address      | Ch | dBm | LQI |\r\n");
-    mServer->OutputFormat("+---+------------------+------------------+------+------------------+----+-----+-----+\r\n");
+    OutputLine("| J | Network Name     | Extended PAN     | PAN  | MAC Address      | Ch | dBm | LQI |");
+    OutputLine("+---+------------------+------------------+------+------------------+----+-----+-----+");
+
+    error = OT_ERROR_PENDING;
 
 exit:
-    if (error != OT_ERROR_NONE)
-    {
-        AppendResult(error);
-    }
+    return error;
 }
 
 #if OPENTHREAD_CONFIG_DNS_CLIENT_ENABLE
-void Interpreter::ProcessDns(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessDns(uint8_t aArgsLength, char *aArgs[])
 {
     otError          error = OT_ERROR_NONE;
     long             port  = OT_DNS_DEFAULT_SERVER_PORT;
@@ -1330,11 +1371,10 @@ void Interpreter::ProcessDns(uint8_t aArgsLength, char *aArgs[])
         ExitNow(error = OT_ERROR_INVALID_COMMAND);
     }
 
+    error = OT_ERROR_PENDING;
+
 exit:
-    if (error != OT_ERROR_NONE)
-    {
-        AppendResult(error);
-    }
+    return error;
 }
 
 void Interpreter::HandleDnsResponse(void *              aContext,
@@ -1349,7 +1389,7 @@ void Interpreter::HandleDnsResponse(void *              aContext,
 
 void Interpreter::HandleDnsResponse(const char *aHostname, const Ip6::Address *aAddress, uint32_t aTtl, otError aResult)
 {
-    mServer->OutputFormat("DNS response for %s - ", aHostname);
+    OutputFormat("DNS response for %s - ", aHostname);
 
     if (aResult == OT_ERROR_NONE)
     {
@@ -1357,17 +1397,17 @@ void Interpreter::HandleDnsResponse(const char *aHostname, const Ip6::Address *a
         {
             OutputIp6Address(*aAddress);
         }
-        mServer->OutputFormat(" TTL: %d\r\n", aTtl);
+        OutputLine(" TTL: %d", aTtl);
     }
 
-    AppendResult(aResult);
+    OutputResult(aResult);
 
     mResolvingInProgress = false;
 }
 #endif
 
 #if OPENTHREAD_FTD
-void Interpreter::ProcessEidCache(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessEidCache(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
@@ -1382,15 +1422,15 @@ void Interpreter::ProcessEidCache(uint8_t aArgsLength, char *aArgs[])
         SuccessOrExit(otThreadGetNextCacheEntry(mInstance, &entry, &iterator));
 
         OutputIp6Address(entry.mTarget);
-        mServer->OutputFormat(" %04x\r\n", entry.mRloc16);
+        OutputLine(" %04x", entry.mRloc16);
     }
 
 exit:
-    AppendResult(OT_ERROR_NONE);
+    return OT_ERROR_NONE;
 }
-#endif // OPENTHREAD_FTD
+#endif
 
-void Interpreter::ProcessEui64(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessEui64(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgs);
 
@@ -1401,13 +1441,13 @@ void Interpreter::ProcessEui64(uint8_t aArgsLength, char *aArgs[])
 
     otLinkGetFactoryAssignedIeeeEui64(mInstance, &extAddress);
     OutputBytes(extAddress.m8, OT_EXT_ADDRESS_SIZE);
-    mServer->OutputFormat("\r\n");
+    OutputLine("");
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessExtAddress(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessExtAddress(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -1415,7 +1455,7 @@ void Interpreter::ProcessExtAddress(uint8_t aArgsLength, char *aArgs[])
     {
         const uint8_t *extAddress = reinterpret_cast<const uint8_t *>(otLinkGetExtendedAddress(mInstance));
         OutputBytes(extAddress, OT_EXT_ADDRESS_SIZE);
-        mServer->OutputFormat("\r\n");
+        OutputLine("");
     }
     else
     {
@@ -1429,20 +1469,22 @@ void Interpreter::ProcessExtAddress(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
 #if OPENTHREAD_POSIX
-void Interpreter::ProcessExit(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessExit(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
 
     exit(EXIT_SUCCESS);
+
+    return OT_ERROR_NONE;
 }
 #endif
 
-void Interpreter::ProcessLog(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessLog(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -1452,7 +1494,7 @@ void Interpreter::ProcessLog(uint8_t aArgsLength, char *aArgs[])
     {
         if (aArgsLength == 1)
         {
-            mServer->OutputFormat("%d\r\n", otLoggingGetLevel());
+            OutputLine("%d", otLoggingGetLevel());
         }
 #if OPENTHREAD_CONFIG_LOG_LEVEL_DYNAMIC_ENABLE
         else if (aArgsLength == 2)
@@ -1481,10 +1523,10 @@ void Interpreter::ProcessLog(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessExtPanId(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessExtPanId(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -1492,7 +1534,7 @@ void Interpreter::ProcessExtPanId(uint8_t aArgsLength, char *aArgs[])
     {
         const uint8_t *extPanId = reinterpret_cast<const uint8_t *>(otThreadGetExtendedPanId(mInstance));
         OutputBytes(extPanId, OT_EXT_PAN_ID_SIZE);
-        mServer->OutputFormat("\r\n");
+        OutputLine("");
     }
     else
     {
@@ -1505,18 +1547,20 @@ void Interpreter::ProcessExtPanId(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessFactoryReset(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessFactoryReset(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
 
     otInstanceFactoryReset(mInstance);
+
+    return OT_ERROR_NONE;
 }
 
-void Interpreter::ProcessIfconfig(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessIfconfig(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -1524,11 +1568,11 @@ void Interpreter::ProcessIfconfig(uint8_t aArgsLength, char *aArgs[])
     {
         if (otIp6IsEnabled(mInstance))
         {
-            mServer->OutputFormat("up\r\n");
+            OutputLine("up");
         }
         else
         {
-            mServer->OutputFormat("down\r\n");
+            OutputLine("down");
         }
     }
     else if (strcmp(aArgs[0], "up") == 0)
@@ -1545,7 +1589,7 @@ void Interpreter::ProcessIfconfig(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
 otError Interpreter::ProcessIpAddrAdd(uint8_t aArgsLength, char *aArgs[])
@@ -1580,7 +1624,7 @@ exit:
     return error;
 }
 
-void Interpreter::ProcessIpAddr(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessIpAddr(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -1591,7 +1635,7 @@ void Interpreter::ProcessIpAddr(uint8_t aArgsLength, char *aArgs[])
         for (const otNetifAddress *addr = unicastAddrs; addr; addr = addr->mNext)
         {
             OutputIp6Address(addr->mAddress);
-            mServer->OutputFormat("\r\n");
+            OutputLine("");
         }
     }
     else
@@ -1607,17 +1651,17 @@ void Interpreter::ProcessIpAddr(uint8_t aArgsLength, char *aArgs[])
         else if (strcmp(aArgs[0], "linklocal") == 0)
         {
             OutputIp6Address(*otThreadGetLinkLocalIp6Address(mInstance));
-            mServer->OutputFormat("\r\n");
+            OutputLine("");
         }
         else if (strcmp(aArgs[0], "rloc") == 0)
         {
             OutputIp6Address(*otThreadGetRloc(mInstance));
-            mServer->OutputFormat("\r\n");
+            OutputLine("");
         }
         else if (strcmp(aArgs[0], "mleid") == 0)
         {
             OutputIp6Address(*otThreadGetMeshLocalEid(mInstance));
-            mServer->OutputFormat("\r\n");
+            OutputLine("");
         }
         else
         {
@@ -1626,7 +1670,7 @@ void Interpreter::ProcessIpAddr(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
 otError Interpreter::ProcessIpMulticastAddrAdd(uint8_t aArgsLength, char *aArgs[])
@@ -1665,11 +1709,11 @@ otError Interpreter::ProcessMulticastPromiscuous(uint8_t aArgsLength, char *aArg
     {
         if (otIp6IsMulticastPromiscuousEnabled(mInstance))
         {
-            mServer->OutputFormat("Enabled\r\n");
+            OutputLine("Enabled");
         }
         else
         {
-            mServer->OutputFormat("Disabled\r\n");
+            OutputLine("Disabled");
         }
     }
     else
@@ -1692,7 +1736,7 @@ exit:
     return error;
 }
 
-void Interpreter::ProcessIpMulticastAddr(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessIpMulticastAddr(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -1701,7 +1745,7 @@ void Interpreter::ProcessIpMulticastAddr(uint8_t aArgsLength, char *aArgs[])
         for (const otNetifMulticastAddress *addr = otIp6GetMulticastAddresses(mInstance); addr; addr = addr->mNext)
         {
             OutputIp6Address(addr->mAddress);
-            mServer->OutputFormat("\r\n");
+            OutputLine("");
         }
     }
     else
@@ -1725,10 +1769,10 @@ void Interpreter::ProcessIpMulticastAddr(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessKeySequence(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessKeySequence(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
@@ -1739,7 +1783,7 @@ void Interpreter::ProcessKeySequence(uint8_t aArgsLength, char *aArgs[])
     {
         if (aArgsLength == 1)
         {
-            mServer->OutputFormat("%d\r\n", otThreadGetKeySequenceCounter(mInstance));
+            OutputLine("%d", otThreadGetKeySequenceCounter(mInstance));
         }
         else
         {
@@ -1751,7 +1795,7 @@ void Interpreter::ProcessKeySequence(uint8_t aArgsLength, char *aArgs[])
     {
         if (aArgsLength == 1)
         {
-            mServer->OutputFormat("%d\r\n", otThreadGetKeySwitchGuardTime(mInstance));
+            OutputLine("%d", otThreadGetKeySwitchGuardTime(mInstance));
         }
         else
         {
@@ -1765,10 +1809,10 @@ void Interpreter::ProcessKeySequence(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessLeaderData(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessLeaderData(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
@@ -1778,25 +1822,25 @@ void Interpreter::ProcessLeaderData(uint8_t aArgsLength, char *aArgs[])
 
     SuccessOrExit(error = otThreadGetLeaderData(mInstance, &leaderData));
 
-    mServer->OutputFormat("Partition ID: %u\r\n", leaderData.mPartitionId);
-    mServer->OutputFormat("Weighting: %d\r\n", leaderData.mWeighting);
-    mServer->OutputFormat("Data Version: %d\r\n", leaderData.mDataVersion);
-    mServer->OutputFormat("Stable Data Version: %d\r\n", leaderData.mStableDataVersion);
-    mServer->OutputFormat("Leader Router ID: %d\r\n", leaderData.mLeaderRouterId);
+    OutputLine("Partition ID: %u", leaderData.mPartitionId);
+    OutputLine("Weighting: %d", leaderData.mWeighting);
+    OutputLine("Data Version: %d", leaderData.mDataVersion);
+    OutputLine("Stable Data Version: %d", leaderData.mStableDataVersion);
+    OutputLine("Leader Router ID: %d", leaderData.mLeaderRouterId);
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
 #if OPENTHREAD_FTD
-void Interpreter::ProcessLeaderPartitionId(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessLeaderPartitionId(uint8_t aArgsLength, char *aArgs[])
 {
     otError       error = OT_ERROR_NONE;
     unsigned long value;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%u\r\n", otThreadGetLocalLeaderPartitionId(mInstance));
+        OutputLine("%u", otThreadGetLocalLeaderPartitionId(mInstance));
     }
     else
     {
@@ -1805,17 +1849,17 @@ void Interpreter::ProcessLeaderPartitionId(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessLeaderWeight(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessLeaderWeight(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%d\r\n", otThreadGetLocalLeaderWeight(mInstance));
+        OutputLine("%d", otThreadGetLocalLeaderWeight(mInstance));
     }
     else
     {
@@ -1824,12 +1868,12 @@ void Interpreter::ProcessLeaderWeight(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif // OPENTHREAD_FTD
 
 #if OPENTHREAD_FTD
-void Interpreter::ProcessPskc(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessPskc(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -1837,12 +1881,12 @@ void Interpreter::ProcessPskc(uint8_t aArgsLength, char *aArgs[])
     {
         const otPskc *pskc = otThreadGetPskc(mInstance);
 
-        for (int i = 0; i < OT_PSKC_MAX_SIZE; i++)
+        for (uint8_t b : pskc->m8)
         {
-            mServer->OutputFormat("%02x", pskc->m8[i]);
+            OutputFormat("%02x", b);
         }
 
-        mServer->OutputFormat("\r\n");
+        OutputLine("");
     }
     else
     {
@@ -1867,11 +1911,11 @@ void Interpreter::ProcessPskc(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif
 
-void Interpreter::ProcessMasterKey(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessMasterKey(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -1881,10 +1925,10 @@ void Interpreter::ProcessMasterKey(uint8_t aArgsLength, char *aArgs[])
 
         for (int i = 0; i < OT_MASTER_KEY_SIZE; i++)
         {
-            mServer->OutputFormat("%02x", key[i]);
+            OutputFormat("%02x", key[i]);
         }
 
-        mServer->OutputFormat("\r\n");
+        OutputLine("");
     }
     else
     {
@@ -1895,10 +1939,101 @@ void Interpreter::ProcessMasterKey(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessMode(uint8_t aArgsLength, char *aArgs[])
+#if OPENTHREAD_CONFIG_TMF_PROXY_MLR_ENABLE && OPENTHREAD_CONFIG_COMMISSIONER_ENABLE
+
+otError Interpreter::ProcessMlr(uint8_t aArgsLength, char **aArgs)
+{
+    otError error = OT_ERROR_NONE;
+
+    VerifyOrExit(aArgsLength > 0, error = OT_ERROR_INVALID_COMMAND);
+
+    if (!strcmp(aArgs[0], "reg"))
+    {
+        error = ProcessMlrReg(aArgsLength - 1, aArgs + 1);
+    }
+    else
+    {
+        error = OT_ERROR_INVALID_COMMAND;
+    }
+
+exit:
+    return error;
+}
+
+otError Interpreter::ProcessMlrReg(uint8_t aArgsLength, char *aArgs[])
+{
+    otError      error = OT_ERROR_NONE;
+    otIp6Address addresses[kIPv6AddressesNumMax];
+    uint32_t     timeout;
+    uint8_t      i;
+
+    VerifyOrExit(aArgsLength >= 1, error = OT_ERROR_INVALID_ARGS);
+    VerifyOrExit(aArgsLength <= kIPv6AddressesNumMax + 1, error = OT_ERROR_INVALID_ARGS);
+
+    for (i = 0; i < aArgsLength && i < kIPv6AddressesNumMax; i++)
+    {
+        if (otIp6AddressFromString(aArgs[i], &addresses[i]) != OT_ERROR_NONE)
+        {
+            break;
+        }
+    }
+
+    VerifyOrExit(i > 0 && (i == aArgsLength || i == aArgsLength - 1), error = OT_ERROR_INVALID_ARGS);
+
+    if (i == aArgsLength - 1)
+    {
+        // Parse the last argument as a timeout in seconds
+        unsigned long value;
+
+        SuccessOrExit(error = ParseUnsignedLong(aArgs[i], value));
+
+        timeout = static_cast<uint32_t>(value);
+    }
+
+    SuccessOrExit(error = otIp6RegisterMulticastListeners(mInstance, addresses, i,
+                                                          i == aArgsLength - 1 ? &timeout : nullptr,
+                                                          Interpreter::HandleMlrRegResult, this));
+
+    error = OT_ERROR_PENDING;
+
+exit:
+    return error;
+}
+
+void Interpreter::HandleMlrRegResult(void *              aContext,
+                                     otError             aError,
+                                     uint8_t             aMlrStatus,
+                                     const otIp6Address *aFailedAddresses,
+                                     uint8_t             aFailedAddressNum)
+{
+    static_cast<Interpreter *>(aContext)->HandleMlrRegResult(aError, aMlrStatus, aFailedAddresses, aFailedAddressNum);
+}
+
+void Interpreter::HandleMlrRegResult(otError             aError,
+                                     uint8_t             aMlrStatus,
+                                     const otIp6Address *aFailedAddresses,
+                                     uint8_t             aFailedAddressNum)
+{
+    if (aError == OT_ERROR_NONE)
+    {
+        OutputLine("status %d, %d failed", aMlrStatus, aFailedAddressNum);
+
+        for (uint8_t i = 0; i < aFailedAddressNum; i++)
+        {
+            OutputIp6Address(aFailedAddresses[i]);
+            OutputLine("");
+        }
+    }
+
+    OutputResult(aError);
+}
+
+#endif // OPENTHREAD_CONFIG_TMF_PROXY_MLR_ENABLE && OPENTHREAD_CONFIG_COMMISSIONER_ENABLE
+
+otError Interpreter::ProcessMode(uint8_t aArgsLength, char *aArgs[])
 {
     otError          error = OT_ERROR_NONE;
     otLinkModeConfig linkMode;
@@ -1911,25 +2046,25 @@ void Interpreter::ProcessMode(uint8_t aArgsLength, char *aArgs[])
 
         if (linkMode.mRxOnWhenIdle)
         {
-            mServer->OutputFormat("r");
+            OutputFormat("r");
         }
 
         if (linkMode.mSecureDataRequests)
         {
-            mServer->OutputFormat("s");
+            OutputFormat("s");
         }
 
         if (linkMode.mDeviceType)
         {
-            mServer->OutputFormat("d");
+            OutputFormat("d");
         }
 
         if (linkMode.mNetworkData)
         {
-            mServer->OutputFormat("n");
+            OutputFormat("n");
         }
 
-        mServer->OutputFormat("\r\n");
+        OutputLine("");
     }
     else
     {
@@ -1962,11 +2097,11 @@ void Interpreter::ProcessMode(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
 #if OPENTHREAD_FTD
-void Interpreter::ProcessNeighbor(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessNeighbor(uint8_t aArgsLength, char *aArgs[])
 {
     otError                error = OT_ERROR_NONE;
     otNeighborInfo         neighborInfo;
@@ -1981,39 +2116,39 @@ void Interpreter::ProcessNeighbor(uint8_t aArgsLength, char *aArgs[])
     {
         if (isTable)
         {
-            mServer->OutputFormat("| Role | RLOC16 | Age | Avg RSSI | Last RSSI |R|S|D|N| Extended MAC     |\r\n");
-            mServer->OutputFormat("+------+--------+-----+----------+-----------+-+-+-+-+------------------+\r\n");
+            OutputLine("| Role | RLOC16 | Age | Avg RSSI | Last RSSI |R|S|D|N| Extended MAC     |");
+            OutputLine("+------+--------+-----+----------+-----------+-+-+-+-+------------------+");
         }
 
         while (otThreadGetNextNeighborInfo(mInstance, &iterator, &neighborInfo) == OT_ERROR_NONE)
         {
             if (isTable)
             {
-                mServer->OutputFormat("| %3c  ", neighborInfo.mIsChild ? 'C' : 'R');
-                mServer->OutputFormat("| 0x%04x ", neighborInfo.mRloc16);
-                mServer->OutputFormat("| %3d ", neighborInfo.mAge);
-                mServer->OutputFormat("| %8d ", neighborInfo.mAverageRssi);
-                mServer->OutputFormat("| %9d ", neighborInfo.mLastRssi);
-                mServer->OutputFormat("|%1d", neighborInfo.mRxOnWhenIdle);
-                mServer->OutputFormat("|%1d", neighborInfo.mSecureDataRequest);
-                mServer->OutputFormat("|%1d", neighborInfo.mFullThreadDevice);
-                mServer->OutputFormat("|%1d", neighborInfo.mFullNetworkData);
-                mServer->OutputFormat("| ");
+                OutputFormat("| %3c  ", neighborInfo.mIsChild ? 'C' : 'R');
+                OutputFormat("| 0x%04x ", neighborInfo.mRloc16);
+                OutputFormat("| %3d ", neighborInfo.mAge);
+                OutputFormat("| %8d ", neighborInfo.mAverageRssi);
+                OutputFormat("| %9d ", neighborInfo.mLastRssi);
+                OutputFormat("|%1d", neighborInfo.mRxOnWhenIdle);
+                OutputFormat("|%1d", neighborInfo.mSecureDataRequest);
+                OutputFormat("|%1d", neighborInfo.mFullThreadDevice);
+                OutputFormat("|%1d", neighborInfo.mFullNetworkData);
+                OutputFormat("| ");
 
-                for (size_t j = 0; j < sizeof(neighborInfo.mExtAddress); j++)
+                for (uint8_t b : neighborInfo.mExtAddress.m8)
                 {
-                    mServer->OutputFormat("%02x", neighborInfo.mExtAddress.m8[j]);
+                    OutputFormat("%02x", b);
                 }
 
-                mServer->OutputFormat(" |\r\n");
+                OutputLine(" |");
             }
             else
             {
-                mServer->OutputFormat("0x%04x ", neighborInfo.mRloc16);
+                OutputFormat("0x%04x ", neighborInfo.mRloc16);
             }
         }
 
-        mServer->OutputFormat("\r\n");
+        OutputLine("");
     }
     else
     {
@@ -2021,30 +2156,12 @@ void Interpreter::ProcessNeighbor(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif
 
-void Interpreter::ProcessNetworkDataShow(uint8_t aArgsLength, char *aArgs[])
-{
-    OT_UNUSED_VARIABLE(aArgsLength);
-    OT_UNUSED_VARIABLE(aArgs);
-
-    otError error = OT_ERROR_NONE;
-    uint8_t data[255];
-    uint8_t len = sizeof(data);
-
-    SuccessOrExit(error = otNetDataGet(mInstance, false, data, &len));
-
-    OutputBytes(data, static_cast<uint8_t>(len));
-    mServer->OutputFormat("\r\n");
-
-exit:
-    AppendResult(error);
-}
-
 #if OPENTHREAD_CONFIG_PLATFORM_NETIF_ENABLE
-void Interpreter::ProcessNetif(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessNetif(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
@@ -2055,50 +2172,48 @@ void Interpreter::ProcessNetif(uint8_t aArgsLength, char *aArgs[])
 
     SuccessOrExit(error = otPlatGetNetif(mInstance, &netif, &netifidx));
 
-    mServer->OutputFormat("%s:%u\r\n", netif ? netif : "(null)", netifidx);
+    OutputLine("%s:%u", netif ? netif : "(null)", netifidx);
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif
 
-void Interpreter::ProcessNetstat(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessNetstat(uint8_t aArgsLength, char *aArgs[])
 {
     otUdpSocket *socket = otUdpGetSockets(mInstance);
 
     OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
 
-    mServer->OutputFormat(
-        "|                 Local Address                 |                  Peer Address                 |\n");
-    mServer->OutputFormat(
-        "+-----------------------------------------------+-----------------------------------------------+\n");
+    OutputLine("|                 Local Address                 |                  Peer Address                 |");
+    OutputLine("+-----------------------------------------------+-----------------------------------------------+");
 
     while (socket)
     {
         constexpr int kMaxOutputLength = 45;
         int           outputLength;
 
-        mServer->OutputFormat("| ");
+        OutputFormat("| ");
 
         outputLength = OutputSocketAddress(socket->mSockName);
         for (int i = outputLength; 0 <= i && i < kMaxOutputLength; ++i)
         {
-            mServer->OutputFormat(" ");
+            OutputFormat(" ");
         }
-        mServer->OutputFormat(" | ");
+        OutputFormat(" | ");
 
         outputLength = OutputSocketAddress(socket->mPeerName);
         for (int i = outputLength; 0 <= i && i < kMaxOutputLength; ++i)
         {
-            mServer->OutputFormat(" ");
+            OutputFormat(" ");
         }
-        mServer->OutputFormat(" |\n");
+        OutputLine(" |");
 
         socket = socket->mNext;
     }
 
-    AppendResult(OT_ERROR_NONE);
+    return OT_ERROR_NONE;
 }
 
 int Interpreter::OutputSocketAddress(const otSockAddr &aAddress)
@@ -2109,16 +2224,16 @@ int Interpreter::OutputSocketAddress(const otSockAddr &aAddress)
     VerifyOrExit((outputLength = OutputIp6Address(aAddress.mAddress)) >= 0, result = -1);
     result += outputLength;
 
-    VerifyOrExit((outputLength = mServer->OutputFormat(":")) >= 0, result = -1);
+    VerifyOrExit((outputLength = OutputFormat(":")) >= 0, result = -1);
     result += outputLength;
     if (aAddress.mPort == 0)
     {
-        VerifyOrExit((outputLength = mServer->OutputFormat("*")) >= 0, result = -1);
+        VerifyOrExit((outputLength = OutputFormat("*")) >= 0, result = -1);
         result += outputLength;
     }
     else
     {
-        VerifyOrExit((outputLength = mServer->OutputFormat("%d", aAddress.mPort)) >= 0, result = -1);
+        VerifyOrExit((outputLength = OutputFormat("%d", aAddress.mPort)) >= 0, result = -1);
         result += outputLength;
     }
 
@@ -2127,86 +2242,79 @@ exit:
 }
 
 #if OPENTHREAD_CONFIG_TMF_NETDATA_SERVICE_ENABLE
-void Interpreter::ProcessService(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessServiceList(void)
 {
-    otError error = OT_ERROR_NONE;
+    otNetworkDataIterator iterator = OT_NETWORK_DATA_ITERATOR_INIT;
+    otServiceConfig       config;
 
-    VerifyOrExit(aArgsLength > 0, error = OT_ERROR_INVALID_ARGS);
-
-    if (strcmp(aArgs[0], "add") == 0)
+    while (otServerGetNextService(mInstance, &iterator, &config) == OT_ERROR_NONE)
     {
-        otServiceConfig cfg;
-        long            enterpriseNumber;
-        size_t          length;
-
-        VerifyOrExit(aArgsLength > 3, error = OT_ERROR_INVALID_ARGS);
-
-        SuccessOrExit(error = ParseLong(aArgs[1], enterpriseNumber));
-        cfg.mEnterpriseNumber = static_cast<uint32_t>(enterpriseNumber);
-
-        length = strlen(aArgs[2]);
-        VerifyOrExit(length <= sizeof(cfg.mServiceData), error = OT_ERROR_NO_BUFS);
-        cfg.mServiceDataLength = static_cast<uint8_t>(length);
-        memcpy(cfg.mServiceData, aArgs[2], cfg.mServiceDataLength);
-
-        length = strlen(aArgs[3]);
-        VerifyOrExit(length <= sizeof(cfg.mServerConfig.mServerData), error = OT_ERROR_NO_BUFS);
-        cfg.mServerConfig.mServerDataLength = static_cast<uint8_t>(length);
-        memcpy(cfg.mServerConfig.mServerData, aArgs[3], cfg.mServerConfig.mServerDataLength);
-
-        cfg.mServerConfig.mStable = true;
-
-        SuccessOrExit(error = otServerAddService(mInstance, &cfg));
+        mNetworkData.OutputService(config);
     }
-    else if (strcmp(aArgs[0], "remove") == 0)
+
+    return OT_ERROR_NONE;
+}
+
+otError Interpreter::ProcessService(uint8_t aArgsLength, char *aArgs[])
+{
+    otError         error = OT_ERROR_INVALID_COMMAND;
+    otServiceConfig cfg;
+
+    if (aArgsLength == 0)
     {
-        long enterpriseNumber = 0;
+        error = ProcessServiceList();
+    }
+    else
+    {
+        long enterpriseNumber;
+        int  length;
 
         VerifyOrExit(aArgsLength > 2, error = OT_ERROR_INVALID_ARGS);
 
         SuccessOrExit(error = ParseLong(aArgs[1], enterpriseNumber));
+        cfg.mEnterpriseNumber = static_cast<uint32_t>(enterpriseNumber);
 
-        SuccessOrExit(error = otServerRemoveService(mInstance, static_cast<uint32_t>(enterpriseNumber),
-                                                    reinterpret_cast<uint8_t *>(aArgs[2]),
-                                                    static_cast<uint8_t>(strlen(aArgs[2]))));
-    }
-    else
-    {
-        ExitNow(error = OT_ERROR_INVALID_COMMAND);
+        length = Hex2Bin(aArgs[2], cfg.mServiceData, sizeof(cfg.mServiceData));
+        VerifyOrExit(length > 0, error = OT_ERROR_INVALID_ARGS);
+        cfg.mServiceDataLength = static_cast<uint8_t>(length);
+
+        if (strcmp(aArgs[0], "add") == 0)
+        {
+            VerifyOrExit(aArgsLength > 3, error = OT_ERROR_INVALID_ARGS);
+
+            length = Hex2Bin(aArgs[3], cfg.mServerConfig.mServerData, sizeof(cfg.mServerConfig.mServerData));
+            VerifyOrExit(length > 0, error = OT_ERROR_INVALID_ARGS);
+            cfg.mServerConfig.mServerDataLength = static_cast<uint8_t>(length);
+
+            cfg.mServerConfig.mStable = true;
+
+            error = otServerAddService(mInstance, &cfg);
+        }
+        else if (strcmp(aArgs[0], "remove") == 0)
+        {
+            error = otServerRemoveService(mInstance, cfg.mEnterpriseNumber, cfg.mServiceData, cfg.mServiceDataLength);
+        }
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif
 
-#if OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE || OPENTHREAD_CONFIG_TMF_NETDATA_SERVICE_ENABLE
-void Interpreter::ProcessNetworkDataRegister(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessNetworkData(uint8_t aArgsLength, char *aArgs[])
 {
-    OT_UNUSED_VARIABLE(aArgsLength);
-    OT_UNUSED_VARIABLE(aArgs);
-
-    otError error = OT_ERROR_NONE;
-#if OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE
-    SuccessOrExit(error = otBorderRouterRegister(mInstance));
-#else
-    SuccessOrExit(error = otServerRegister(mInstance));
-#endif
-
-exit:
-    AppendResult(error);
+    return mNetworkData.Process(aArgsLength, aArgs);
 }
-#endif // OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE || OPENTHREAD_CONFIG_TMF_NETDATA_SERVICE_ENABLE
 
 #if OPENTHREAD_FTD
-void Interpreter::ProcessNetworkIdTimeout(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessNetworkIdTimeout(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%d\r\n", otThreadGetNetworkIdTimeout(mInstance));
+        OutputLine("%d", otThreadGetNetworkIdTimeout(mInstance));
     }
     else
     {
@@ -2215,18 +2323,18 @@ void Interpreter::ProcessNetworkIdTimeout(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
-#endif // OPENTHREAD_FTD
+#endif
 
-void Interpreter::ProcessNetworkName(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessNetworkName(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
     if (aArgsLength == 0)
     {
         const char *networkName = otThreadGetNetworkName(mInstance);
-        mServer->OutputFormat("%s\r\n", static_cast<const char *>(networkName));
+        OutputLine("%s", static_cast<const char *>(networkName));
     }
     else
     {
@@ -2234,11 +2342,11 @@ void Interpreter::ProcessNetworkName(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
 #if OPENTHREAD_CONFIG_TIME_SYNC_ENABLE
-void Interpreter::ProcessNetworkTime(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessNetworkTime(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
@@ -2250,28 +2358,28 @@ void Interpreter::ProcessNetworkTime(uint8_t aArgsLength, char *aArgs[])
 
         networkTimeStatus = otNetworkTimeGet(mInstance, &time);
 
-        mServer->OutputFormat("Network Time:     %luus", time);
+        OutputFormat("Network Time:     %luus", time);
 
         switch (networkTimeStatus)
         {
         case OT_NETWORK_TIME_UNSYNCHRONIZED:
-            mServer->OutputFormat(" (unsynchronized)\r\n");
+            OutputLine(" (unsynchronized)");
             break;
 
         case OT_NETWORK_TIME_RESYNC_NEEDED:
-            mServer->OutputFormat(" (resync needed)\r\n");
+            OutputLine(" (resync needed)");
             break;
 
         case OT_NETWORK_TIME_SYNCHRONIZED:
-            mServer->OutputFormat(" (synchronized)\r\n");
+            OutputLine(" (synchronized)");
             break;
 
         default:
             break;
         }
 
-        mServer->OutputFormat("Time Sync Period: %ds\r\n", otNetworkTimeGetSyncPeriod(mInstance));
-        mServer->OutputFormat("XTAL Threshold:   %dppm\r\n", otNetworkTimeGetXtalThreshold(mInstance));
+        OutputLine("Time Sync Period: %ds", otNetworkTimeGetSyncPeriod(mInstance));
+        OutputLine("XTAL Threshold:   %dppm", otNetworkTimeGetXtalThreshold(mInstance));
     }
     else if (aArgsLength == 2)
     {
@@ -2287,18 +2395,18 @@ void Interpreter::ProcessNetworkTime(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif // OPENTHREAD_CONFIG_TIME_SYNC_ENABLE
 
-void Interpreter::ProcessPanId(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessPanId(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("0x%04x\r\n", otLinkGetPanId(mInstance));
+        OutputLine("0x%04x", otLinkGetPanId(mInstance));
     }
     else
     {
@@ -2307,10 +2415,10 @@ void Interpreter::ProcessPanId(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessParent(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessParent(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
@@ -2319,33 +2427,33 @@ void Interpreter::ProcessParent(uint8_t aArgsLength, char *aArgs[])
     otRouterInfo parentInfo;
 
     SuccessOrExit(error = otThreadGetParentInfo(mInstance, &parentInfo));
-    mServer->OutputFormat("Ext Addr: ");
+    OutputFormat("Ext Addr: ");
 
-    for (size_t i = 0; i < sizeof(parentInfo.mExtAddress); i++)
+    for (uint8_t b : parentInfo.mExtAddress.m8)
     {
-        mServer->OutputFormat("%02x", parentInfo.mExtAddress.m8[i]);
+        OutputFormat("%02x", b);
     }
 
-    mServer->OutputFormat("\r\n");
+    OutputLine("");
 
-    mServer->OutputFormat("Rloc: %x\r\n", parentInfo.mRloc16);
-    mServer->OutputFormat("Link Quality In: %d\r\n", parentInfo.mLinkQualityIn);
-    mServer->OutputFormat("Link Quality Out: %d\r\n", parentInfo.mLinkQualityOut);
-    mServer->OutputFormat("Age: %d\r\n", parentInfo.mAge);
+    OutputLine("Rloc: %x", parentInfo.mRloc16);
+    OutputLine("Link Quality In: %d", parentInfo.mLinkQualityIn);
+    OutputLine("Link Quality Out: %d", parentInfo.mLinkQualityOut);
+    OutputLine("Age: %d", parentInfo.mAge);
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
 #if OPENTHREAD_FTD
-void Interpreter::ProcessParentPriority(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessParentPriority(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%d\r\n", otThreadGetParentPriority(mInstance));
+        OutputLine("%d", otThreadGetParentPriority(mInstance));
     }
     else
     {
@@ -2354,7 +2462,7 @@ void Interpreter::ProcessParentPriority(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif
 
@@ -2377,18 +2485,18 @@ void Interpreter::HandleIcmpReceive(otMessage *          aMessage,
     VerifyOrExit((mPingIdentifier != 0) && (mPingIdentifier == HostSwap16(aIcmpHeader->mData.m16[0])), OT_NOOP);
 
     dataSize = otMessageGetLength(aMessage) - otMessageGetOffset(aMessage);
-    mServer->OutputFormat("%u bytes from ", dataSize + static_cast<uint16_t>(sizeof(otIcmp6Header)));
+    OutputFormat("%u bytes from ", dataSize + static_cast<uint16_t>(sizeof(otIcmp6Header)));
 
     OutputIp6Address(aMessageInfo->mPeerAddr);
 
-    mServer->OutputFormat(": icmp_seq=%d hlim=%d", HostSwap16(aIcmpHeader->mData.m16[1]), aMessageInfo->mHopLimit);
+    OutputFormat(": icmp_seq=%d hlim=%d", HostSwap16(aIcmpHeader->mData.m16[1]), aMessageInfo->mHopLimit);
 
     if (otMessageRead(aMessage, otMessageGetOffset(aMessage), &timestamp, sizeof(uint32_t)) == sizeof(uint32_t))
     {
-        mServer->OutputFormat(" time=%dms", TimerMilli::GetNow().GetValue() - HostSwap32(timestamp));
+        OutputFormat(" time=%dms", TimerMilli::GetNow().GetValue() - HostSwap32(timestamp));
     }
 
-    mServer->OutputFormat("\r\n");
+    OutputLine("");
 
     SignalPingReply(static_cast<const Ip6::MessageInfo *>(aMessageInfo)->GetPeerAddr(), dataSize, HostSwap32(timestamp),
                     aMessageInfo->mHopLimit);
@@ -2397,7 +2505,7 @@ exit:
     return;
 }
 
-void Interpreter::ProcessPing(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessPing(uint8_t aArgsLength, char *aArgs[])
 {
     otError  error = OT_ERROR_NONE;
     uint8_t  index = 1;
@@ -2468,7 +2576,7 @@ void Interpreter::ProcessPing(uint8_t aArgsLength, char *aArgs[])
     SendPing();
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
 void Interpreter::HandlePingTimer(Timer &aTimer)
@@ -2511,14 +2619,14 @@ exit:
     }
 }
 
-void Interpreter::ProcessPollPeriod(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessPollPeriod(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%d\r\n", otLinkGetPollPeriod(mInstance));
+        OutputLine("%d", otLinkGetPollPeriod(mInstance));
     }
     else
     {
@@ -2527,10 +2635,10 @@ void Interpreter::ProcessPollPeriod(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessPromiscuous(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessPromiscuous(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -2538,11 +2646,11 @@ void Interpreter::ProcessPromiscuous(uint8_t aArgsLength, char *aArgs[])
     {
         if (otLinkIsPromiscuous(mInstance) && otPlatRadioGetPromiscuous(mInstance))
         {
-            mServer->OutputFormat("Enabled\r\n");
+            OutputLine("Enabled");
         }
         else
         {
-            mServer->OutputFormat("Disabled\r\n");
+            OutputLine("Disabled");
         }
     }
     else
@@ -2564,7 +2672,7 @@ void Interpreter::ProcessPromiscuous(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
 void Interpreter::HandleLinkPcapReceive(const otRadioFrame *aFrame, bool aIsTx, void *aContext)
@@ -2576,39 +2684,39 @@ void Interpreter::HandleLinkPcapReceive(const otRadioFrame *aFrame, bool aIsTx)
 {
     OT_UNUSED_VARIABLE(aIsTx);
 
-    mServer->OutputFormat("\r\n");
+    OutputLine("");
 
     for (size_t i = 0; i < 44; i++)
     {
-        mServer->OutputFormat("=");
+        OutputFormat("=");
     }
 
-    mServer->OutputFormat("[len = %3u]", aFrame->mLength);
+    OutputFormat("[len = %3u]", aFrame->mLength);
 
     for (size_t i = 0; i < 28; i++)
     {
-        mServer->OutputFormat("=");
+        OutputFormat("=");
     }
 
-    mServer->OutputFormat("\r\n");
+    OutputLine("");
 
     for (size_t i = 0; i < aFrame->mLength; i += 16)
     {
-        mServer->OutputFormat("|");
+        OutputFormat("|");
 
         for (size_t j = 0; j < 16; j++)
         {
             if (i + j < aFrame->mLength)
             {
-                mServer->OutputFormat(" %02X", aFrame->mPsdu[i + j]);
+                OutputFormat(" %02X", aFrame->mPsdu[i + j]);
             }
             else
             {
-                mServer->OutputFormat(" ..");
+                OutputFormat(" ..");
             }
         }
 
-        mServer->OutputFormat("|");
+        OutputFormat("|");
 
         for (size_t j = 0; j < 16; j++)
         {
@@ -2616,28 +2724,28 @@ void Interpreter::HandleLinkPcapReceive(const otRadioFrame *aFrame, bool aIsTx)
             {
                 if (31 < aFrame->mPsdu[i + j] && aFrame->mPsdu[i + j] < 127)
                 {
-                    mServer->OutputFormat(" %c", aFrame->mPsdu[i + j]);
+                    OutputFormat(" %c", aFrame->mPsdu[i + j]);
                 }
                 else
                 {
-                    mServer->OutputFormat(" ?");
+                    OutputFormat(" ?");
                 }
             }
             else
             {
-                mServer->OutputFormat(" .");
+                OutputFormat(" .");
             }
         }
 
-        mServer->OutputFormat("|\r\n");
+        OutputLine("|");
     }
 
     for (size_t i = 0; i < 83; i++)
     {
-        mServer->OutputFormat("-");
+        OutputFormat("-");
     }
 
-    mServer->OutputFormat("\r\n");
+    OutputLine("");
 }
 
 #if OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE
@@ -2775,76 +2883,6 @@ exit:
     return error;
 }
 
-void Interpreter::OutputPrefix(otBorderRouterConfig &aConfig)
-{
-    mServer->OutputFormat("%x:%x:%x:%x::/%d ", HostSwap16(aConfig.mPrefix.mPrefix.mFields.m16[0]),
-                          HostSwap16(aConfig.mPrefix.mPrefix.mFields.m16[1]),
-                          HostSwap16(aConfig.mPrefix.mPrefix.mFields.m16[2]),
-                          HostSwap16(aConfig.mPrefix.mPrefix.mFields.m16[3]), aConfig.mPrefix.mLength);
-
-    if (aConfig.mPreferred)
-    {
-        mServer->OutputFormat("p");
-    }
-
-    if (aConfig.mSlaac)
-    {
-        mServer->OutputFormat("a");
-    }
-
-    if (aConfig.mDhcp)
-    {
-        mServer->OutputFormat("d");
-    }
-
-    if (aConfig.mConfigure)
-    {
-        mServer->OutputFormat("c");
-    }
-
-    if (aConfig.mDefaultRoute)
-    {
-        mServer->OutputFormat("r");
-    }
-
-    if (aConfig.mOnMesh)
-    {
-        mServer->OutputFormat("o");
-    }
-
-    if (aConfig.mStable)
-    {
-        mServer->OutputFormat("s");
-    }
-
-    if (aConfig.mNdDns)
-    {
-        mServer->OutputFormat("n");
-    }
-
-    if (aConfig.mDp)
-    {
-        mServer->OutputFormat("D");
-    }
-
-    switch (aConfig.mPreference)
-    {
-    case OT_ROUTE_PREFERENCE_LOW:
-        mServer->OutputFormat(" low");
-        break;
-
-    case OT_ROUTE_PREFERENCE_MED:
-        mServer->OutputFormat(" med");
-        break;
-
-    case OT_ROUTE_PREFERENCE_HIGH:
-        mServer->OutputFormat(" high");
-        break;
-    }
-
-    mServer->OutputFormat("\r\n");
-}
-
 otError Interpreter::ProcessPrefixList(void)
 {
     otNetworkDataIterator iterator = OT_NETWORK_DATA_ITERATOR_INIT;
@@ -2852,15 +2890,15 @@ otError Interpreter::ProcessPrefixList(void)
 
     while (otBorderRouterGetNextOnMeshPrefix(mInstance, &iterator, &config) == OT_ERROR_NONE)
     {
-        OutputPrefix(config);
+        mNetworkData.OutputPrefix(config);
     }
 
 #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
     if (otBackboneRouterGetState(mInstance) == OT_BACKBONE_ROUTER_STATE_DISABLED)
     {
         SuccessOrExit(otBackboneRouterGetDomainPrefix(mInstance, &config));
-        mServer->OutputFormat("- ");
-        OutputPrefix(config);
+        OutputFormat("- ");
+        mNetworkData.OutputPrefix(config);
     }
     // Else already printed via above while loop.
 exit:
@@ -2869,7 +2907,7 @@ exit:
     return OT_ERROR_NONE;
 }
 
-void Interpreter::ProcessPrefix(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessPrefix(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -2891,12 +2929,12 @@ void Interpreter::ProcessPrefix(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif // OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE
 
 #if OPENTHREAD_FTD
-void Interpreter::ProcessPreferRouterId(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessPreferRouterId(uint8_t aArgsLength, char *aArgs[])
 {
     otError       error = OT_ERROR_NONE;
     unsigned long value;
@@ -2906,11 +2944,11 @@ void Interpreter::ProcessPreferRouterId(uint8_t aArgsLength, char *aArgs[])
     error = otThreadSetPreferredRouterId(mInstance, static_cast<uint8_t>(value));
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif
 
-void Interpreter::ProcessRcp(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessRcp(uint8_t aArgsLength, char *aArgs[])
 {
     otError     error   = OT_ERROR_NONE;
     const char *version = otPlatRadioGetVersionString(mInstance);
@@ -2920,7 +2958,7 @@ void Interpreter::ProcessRcp(uint8_t aArgsLength, char *aArgs[])
 
     if (strcmp(aArgs[0], "version") == 0)
     {
-        mServer->OutputFormat("%s\r\n", version);
+        OutputLine("%s", version);
     }
     else
     {
@@ -2928,11 +2966,11 @@ void Interpreter::ProcessRcp(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
 #if OPENTHREAD_FTD
-void Interpreter::ProcessReleaseRouterId(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessReleaseRouterId(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
@@ -2943,25 +2981,28 @@ void Interpreter::ProcessReleaseRouterId(uint8_t aArgsLength, char *aArgs[])
     SuccessOrExit(error = otThreadReleaseRouterId(mInstance, static_cast<uint8_t>(value)));
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif
 
-void Interpreter::ProcessReset(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessReset(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
 
     otInstanceReset(mInstance);
+
+    return OT_ERROR_NONE;
 }
 
-void Interpreter::ProcessRloc16(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessRloc16(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
 
-    mServer->OutputFormat("%04x\r\n", otThreadGetRloc16(mInstance));
-    AppendResult(OT_ERROR_NONE);
+    OutputLine("%04x", otThreadGetRloc16(mInstance));
+
+    return OT_ERROR_NONE;
 }
 
 #if OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE
@@ -3064,36 +3105,13 @@ otError Interpreter::ProcessRouteList(void)
 
     while (otBorderRouterGetNextRoute(mInstance, &iterator, &config) == OT_ERROR_NONE)
     {
-        mServer->OutputFormat("%x:%x:%x:%x::/%d ", HostSwap16(config.mPrefix.mPrefix.mFields.m16[0]),
-                              HostSwap16(config.mPrefix.mPrefix.mFields.m16[1]),
-                              HostSwap16(config.mPrefix.mPrefix.mFields.m16[2]),
-                              HostSwap16(config.mPrefix.mPrefix.mFields.m16[3]), config.mPrefix.mLength);
-
-        if (config.mStable)
-        {
-            mServer->OutputFormat("s");
-        }
-
-        switch (config.mPreference)
-        {
-        case OT_ROUTE_PREFERENCE_LOW:
-            mServer->OutputFormat(" low\r\n");
-            break;
-
-        case OT_ROUTE_PREFERENCE_MED:
-            mServer->OutputFormat(" med\r\n");
-            break;
-
-        case OT_ROUTE_PREFERENCE_HIGH:
-            mServer->OutputFormat(" high\r\n");
-            break;
-        }
+        mNetworkData.OutputRoute(config);
     }
 
     return OT_ERROR_NONE;
 }
 
-void Interpreter::ProcessRoute(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessRoute(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -3115,12 +3133,12 @@ void Interpreter::ProcessRoute(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif // OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE
 
 #if OPENTHREAD_FTD
-void Interpreter::ProcessRouter(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessRouter(uint8_t aArgsLength, char *aArgs[])
 {
     otError      error = OT_ERROR_NONE;
     otRouterInfo routerInfo;
@@ -3137,10 +3155,8 @@ void Interpreter::ProcessRouter(uint8_t aArgsLength, char *aArgs[])
 
         if (isTable)
         {
-            mServer->OutputFormat(
-                "| ID | RLOC16 | Next Hop | Path Cost | LQ In | LQ Out | Age | Extended MAC     |\r\n");
-            mServer->OutputFormat(
-                "+----+--------+----------+-----------+-------+--------+-----+------------------+\r\n");
+            OutputLine("| ID | RLOC16 | Next Hop | Path Cost | LQ In | LQ Out | Age | Extended MAC     |");
+            OutputLine("+----+--------+----------+-----------+-------+--------+-----+------------------+");
         }
 
         maxRouterId = otThreadGetMaxRouterId(mInstance);
@@ -3154,73 +3170,73 @@ void Interpreter::ProcessRouter(uint8_t aArgsLength, char *aArgs[])
 
             if (isTable)
             {
-                mServer->OutputFormat("| %2d ", routerInfo.mRouterId);
-                mServer->OutputFormat("| 0x%04x ", routerInfo.mRloc16);
-                mServer->OutputFormat("| %8d ", routerInfo.mNextHop);
-                mServer->OutputFormat("| %9d ", routerInfo.mPathCost);
-                mServer->OutputFormat("| %5d ", routerInfo.mLinkQualityIn);
-                mServer->OutputFormat("| %6d ", routerInfo.mLinkQualityOut);
-                mServer->OutputFormat("| %3d ", routerInfo.mAge);
-                mServer->OutputFormat("| ");
+                OutputFormat("| %2d ", routerInfo.mRouterId);
+                OutputFormat("| 0x%04x ", routerInfo.mRloc16);
+                OutputFormat("| %8d ", routerInfo.mNextHop);
+                OutputFormat("| %9d ", routerInfo.mPathCost);
+                OutputFormat("| %5d ", routerInfo.mLinkQualityIn);
+                OutputFormat("| %6d ", routerInfo.mLinkQualityOut);
+                OutputFormat("| %3d ", routerInfo.mAge);
+                OutputFormat("| ");
 
-                for (size_t j = 0; j < sizeof(routerInfo.mExtAddress); j++)
+                for (uint8_t b : routerInfo.mExtAddress.m8)
                 {
-                    mServer->OutputFormat("%02x", routerInfo.mExtAddress.m8[j]);
+                    OutputFormat("%02x", b);
                 }
 
-                mServer->OutputFormat(" |\r\n");
+                OutputLine(" |");
             }
             else
             {
-                mServer->OutputFormat("%d ", i);
+                OutputFormat("%d ", i);
             }
         }
 
-        mServer->OutputFormat("\r\n");
+        OutputLine("");
         ExitNow();
     }
 
     SuccessOrExit(error = ParseLong(aArgs[0], value));
     SuccessOrExit(error = otThreadGetRouterInfo(mInstance, static_cast<uint16_t>(value), &routerInfo));
 
-    mServer->OutputFormat("Alloc: %d\r\n", routerInfo.mAllocated);
+    OutputLine("Alloc: %d", routerInfo.mAllocated);
 
     if (routerInfo.mAllocated)
     {
-        mServer->OutputFormat("Router ID: %d\r\n", routerInfo.mRouterId);
-        mServer->OutputFormat("Rloc: %04x\r\n", routerInfo.mRloc16);
-        mServer->OutputFormat("Next Hop: %04x\r\n", static_cast<uint16_t>(routerInfo.mNextHop) << 10);
-        mServer->OutputFormat("Link: %d\r\n", routerInfo.mLinkEstablished);
+        OutputLine("Router ID: %d", routerInfo.mRouterId);
+        OutputLine("Rloc: %04x", routerInfo.mRloc16);
+        OutputLine("Next Hop: %04x", static_cast<uint16_t>(routerInfo.mNextHop) << 10);
+        OutputLine("Link: %d", routerInfo.mLinkEstablished);
 
         if (routerInfo.mLinkEstablished)
         {
-            mServer->OutputFormat("Ext Addr: ");
+            OutputFormat("Ext Addr: ");
 
-            for (size_t j = 0; j < sizeof(routerInfo.mExtAddress); j++)
+            for (uint8_t b : routerInfo.mExtAddress.m8)
             {
-                mServer->OutputFormat("%02x", routerInfo.mExtAddress.m8[j]);
+                OutputFormat("%02x", b);
             }
 
-            mServer->OutputFormat("\r\n");
-            mServer->OutputFormat("Cost: %d\r\n", routerInfo.mPathCost);
-            mServer->OutputFormat("Link Quality In: %d\r\n", routerInfo.mLinkQualityIn);
-            mServer->OutputFormat("Link Quality Out: %d\r\n", routerInfo.mLinkQualityOut);
-            mServer->OutputFormat("Age: %d\r\n", routerInfo.mAge);
+            OutputLine("");
+            OutputLine("Cost: %d", routerInfo.mPathCost);
+            OutputLine("Link Quality In: %d", routerInfo.mLinkQualityIn);
+            OutputLine("Link Quality Out: %d", routerInfo.mLinkQualityOut);
+            OutputLine("Age: %d", routerInfo.mAge);
         }
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessRouterDowngradeThreshold(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessRouterDowngradeThreshold(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%d\r\n", otThreadGetRouterDowngradeThreshold(mInstance));
+        OutputLine("%d", otThreadGetRouterDowngradeThreshold(mInstance));
     }
     else
     {
@@ -3229,10 +3245,10 @@ void Interpreter::ProcessRouterDowngradeThreshold(uint8_t aArgsLength, char *aAr
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessRouterEligible(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessRouterEligible(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -3240,11 +3256,11 @@ void Interpreter::ProcessRouterEligible(uint8_t aArgsLength, char *aArgs[])
     {
         if (otThreadIsRouterEligible(mInstance))
         {
-            mServer->OutputFormat("Enabled\r\n");
+            OutputLine("Enabled");
         }
         else
         {
-            mServer->OutputFormat("Disabled\r\n");
+            OutputLine("Disabled");
         }
     }
     else if (strcmp(aArgs[0], "enable") == 0)
@@ -3261,17 +3277,17 @@ void Interpreter::ProcessRouterEligible(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessRouterSelectionJitter(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessRouterSelectionJitter(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%d\r\n", otThreadGetRouterSelectionJitter(mInstance));
+        OutputLine("%d", otThreadGetRouterSelectionJitter(mInstance));
     }
     else
     {
@@ -3281,17 +3297,17 @@ void Interpreter::ProcessRouterSelectionJitter(uint8_t aArgsLength, char *aArgs[
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessRouterUpgradeThreshold(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessRouterUpgradeThreshold(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%d\r\n", otThreadGetRouterUpgradeThreshold(mInstance));
+        OutputLine("%d", otThreadGetRouterUpgradeThreshold(mInstance));
     }
     else
     {
@@ -3300,11 +3316,11 @@ void Interpreter::ProcessRouterUpgradeThreshold(uint8_t aArgsLength, char *aArgs
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif // OPENTHREAD_FTD
 
-void Interpreter::ProcessScan(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessScan(uint8_t aArgsLength, char *aArgs[])
 {
     otError  error        = OT_ERROR_NONE;
     uint32_t scanChannels = 0;
@@ -3335,26 +3351,23 @@ void Interpreter::ProcessScan(uint8_t aArgsLength, char *aArgs[])
 
     if (energyScan)
     {
-        mServer->OutputFormat("| Ch | RSSI |\r\n");
-        mServer->OutputFormat("+----+------+\r\n");
+        OutputLine("| Ch | RSSI |");
+        OutputLine("+----+------+");
         SuccessOrExit(error = otLinkEnergyScan(mInstance, scanChannels, scanDuration,
                                                &Interpreter::HandleEnergyScanResult, this));
     }
     else
     {
-        mServer->OutputFormat(
-            "| J | Network Name     | Extended PAN     | PAN  | MAC Address      | Ch | dBm | LQI |\r\n");
-        mServer->OutputFormat(
-            "+---+------------------+------------------+------+------------------+----+-----+-----+\r\n");
+        OutputLine("| J | Network Name     | Extended PAN     | PAN  | MAC Address      | Ch | dBm | LQI |");
+        OutputLine("+---+------------------+------------------+------+------------------+----+-----+-----+");
         SuccessOrExit(error = otLinkActiveScan(mInstance, scanChannels, scanDuration,
                                                &Interpreter::HandleActiveScanResult, this));
     }
 
+    error = OT_ERROR_PENDING;
+
 exit:
-    if (error != OT_ERROR_NONE)
-    {
-        AppendResult(error);
-    }
+    return error;
 }
 
 void Interpreter::HandleActiveScanResult(otActiveScanResult *aResult, void *aContext)
@@ -3366,23 +3379,23 @@ void Interpreter::HandleActiveScanResult(otActiveScanResult *aResult)
 {
     if (aResult == nullptr)
     {
-        AppendResult(OT_ERROR_NONE);
+        OutputResult(OT_ERROR_NONE);
         ExitNow();
     }
 
-    mServer->OutputFormat("| %d ", aResult->mIsJoinable);
+    OutputFormat("| %d ", aResult->mIsJoinable);
 
-    mServer->OutputFormat("| %-16s ", aResult->mNetworkName.m8);
+    OutputFormat("| %-16s ", aResult->mNetworkName.m8);
 
-    mServer->OutputFormat("| ");
+    OutputFormat("| ");
     OutputBytes(aResult->mExtendedPanId.m8, OT_EXT_PAN_ID_SIZE);
-    mServer->OutputFormat(" ");
+    OutputFormat(" ");
 
-    mServer->OutputFormat("| %04x | ", aResult->mPanId);
+    OutputFormat("| %04x | ", aResult->mPanId);
     OutputBytes(aResult->mExtAddress.m8, OT_EXT_ADDRESS_SIZE);
-    mServer->OutputFormat(" | %2d ", aResult->mChannel);
-    mServer->OutputFormat("| %3d ", aResult->mRssi);
-    mServer->OutputFormat("| %3d |\r\n", aResult->mLqi);
+    OutputFormat(" | %2d ", aResult->mChannel);
+    OutputFormat("| %3d ", aResult->mRssi);
+    OutputLine("| %3d |", aResult->mLqi);
 
 exit:
     return;
@@ -3397,37 +3410,35 @@ void Interpreter::HandleEnergyScanResult(otEnergyScanResult *aResult)
 {
     if (aResult == nullptr)
     {
-        AppendResult(OT_ERROR_NONE);
+        OutputResult(OT_ERROR_NONE);
         ExitNow();
     }
 
-    mServer->OutputFormat("| %2d | %4d |\r\n", aResult->mChannel, aResult->mMaxRssi);
+    OutputLine("| %2d | %4d |", aResult->mChannel, aResult->mMaxRssi);
 
 exit:
     return;
 }
 
-void Interpreter::ProcessSingleton(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessSingleton(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
 
-    otError error = OT_ERROR_NONE;
-
     if (otThreadIsSingleton(mInstance))
     {
-        mServer->OutputFormat("true\r\n");
+        OutputLine("true");
     }
     else
     {
-        mServer->OutputFormat("false\r\n");
+        OutputLine("false");
     }
 
-    AppendResult(error);
+    return OT_ERROR_NONE;
 }
 
 #if OPENTHREAD_CONFIG_SNTP_CLIENT_ENABLE
-void Interpreter::ProcessSntp(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessSntp(uint8_t aArgsLength, char *aArgs[])
 {
     otError          error = OT_ERROR_NONE;
     long             port  = OT_SNTP_DEFAULT_SERVER_PORT;
@@ -3468,11 +3479,10 @@ void Interpreter::ProcessSntp(uint8_t aArgsLength, char *aArgs[])
         ExitNow(error = OT_ERROR_INVALID_COMMAND);
     }
 
+    error = OT_ERROR_PENDING;
+
 exit:
-    if (error != OT_ERROR_NONE)
-    {
-        AppendResult(error);
-    }
+    return error;
 }
 
 void Interpreter::HandleSntpResponse(void *aContext, uint64_t aTime, otError aResult)
@@ -3486,21 +3496,21 @@ void Interpreter::HandleSntpResponse(uint64_t aTime, otError aResult)
     {
         // Some Embedded C libraries do not support printing of 64-bit unsigned integers.
         // To simplify, unix epoch time and era number are printed separately.
-        mServer->OutputFormat("SNTP response - Unix time: %u (era: %u)\r\n", static_cast<uint32_t>(aTime),
-                              static_cast<uint32_t>(aTime >> 32));
+        OutputLine("SNTP response - Unix time: %u (era: %u)", static_cast<uint32_t>(aTime),
+                   static_cast<uint32_t>(aTime >> 32));
     }
     else
     {
-        mServer->OutputFormat("SNTP error - %s\r\n", otThreadErrorToString(aResult));
+        OutputLine("SNTP error - %s", otThreadErrorToString(aResult));
     }
 
     mSntpQueryingInProgress = false;
 
-    AppendResult(OT_ERROR_NONE);
+    OutputResult(OT_ERROR_NONE);
 }
 #endif
 
-void Interpreter::ProcessState(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessState(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -3509,30 +3519,29 @@ void Interpreter::ProcessState(uint8_t aArgsLength, char *aArgs[])
         switch (otThreadGetDeviceRole(mInstance))
         {
         case OT_DEVICE_ROLE_DISABLED:
-            mServer->OutputFormat("disabled\r\n");
+            OutputLine("disabled");
             break;
 
         case OT_DEVICE_ROLE_DETACHED:
-            mServer->OutputFormat("detached\r\n");
+            OutputLine("detached");
             break;
 
         case OT_DEVICE_ROLE_CHILD:
-            mServer->OutputFormat("child\r\n");
+            OutputLine("child");
             break;
 
 #if OPENTHREAD_FTD
-
         case OT_DEVICE_ROLE_ROUTER:
-            mServer->OutputFormat("router\r\n");
+            OutputLine("router");
             break;
 
         case OT_DEVICE_ROLE_LEADER:
-            mServer->OutputFormat("leader\r\n");
+            OutputLine("leader");
             break;
-#endif // OPENTHREAD_FTD
+#endif
 
         default:
-            mServer->OutputFormat("invalid state\r\n");
+            OutputLine("invalid state");
             break;
         }
     }
@@ -3556,8 +3565,7 @@ void Interpreter::ProcessState(uint8_t aArgsLength, char *aArgs[])
         {
             SuccessOrExit(error = otThreadBecomeLeader(mInstance));
         }
-
-#endif // OPENTHREAD_FTD
+#endif
         else
         {
             ExitNow(error = OT_ERROR_INVALID_ARGS);
@@ -3565,10 +3573,10 @@ void Interpreter::ProcessState(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessThread(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessThread(uint8_t aArgsLength, char *aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
@@ -3587,7 +3595,7 @@ void Interpreter::ProcessThread(uint8_t aArgsLength, char *aArgs[])
     }
     else if (strcmp(aArgs[0], "version") == 0)
     {
-        mServer->OutputFormat("%u\r\n", otThreadGetVersion());
+        OutputLine("%u", otThreadGetVersion());
     }
     else
     {
@@ -3595,17 +3603,15 @@ void Interpreter::ProcessThread(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessDataset(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessDataset(uint8_t aArgsLength, char *aArgs[])
 {
-    otError error;
-    error = mDataset.Process(aArgsLength, aArgs);
-    AppendResult(error);
+    return mDataset.Process(aArgsLength, aArgs);
 }
 
-void Interpreter::ProcessTxPower(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessTxPower(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -3614,7 +3620,7 @@ void Interpreter::ProcessTxPower(uint8_t aArgsLength, char *aArgs[])
         int8_t power;
 
         SuccessOrExit(error = otPlatRadioGetTransmitPower(mInstance, &power));
-        mServer->OutputFormat("%d dBm\r\n", power);
+        OutputLine("%d dBm", power);
     }
     else
     {
@@ -3625,57 +3631,118 @@ void Interpreter::ProcessTxPower(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
-void Interpreter::ProcessUdp(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessUdp(uint8_t aArgsLength, char *aArgs[])
 {
-    otError error;
-    error = mUdp.Process(aArgsLength, aArgs);
-    AppendResult(error);
+    return mUdp.Process(aArgsLength, aArgs);
 }
 
-void Interpreter::ProcessVersion(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessUnsecurePort(uint8_t aArgsLength, char *aArgs[])
 {
-    OT_UNUSED_VARIABLE(aArgsLength);
-    OT_UNUSED_VARIABLE(aArgs);
+    otError error = OT_ERROR_NONE;
 
-    const char *version = otGetVersionString();
-    mServer->OutputFormat("%s\r\n", static_cast<const char *>(version));
-    AppendResult(OT_ERROR_NONE);
+    VerifyOrExit(aArgsLength >= 1, error = OT_ERROR_INVALID_ARGS);
+
+    if (strcmp(aArgs[0], "add") == 0)
+    {
+        unsigned long value;
+
+        VerifyOrExit(aArgsLength == 2, error = OT_ERROR_INVALID_ARGS);
+        SuccessOrExit(error = ParseUnsignedLong(aArgs[1], value));
+        VerifyOrExit(value <= 0xffff, error = OT_ERROR_INVALID_ARGS);
+        SuccessOrExit(error = otIp6AddUnsecurePort(mInstance, static_cast<uint16_t>(value)));
+    }
+    else if (strcmp(aArgs[0], "remove") == 0)
+    {
+        VerifyOrExit(aArgsLength == 2, error = OT_ERROR_INVALID_ARGS);
+
+        if (strcmp(aArgs[1], "all") == 0)
+        {
+            otIp6RemoveAllUnsecurePorts(mInstance);
+        }
+        else
+        {
+            unsigned long value;
+
+            SuccessOrExit(error = ParseUnsignedLong(aArgs[1], value));
+            VerifyOrExit(value <= 0xffff, error = OT_ERROR_INVALID_ARGS);
+            SuccessOrExit(error = otIp6RemoveUnsecurePort(mInstance, static_cast<uint16_t>(value)));
+        }
+    }
+    else if (strcmp(aArgs[0], "get") == 0)
+    {
+        const uint16_t *ports;
+        uint8_t         numPorts;
+
+        ports = otIp6GetUnsecurePorts(mInstance, &numPorts);
+
+        if (ports != NULL)
+        {
+            for (uint8_t i = 0; i < numPorts; i++)
+            {
+                OutputFormat("%d ", ports[i]);
+            }
+        }
+
+        OutputLine("");
+    }
+    else
+    {
+        ExitNow(error = OT_ERROR_INVALID_COMMAND);
+    }
+
+exit:
+    return error;
+}
+
+otError Interpreter::ProcessVersion(uint8_t aArgsLength, char *aArgs[])
+{
+    otError error = OT_ERROR_NONE;
+
+    if (aArgsLength == 0)
+    {
+        OutputLine("%s", otGetVersionString());
+        ExitNow();
+    }
+
+    if (strcmp(aArgs[0], "api") == 0)
+    {
+        OutputLine("%d", OPENTHREAD_API_VERSION);
+    }
+    else
+    {
+        ExitNow(error = OT_ERROR_INVALID_COMMAND);
+    }
+
+exit:
+    return error;
 }
 
 #if OPENTHREAD_CONFIG_COMMISSIONER_ENABLE && OPENTHREAD_FTD
-
-void Interpreter::ProcessCommissioner(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessCommissioner(uint8_t aArgsLength, char *aArgs[])
 {
-    otError error;
-    error = mCommissioner.Process(aArgsLength, aArgs);
-    AppendResult(error);
+    return mCommissioner.Process(aArgsLength, aArgs);
 }
-
 #endif
 
 #if OPENTHREAD_CONFIG_JOINER_ENABLE
-
-void Interpreter::ProcessJoiner(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessJoiner(uint8_t aArgsLength, char *aArgs[])
 {
-    otError error;
-    error = mJoiner.Process(aArgsLength, aArgs);
-    AppendResult(error);
+    return mJoiner.Process(aArgsLength, aArgs);
 }
-
 #endif
 
 #if OPENTHREAD_FTD
-void Interpreter::ProcessJoinerPort(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessJoinerPort(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
     long    value;
 
     if (aArgsLength == 0)
     {
-        mServer->OutputFormat("%d\r\n", otThreadGetJoinerUdpPort(mInstance));
+        OutputLine("%d", otThreadGetJoinerUdpPort(mInstance));
     }
     else
     {
@@ -3684,12 +3751,12 @@ void Interpreter::ProcessJoinerPort(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 #endif
 
 #if OPENTHREAD_CONFIG_MAC_FILTER_ENABLE
-void Interpreter::ProcessMacFilter(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessMacFilter(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -3713,7 +3780,7 @@ void Interpreter::ProcessMacFilter(uint8_t aArgsLength, char *aArgs[])
         }
     }
 
-    AppendResult(error);
+    return error;
 }
 
 void Interpreter::PrintMacFilter(void)
@@ -3724,15 +3791,15 @@ void Interpreter::PrintMacFilter(void)
 
     if (mode == OT_MAC_FILTER_ADDRESS_MODE_DISABLED)
     {
-        mServer->OutputFormat("Address Mode: Disabled\r\n");
+        OutputLine("Address Mode: Disabled");
     }
-    else if (mode == OT_MAC_FILTER_ADDRESS_MODE_WHITELIST)
+    else if (mode == OT_MAC_FILTER_ADDRESS_MODE_ALLOWLIST)
     {
-        mServer->OutputFormat("Address Mode: Whitelist\r\n");
+        OutputLine("Address Mode: Allowlist");
     }
-    else if (mode == OT_MAC_FILTER_ADDRESS_MODE_BLACKLIST)
+    else if (mode == OT_MAC_FILTER_ADDRESS_MODE_DENYLIST)
     {
-        mServer->OutputFormat("Address Mode: Blacklist\r\n");
+        OutputLine("Address Mode: Denylist");
     }
 
     while (otLinkFilterGetNextAddress(mInstance, &iterator, &entry) == OT_ERROR_NONE)
@@ -3741,15 +3808,14 @@ void Interpreter::PrintMacFilter(void)
 
         if (entry.mRssIn != OT_MAC_FILTER_FIXED_RSS_DISABLED)
         {
-            mServer->OutputFormat(" : rss %d (lqi %d)", entry.mRssIn,
-                                  otLinkConvertRssToLinkQuality(mInstance, entry.mRssIn));
+            OutputFormat(" : rss %d (lqi %d)", entry.mRssIn, otLinkConvertRssToLinkQuality(mInstance, entry.mRssIn));
         }
 
-        mServer->OutputFormat("\r\n");
+        OutputLine("");
     }
 
     iterator = OT_MAC_FILTER_ITERATOR_INIT;
-    mServer->OutputFormat("RssIn List:\r\n");
+    OutputLine("RssIn List:");
 
     while (otLinkFilterGetNextRssIn(mInstance, &iterator, &entry) == OT_ERROR_NONE)
     {
@@ -3765,14 +3831,13 @@ void Interpreter::PrintMacFilter(void)
 
         if (i == OT_EXT_ADDRESS_SIZE)
         {
-            mServer->OutputFormat("Default rss : %d (lqi %d)\r\n", entry.mRssIn,
-                                  otLinkConvertRssToLinkQuality(mInstance, entry.mRssIn));
+            OutputLine("Default rss : %d (lqi %d)", entry.mRssIn,
+                       otLinkConvertRssToLinkQuality(mInstance, entry.mRssIn));
         }
         else
         {
             OutputBytes(entry.mExtAddress.m8, OT_EXT_ADDRESS_SIZE);
-            mServer->OutputFormat(" : rss %d (lqi %d)\r\n", entry.mRssIn,
-                                  otLinkConvertRssToLinkQuality(mInstance, entry.mRssIn));
+            OutputLine(" : rss %d (lqi %d)", entry.mRssIn, otLinkConvertRssToLinkQuality(mInstance, entry.mRssIn));
         }
     }
 }
@@ -3790,15 +3855,15 @@ otError Interpreter::ProcessMacFilterAddress(uint8_t aArgsLength, char *aArgs[])
     {
         if (mode == OT_MAC_FILTER_ADDRESS_MODE_DISABLED)
         {
-            mServer->OutputFormat("Disabled\r\n");
+            OutputLine("Disabled");
         }
-        else if (mode == OT_MAC_FILTER_ADDRESS_MODE_WHITELIST)
+        else if (mode == OT_MAC_FILTER_ADDRESS_MODE_ALLOWLIST)
         {
-            mServer->OutputFormat("Whitelist\r\n");
+            OutputLine("Allowlist");
         }
-        else if (mode == OT_MAC_FILTER_ADDRESS_MODE_BLACKLIST)
+        else if (mode == OT_MAC_FILTER_ADDRESS_MODE_DENYLIST)
         {
-            mServer->OutputFormat("Blacklist\r\n");
+            OutputLine("Denylist");
         }
 
         while (otLinkFilterGetNextAddress(mInstance, &iterator, &entry) == OT_ERROR_NONE)
@@ -3807,11 +3872,11 @@ otError Interpreter::ProcessMacFilterAddress(uint8_t aArgsLength, char *aArgs[])
 
             if (entry.mRssIn != OT_MAC_FILTER_FIXED_RSS_DISABLED)
             {
-                mServer->OutputFormat(" : rss %d (lqi %d)", entry.mRssIn,
-                                      otLinkConvertRssToLinkQuality(mInstance, entry.mRssIn));
+                OutputFormat(" : rss %d (lqi %d)", entry.mRssIn,
+                             otLinkConvertRssToLinkQuality(mInstance, entry.mRssIn));
             }
 
-            mServer->OutputFormat("\r\n");
+            OutputLine("");
         }
     }
     else
@@ -3821,15 +3886,15 @@ otError Interpreter::ProcessMacFilterAddress(uint8_t aArgsLength, char *aArgs[])
             VerifyOrExit(aArgsLength == 1, error = OT_ERROR_INVALID_ARGS);
             otLinkFilterSetAddressMode(mInstance, OT_MAC_FILTER_ADDRESS_MODE_DISABLED);
         }
-        else if (strcmp(aArgs[0], "whitelist") == 0)
+        else if (strcmp(aArgs[0], "allowlist") == 0)
         {
             VerifyOrExit(aArgsLength == 1, error = OT_ERROR_INVALID_ARGS);
-            otLinkFilterSetAddressMode(mInstance, OT_MAC_FILTER_ADDRESS_MODE_WHITELIST);
+            otLinkFilterSetAddressMode(mInstance, OT_MAC_FILTER_ADDRESS_MODE_ALLOWLIST);
         }
-        else if (strcmp(aArgs[0], "blacklist") == 0)
+        else if (strcmp(aArgs[0], "denylist") == 0)
         {
             VerifyOrExit(aArgsLength == 1, error = OT_ERROR_INVALID_ARGS);
-            otLinkFilterSetAddressMode(mInstance, OT_MAC_FILTER_ADDRESS_MODE_BLACKLIST);
+            otLinkFilterSetAddressMode(mInstance, OT_MAC_FILTER_ADDRESS_MODE_DENYLIST);
         }
         else if (strcmp(aArgs[0], "add") == 0)
         {
@@ -3897,14 +3962,13 @@ otError Interpreter::ProcessMacFilterRss(uint8_t aArgsLength, char *aArgs[])
 
             if (i == OT_EXT_ADDRESS_SIZE)
             {
-                mServer->OutputFormat("Default rss: %d (lqi %d)\r\n", entry.mRssIn,
-                                      otLinkConvertRssToLinkQuality(mInstance, entry.mRssIn));
+                OutputLine("Default rss: %d (lqi %d)", entry.mRssIn,
+                           otLinkConvertRssToLinkQuality(mInstance, entry.mRssIn));
             }
             else
             {
                 OutputBytes(entry.mExtAddress.m8, OT_EXT_ADDRESS_SIZE);
-                mServer->OutputFormat(" : rss %d (lqi %d)\r\n", entry.mRssIn,
-                                      otLinkConvertRssToLinkQuality(mInstance, entry.mRssIn));
+                OutputLine(" : rss %d (lqi %d)", entry.mRssIn, otLinkConvertRssToLinkQuality(mInstance, entry.mRssIn));
             }
         }
     }
@@ -3981,7 +4045,7 @@ exit:
 
 #endif // OPENTHREAD_CONFIG_MAC_FILTER_ENABLE
 
-void Interpreter::ProcessMac(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessMac(uint8_t aArgsLength, char *aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
@@ -3997,7 +4061,7 @@ void Interpreter::ProcessMac(uint8_t aArgsLength, char *aArgs[])
     }
 
 exit:
-    AppendResult(error);
+    return error;
 }
 
 otError Interpreter::ProcessMacRetries(uint8_t aArgsLength, char *aArgs[])
@@ -4010,7 +4074,7 @@ otError Interpreter::ProcessMacRetries(uint8_t aArgsLength, char *aArgs[])
     {
         if (aArgsLength == 1)
         {
-            mServer->OutputFormat("%d\r\n", otLinkGetMaxFrameRetriesDirect(mInstance));
+            OutputLine("%d", otLinkGetMaxFrameRetriesDirect(mInstance));
         }
         else
         {
@@ -4027,7 +4091,7 @@ otError Interpreter::ProcessMacRetries(uint8_t aArgsLength, char *aArgs[])
     {
         if (aArgsLength == 1)
         {
-            mServer->OutputFormat("%d\r\n", otLinkGetMaxFrameRetriesIndirect(mInstance));
+            OutputLine("%d", otLinkGetMaxFrameRetriesIndirect(mInstance));
         }
         else
         {
@@ -4050,7 +4114,7 @@ exit:
 }
 
 #if OPENTHREAD_CONFIG_DIAG_ENABLE
-void Interpreter::ProcessDiag(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessDiag(uint8_t aArgsLength, char *aArgs[])
 {
     otError error;
     char    output[OPENTHREAD_CONFIG_DIAG_OUTPUT_BUFFER_SIZE];
@@ -4060,68 +4124,87 @@ void Interpreter::ProcessDiag(uint8_t aArgsLength, char *aArgs[])
     output[sizeof(output) - 1] = '\0';
 
     error = otDiagProcessCmd(mInstance, aArgsLength, aArgs, output, sizeof(output) - 1);
-    mServer->Output(output, static_cast<uint16_t>(strlen(output)));
-    AppendResult(error);
+    Output(output, static_cast<uint16_t>(strlen(output)));
+
+    return error;
 }
 #endif
 
-void Interpreter::ProcessLine(char *aBuf, uint16_t aBufLength, Server &aServer)
+const Interpreter::Command *Interpreter::FindCommand(const char *aName) const
 {
-    char *  aArgs[kMaxArgs] = {nullptr};
-    char *  cmd;
-    uint8_t aArgsLength = 0;
-    size_t  i           = 0;
+    const Command *rval  = nullptr;
+    uint16_t       left  = 0;
+    uint16_t       right = OT_ARRAY_LENGTH(sCommands);
 
-    mServer = &aServer;
+    while (left < right)
+    {
+        uint16_t middle  = (left + right) / 2;
+        int      compare = strcmp(aName, sCommands[middle].mName);
+
+        if (compare == 0)
+        {
+            rval = &sCommands[middle];
+            break;
+        }
+        else if (compare > 0)
+        {
+            left = middle + 1;
+        }
+        else
+        {
+            right = middle;
+        }
+    }
+
+    return rval;
+}
+
+void Interpreter::ProcessLine(char *aBuf, uint16_t aBufLength)
+{
+    char *         aArgs[kMaxArgs] = {nullptr};
+    char *         cmdName;
+    uint8_t        aArgsLength = 0;
+    const Command *command;
 
     VerifyOrExit(aBuf != nullptr && StringLength(aBuf, aBufLength + 1) <= aBufLength, OT_NOOP);
 
     VerifyOrExit(Utils::CmdLineParser::ParseCmd(aBuf, aArgsLength, aArgs, kMaxArgs) == OT_ERROR_NONE,
-                 mServer->OutputFormat("Error: too many args (max %d)\r\n", kMaxArgs));
-    VerifyOrExit(aArgsLength >= 1, mServer->OutputFormat("Error: no given command.\r\n"));
+                 OutputLine("Error: too many args (max %d)", kMaxArgs));
+    VerifyOrExit(aArgsLength >= 1, OutputLine("Error: no given command."));
 
-    cmd = aArgs[0];
+    cmdName = aArgs[0];
 
 #if OPENTHREAD_CONFIG_DIAG_ENABLE
-    VerifyOrExit(
-        (!otDiagIsEnabled(mInstance) || (strcmp(cmd, "diag") == 0)),
-        mServer->OutputFormat("under diagnostics mode, execute 'diag stop' before running any other commands.\r\n"));
+    VerifyOrExit((!otDiagIsEnabled(mInstance) || (strcmp(cmdName, "diag") == 0)),
+                 OutputLine("under diagnostics mode, execute 'diag stop' before running any other commands."));
 #endif
 
-    for (i = 0; i < OT_ARRAY_LENGTH(sCommands); i++)
+    command = FindCommand(cmdName);
+
+    if (command != nullptr)
     {
-        if (strcmp(cmd, sCommands[i].mName) == 0)
+        OutputResult((this->*command->mCommand)(aArgsLength - 1, &aArgs[1]));
+        ExitNow();
+    }
+
+    // Check user defined commands if built-in command has not been found
+    for (uint8_t i = 0; i < mUserCommandsLength; i++)
+    {
+        if (strcmp(cmdName, mUserCommands[i].mName) == 0)
         {
-            (this->*sCommands[i].mCommand)(aArgsLength - 1, &aArgs[1]);
-            break;
+            mUserCommands[i].mCommand(aArgsLength - 1, &aArgs[1]);
+            ExitNow();
         }
     }
 
-    // Check user defined commands if built-in command
-    // has not been found
-    if (i == OT_ARRAY_LENGTH(sCommands))
-    {
-        for (i = 0; i < mUserCommandsLength; i++)
-        {
-            if (strcmp(cmd, mUserCommands[i].mName) == 0)
-            {
-                mUserCommands[i].mCommand(aArgsLength - 1, &aArgs[1]);
-                break;
-            }
-        }
-
-        if (i == mUserCommandsLength)
-        {
-            AppendResult(OT_ERROR_INVALID_COMMAND);
-        }
-    }
+    OutputResult(OT_ERROR_INVALID_COMMAND);
 
 exit:
     return;
 }
 
 #if OPENTHREAD_FTD || OPENTHREAD_CONFIG_TMF_NETWORK_DIAG_MTD_ENABLE
-void Interpreter::ProcessNetworkDiagnostic(uint8_t aArgsLength, char *aArgs[])
+otError Interpreter::ProcessNetworkDiagnostic(uint8_t aArgsLength, char *aArgs[])
 {
     otError             error = OT_ERROR_NONE;
     struct otIp6Address address;
@@ -4146,23 +4229,19 @@ void Interpreter::ProcessNetworkDiagnostic(uint8_t aArgsLength, char *aArgs[])
     if (strcmp(aArgs[0], "get") == 0)
     {
         IgnoreError(otThreadSendDiagnosticGet(mInstance, &address, tlvTypes, count));
-        ExitNow();
+        ExitNow(error = OT_ERROR_PENDING);
     }
     else if (strcmp(aArgs[0], "reset") == 0)
     {
         IgnoreError(otThreadSendDiagnosticReset(mInstance, &address, tlvTypes, count));
-        AppendResult(OT_ERROR_NONE);
     }
     else
     {
-        ExitNow(error = OT_ERROR_INVALID_COMMAND);
+        error = OT_ERROR_INVALID_COMMAND;
     }
 
 exit:
-    if (error != OT_ERROR_NONE)
-    {
-        AppendResult(error);
-    }
+    return error;
 }
 
 void Interpreter::HandleDiagnosticGetResponse(otMessage *aMessage, const otMessageInfo *aMessageInfo, void *aContext)
@@ -4181,7 +4260,7 @@ void Interpreter::HandleDiagnosticGetResponse(const otMessage &aMessage, const I
     otNetworkDiagIterator iterator = OT_NETWORK_DIAGNOSTIC_ITERATOR_INIT;
     otError               error    = OT_ERROR_NONE;
 
-    mServer->OutputFormat("DIAG_GET.rsp/ans: ");
+    OutputFormat("DIAG_GET.rsp/ans: ");
 
     while (length > 0)
     {
@@ -4194,7 +4273,7 @@ void Interpreter::HandleDiagnosticGetResponse(const otMessage &aMessage, const I
         bytesPrinted += bytesToPrint;
     }
 
-    mServer->OutputFormat("\r\n");
+    OutputLine("");
 
     // Output Network Diagnostic TLV values in standard YAML format.
     while ((error = otThreadGetNextDiagnosticTlv(&aMessage, &iterator, &diagTlv)) == OT_ERROR_NONE)
@@ -4203,78 +4282,78 @@ void Interpreter::HandleDiagnosticGetResponse(const otMessage &aMessage, const I
         switch (diagTlv.mType)
         {
         case OT_NETWORK_DIAGNOSTIC_TLV_EXT_ADDRESS:
-            mServer->OutputFormat("Ext Address: '");
+            OutputFormat("Ext Address: '");
             OutputBytes(diagTlv.mData.mExtAddress.m8, sizeof(diagTlv.mData.mExtAddress.m8));
-            mServer->OutputFormat("'\r\n");
+            OutputLine("'");
             break;
         case OT_NETWORK_DIAGNOSTIC_TLV_SHORT_ADDRESS:
-            mServer->OutputFormat("Rloc16: 0x%04x\r\n", diagTlv.mData.mAddr16);
+            OutputLine("Rloc16: 0x%04x", diagTlv.mData.mAddr16);
             break;
         case OT_NETWORK_DIAGNOSTIC_TLV_MODE:
-            mServer->OutputFormat("Mode:\r\n");
-            OutputMode(diagTlv.mData.mMode, column + INDENT_SIZE);
+            OutputLine("Mode:");
+            OutputMode(diagTlv.mData.mMode, column + kIndentationSize);
             break;
         case OT_NETWORK_DIAGNOSTIC_TLV_TIMEOUT:
-            mServer->OutputFormat("Timeout: %u\r\n", diagTlv.mData.mTimeout);
+            OutputLine("Timeout: %u", diagTlv.mData.mTimeout);
             break;
         case OT_NETWORK_DIAGNOSTIC_TLV_CONNECTIVITY:
-            mServer->OutputFormat("Connectivity:\r\n");
-            OutputConnectivity(diagTlv.mData.mConnectivity, column + INDENT_SIZE);
+            OutputLine("Connectivity:");
+            OutputConnectivity(diagTlv.mData.mConnectivity, column + kIndentationSize);
             break;
         case OT_NETWORK_DIAGNOSTIC_TLV_ROUTE:
-            mServer->OutputFormat("Route:\r\n");
-            OutputRoute(diagTlv.mData.mRoute, column + INDENT_SIZE);
+            OutputLine("Route:");
+            OutputRoute(diagTlv.mData.mRoute, column + kIndentationSize);
             break;
         case OT_NETWORK_DIAGNOSTIC_TLV_LEADER_DATA:
-            mServer->OutputFormat("Leader Data:\r\n");
-            OutputLeaderData(diagTlv.mData.mLeaderData, column + INDENT_SIZE);
+            OutputLine("Leader Data:");
+            OutputLeaderData(diagTlv.mData.mLeaderData, column + kIndentationSize);
             break;
         case OT_NETWORK_DIAGNOSTIC_TLV_NETWORK_DATA:
-            mServer->OutputFormat("Network Data: '");
+            OutputFormat("Network Data: '");
             OutputBytes(diagTlv.mData.mNetworkData.m8, diagTlv.mData.mNetworkData.mCount);
-            mServer->OutputFormat("'\r\n");
+            OutputLine("'");
             break;
         case OT_NETWORK_DIAGNOSTIC_TLV_IP6_ADDR_LIST:
-            mServer->OutputFormat("IP6 Address List:\r\n");
+            OutputLine("IP6 Address List:");
             for (uint16_t i = 0; i < diagTlv.mData.mIp6AddrList.mCount; ++i)
             {
-                OutputSpaces(column + INDENT_SIZE);
-                mServer->OutputFormat("- ");
+                OutputSpaces(column + kIndentationSize);
+                OutputFormat("- ");
                 OutputIp6Address(diagTlv.mData.mIp6AddrList.mList[i]);
-                mServer->OutputFormat("\r\n");
+                OutputLine("");
             }
             break;
         case OT_NETWORK_DIAGNOSTIC_TLV_MAC_COUNTERS:
-            mServer->OutputFormat("MAC Counters:\r\n");
-            OutputNetworkDiagMacCounters(diagTlv.mData.mMacCounters, column + INDENT_SIZE);
+            OutputLine("MAC Counters:");
+            OutputNetworkDiagMacCounters(diagTlv.mData.mMacCounters, column + kIndentationSize);
             break;
         case OT_NETWORK_DIAGNOSTIC_TLV_BATTERY_LEVEL:
-            mServer->OutputFormat("Battery Level: %u%%\r\n", diagTlv.mData.mBatteryLevel);
+            OutputLine("Battery Level: %u%%", diagTlv.mData.mBatteryLevel);
             break;
         case OT_NETWORK_DIAGNOSTIC_TLV_SUPPLY_VOLTAGE:
-            mServer->OutputFormat("Supply Voltage: %umV\r\n", diagTlv.mData.mSupplyVoltage);
+            OutputLine("Supply Voltage: %umV", diagTlv.mData.mSupplyVoltage);
             break;
         case OT_NETWORK_DIAGNOSTIC_TLV_CHILD_TABLE:
-            mServer->OutputFormat("Child Table:\r\n");
+            OutputLine("Child Table:");
             for (uint16_t i = 0; i < diagTlv.mData.mChildTable.mCount; ++i)
             {
-                OutputSpaces(column + INDENT_SIZE);
-                mServer->OutputFormat("- ");
-                OutputChildTableEntry(diagTlv.mData.mChildTable.mTable[i], column + INDENT_SIZE + 2);
+                OutputSpaces(column + kIndentationSize);
+                OutputFormat("- ");
+                OutputChildTableEntry(diagTlv.mData.mChildTable.mTable[i], column + kIndentationSize + 2);
             }
             break;
         case OT_NETWORK_DIAGNOSTIC_TLV_CHANNEL_PAGES:
-            mServer->OutputFormat("Channel Pages: '");
+            OutputFormat("Channel Pages: '");
             OutputBytes(diagTlv.mData.mChannelPages.m8, diagTlv.mData.mChannelPages.mCount);
-            mServer->OutputFormat("'\r\n");
+            OutputLine("'");
             break;
         case OT_NETWORK_DIAGNOSTIC_TLV_MAX_CHILD_TIMEOUT:
-            mServer->OutputFormat("Max Child Timeout: %u\r\n", diagTlv.mData.mMaxChildTimeout);
+            OutputLine("Max Child Timeout: %u", diagTlv.mData.mMaxChildTimeout);
             break;
         }
     }
 
-    AppendResult(error == OT_ERROR_NOT_FOUND ? OT_ERROR_NONE : error);
+    OutputResult(error == OT_ERROR_NOT_FOUND ? OT_ERROR_NONE : error);
 }
 
 void Interpreter::OutputSpaces(uint16_t aCount)
@@ -4288,68 +4367,68 @@ void Interpreter::OutputSpaces(uint16_t aCount)
     for (uint16_t i = 0; i < aCount; i += kSpaceStrLen)
     {
         uint16_t idx = (i + kSpaceStrLen <= aCount) ? 0 : (i + kSpaceStrLen - aCount);
-        mServer->OutputFormat(&spaceStr[idx]);
+        OutputFormat(&spaceStr[idx]);
     }
 }
 
 void Interpreter::OutputMode(const otLinkModeConfig &aMode, uint16_t aColumn)
 {
     OutputSpaces(aColumn);
-    mServer->OutputFormat("RxOnWhenIdle: %d\r\n", aMode.mRxOnWhenIdle);
+    OutputLine("RxOnWhenIdle: %d", aMode.mRxOnWhenIdle);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("SecureDataRequests: %d\r\n", aMode.mSecureDataRequests);
+    OutputLine("SecureDataRequests: %d", aMode.mSecureDataRequests);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("DeviceType: %d\r\n", aMode.mDeviceType);
+    OutputLine("DeviceType: %d", aMode.mDeviceType);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("NetworkData: %d\r\n", aMode.mNetworkData);
+    OutputLine("NetworkData: %d", aMode.mNetworkData);
 }
 
 void Interpreter::OutputConnectivity(const otNetworkDiagConnectivity &aConnectivity, uint16_t aColumn)
 {
     OutputSpaces(aColumn);
-    mServer->OutputFormat("ParentPriority: %d\r\n", aConnectivity.mParentPriority);
+    OutputLine("ParentPriority: %d", aConnectivity.mParentPriority);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("LinkQuality3: %u\r\n", aConnectivity.mLinkQuality3);
+    OutputLine("LinkQuality3: %u", aConnectivity.mLinkQuality3);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("LinkQuality2: %u\r\n", aConnectivity.mLinkQuality2);
+    OutputLine("LinkQuality2: %u", aConnectivity.mLinkQuality2);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("LinkQuality1: %u\r\n", aConnectivity.mLinkQuality1);
+    OutputLine("LinkQuality1: %u", aConnectivity.mLinkQuality1);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("LeaderCost: %u\r\n", aConnectivity.mLeaderCost);
+    OutputLine("LeaderCost: %u", aConnectivity.mLeaderCost);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("IdSequence: %u\r\n", aConnectivity.mIdSequence);
+    OutputLine("IdSequence: %u", aConnectivity.mIdSequence);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("ActiveRouters: %u\r\n", aConnectivity.mActiveRouters);
+    OutputLine("ActiveRouters: %u", aConnectivity.mActiveRouters);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("SedBufferSize: %u\r\n", aConnectivity.mSedBufferSize);
+    OutputLine("SedBufferSize: %u", aConnectivity.mSedBufferSize);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("SedDatagramCount: %u\r\n", aConnectivity.mSedDatagramCount);
+    OutputLine("SedDatagramCount: %u", aConnectivity.mSedDatagramCount);
 }
 
 void Interpreter::OutputRoute(const otNetworkDiagRoute &aRoute, uint16_t aColumn)
 {
     OutputSpaces(aColumn);
-    mServer->OutputFormat("IdSequence: %u\r\n", aRoute.mIdSequence);
+    OutputLine("IdSequence: %u", aRoute.mIdSequence);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("RouteData:\r\n");
+    OutputLine("RouteData:");
 
-    aColumn += INDENT_SIZE;
+    aColumn += kIndentationSize;
     for (uint16_t i = 0; i < aRoute.mRouteCount; ++i)
     {
         OutputSpaces(aColumn);
-        mServer->OutputFormat("- ");
+        OutputFormat("- ");
 
         OutputRouteData(aRoute.mRouteData[i], aColumn + 2);
     }
@@ -4357,77 +4436,77 @@ void Interpreter::OutputRoute(const otNetworkDiagRoute &aRoute, uint16_t aColumn
 
 void Interpreter::OutputRouteData(const otNetworkDiagRouteData &aRouteData, uint16_t aColumn)
 {
-    mServer->OutputFormat("RouteId: 0x%02x\r\n", aRouteData.mRouterId);
+    OutputLine("RouteId: 0x%02x", aRouteData.mRouterId);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("LinkQualityOut: %u\r\n", aRouteData.mLinkQualityOut);
+    OutputLine("LinkQualityOut: %u", aRouteData.mLinkQualityOut);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("LinkQualityIn: %u\r\n", aRouteData.mLinkQualityIn);
+    OutputLine("LinkQualityIn: %u", aRouteData.mLinkQualityIn);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("RouteCost: %u\r\n", aRouteData.mRouteCost);
+    OutputLine("RouteCost: %u", aRouteData.mRouteCost);
 }
 
 void Interpreter::OutputLeaderData(const otLeaderData &aLeaderData, uint16_t aColumn)
 {
     OutputSpaces(aColumn);
-    mServer->OutputFormat("PartitionId: 0x%08x\r\n", aLeaderData.mPartitionId);
+    OutputLine("PartitionId: 0x%08x", aLeaderData.mPartitionId);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("Weighting: %u\r\n", aLeaderData.mWeighting);
+    OutputLine("Weighting: %u", aLeaderData.mWeighting);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("DataVersion: %u\r\n", aLeaderData.mDataVersion);
+    OutputLine("DataVersion: %u", aLeaderData.mDataVersion);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("StableDataVersion: %u\r\n", aLeaderData.mStableDataVersion);
+    OutputLine("StableDataVersion: %u", aLeaderData.mStableDataVersion);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("LeaderRouterId: 0x%02x\r\n", aLeaderData.mLeaderRouterId);
+    OutputLine("LeaderRouterId: 0x%02x", aLeaderData.mLeaderRouterId);
 }
 
 void Interpreter::OutputNetworkDiagMacCounters(const otNetworkDiagMacCounters &aMacCounters, uint16_t aColumn)
 {
     OutputSpaces(aColumn);
-    mServer->OutputFormat("IfInUnknownProtos: %u\r\n", aMacCounters.mIfInUnknownProtos);
+    OutputLine("IfInUnknownProtos: %u", aMacCounters.mIfInUnknownProtos);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("IfInErrors: %u\r\n", aMacCounters.mIfInErrors);
+    OutputLine("IfInErrors: %u", aMacCounters.mIfInErrors);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("IfOutErrors: %u\r\n", aMacCounters.mIfOutErrors);
+    OutputLine("IfOutErrors: %u", aMacCounters.mIfOutErrors);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("IfInUcastPkts: %u\r\n", aMacCounters.mIfInUcastPkts);
+    OutputLine("IfInUcastPkts: %u", aMacCounters.mIfInUcastPkts);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("IfInBroadcastPkts: %u\r\n", aMacCounters.mIfInBroadcastPkts);
+    OutputLine("IfInBroadcastPkts: %u", aMacCounters.mIfInBroadcastPkts);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("IfInDiscards: %u\r\n", aMacCounters.mIfInDiscards);
+    OutputLine("IfInDiscards: %u", aMacCounters.mIfInDiscards);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("IfOutUcastPkts: %u\r\n", aMacCounters.mIfOutUcastPkts);
+    OutputLine("IfOutUcastPkts: %u", aMacCounters.mIfOutUcastPkts);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("IfOutBroadcastPkts: %u\r\n", aMacCounters.mIfOutBroadcastPkts);
+    OutputLine("IfOutBroadcastPkts: %u", aMacCounters.mIfOutBroadcastPkts);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("IfOutDiscards: %u\r\n", aMacCounters.mIfOutDiscards);
+    OutputLine("IfOutDiscards: %u", aMacCounters.mIfOutDiscards);
 }
 
 void Interpreter::OutputChildTableEntry(const otNetworkDiagChildEntry &aChildEntry, uint16_t aColumn)
 {
-    mServer->OutputFormat("ChildId: 0x%04x\r\n", aChildEntry.mChildId);
+    OutputLine("ChildId: 0x%04x", aChildEntry.mChildId);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("Timeout: %u\r\n", aChildEntry.mTimeout);
+    OutputLine("Timeout: %u", aChildEntry.mTimeout);
 
     OutputSpaces(aColumn);
-    mServer->OutputFormat("Mode:\r\n");
+    OutputLine("Mode:");
 
-    OutputMode(aChildEntry.mMode, aColumn + INDENT_SIZE);
+    OutputMode(aChildEntry.mMode, aColumn + kIndentationSize);
 }
 #endif // OPENTHREAD_FTD || OPENTHREAD_CONFIG_TMF_NETWORK_DIAG_MTD_ENABLE
 
@@ -4444,7 +4523,7 @@ Interpreter &Interpreter::GetOwner(OwnerLocator &aOwnerLocator)
 #else
     OT_UNUSED_VARIABLE(aOwnerLocator);
 
-    Interpreter &interpreter = Server::sServer->GetInterpreter();
+    Interpreter &interpreter = Interpreter::GetInterpreter();
 #endif
     return interpreter;
 }
@@ -4479,32 +4558,71 @@ void Interpreter::SignalPingReply(const Ip6::Address &aPeerAddress,
 #endif
 }
 
+void Interpreter::HandleDiscoveryRequest(const otThreadDiscoveryRequestInfo &aInfo)
+{
+    OutputFormat("~ Discovery Request from ");
+    OutputBytes(aInfo.mExtAddress.m8, sizeof(aInfo.mExtAddress.m8));
+    OutputLine(": version=%u,joiner=%d", aInfo.mVersion, aInfo.mIsJoiner);
+}
+
+int Interpreter::OutputFormat(const char *aFormat, ...)
+{
+    int     rval;
+    va_list ap;
+
+    va_start(ap, aFormat);
+    rval = OutputFormatV(aFormat, ap);
+    va_end(ap);
+
+    return rval;
+}
+
+void Interpreter::OutputLine(const char *aFormat, ...)
+{
+    va_list args;
+
+    va_start(args, aFormat);
+    OutputFormatV(aFormat, args);
+    va_end(args);
+
+    OutputFormat("\r\n");
+}
+
+int Interpreter::OutputFormatV(const char *aFormat, va_list aArguments)
+{
+    char buf[kMaxLineLength];
+
+    vsnprintf(buf, sizeof(buf), aFormat, aArguments);
+
+    return Output(buf, static_cast<uint16_t>(strlen(buf)));
+}
+
 extern "C" void otCliSetUserCommands(const otCliCommand *aUserCommands, uint8_t aLength)
 {
-    Server::sServer->GetInterpreter().SetUserCommands(aUserCommands, aLength);
+    Interpreter::GetInterpreter().SetUserCommands(aUserCommands, aLength);
 }
 
 extern "C" void otCliOutputBytes(const uint8_t *aBytes, uint8_t aLength)
 {
-    Server::sServer->GetInterpreter().OutputBytes(aBytes, aLength);
+    Interpreter::GetInterpreter().OutputBytes(aBytes, aLength);
 }
 
 extern "C" void otCliOutputFormat(const char *aFmt, ...)
 {
     va_list aAp;
     va_start(aAp, aFmt);
-    Server::sServer->OutputFormatV(aFmt, aAp);
+    Interpreter::GetInterpreter().OutputFormatV(aFmt, aAp);
     va_end(aAp);
 }
 
 extern "C" void otCliOutput(const char *aString, uint16_t aLength)
 {
-    Server::sServer->Output(aString, aLength);
+    Interpreter::GetInterpreter().Output(aString, aLength);
 }
 
 extern "C" void otCliAppendResult(otError aError)
 {
-    Server::sServer->GetInterpreter().AppendResult(aError);
+    Interpreter::GetInterpreter().OutputResult(aError);
 }
 
 extern "C" void otCliPlatLogv(otLogLevel aLogLevel, otLogRegion aLogRegion, const char *aFormat, va_list aArgs)
@@ -4512,11 +4630,10 @@ extern "C" void otCliPlatLogv(otLogLevel aLogLevel, otLogRegion aLogRegion, cons
     OT_UNUSED_VARIABLE(aLogLevel);
     OT_UNUSED_VARIABLE(aLogRegion);
 
-    VerifyOrExit(Server::sServer != nullptr, OT_NOOP);
+    VerifyOrExit(Interpreter::IsInitialized(), OT_NOOP);
 
-    Server::sServer->OutputFormatV(aFormat, aArgs);
-    Server::sServer->OutputFormat("\r\n");
-
+    Interpreter::GetInterpreter().OutputFormatV(aFormat, aArgs);
+    Interpreter::GetInterpreter().OutputLine("");
 exit:
     return;
 }
@@ -4539,4 +4656,4 @@ OT_TOOL_WEAK void otNcpHandleLegacyNodeDidJoin(const otExtAddress *aExtAddr)
 {
     OT_UNUSED_VARIABLE(aExtAddr);
 }
-#endif // OPENTHREAD_CONFIG_LEGACY_ENABLE
+#endif

@@ -45,31 +45,31 @@ class Cert_5_1_09_REEDAttachConnectivity(thread_cert.TestCase):
         LEADER: {
             'mode': 'rsdn',
             'panid': 0xface,
-            'whitelist': [ROUTER1, REED0, REED1]
+            'allowlist': [ROUTER1, REED0, REED1]
         },
         ROUTER1: {
             'mode': 'rsdn',
             'panid': 0xface,
             'router_selection_jitter': 1,
-            'whitelist': [LEADER, REED1]
+            'allowlist': [LEADER, REED1]
         },
         REED0: {
             'mode': 'rsdn',
             'panid': 0xface,
             'router_upgrade_threshold': 0,
-            'whitelist': [LEADER, ROUTER2]
+            'allowlist': [LEADER, ROUTER2]
         },
         REED1: {
             'mode': 'rsdn',
             'panid': 0xface,
             'router_upgrade_threshold': 0,
-            'whitelist': [LEADER, ROUTER1, ROUTER2]
+            'allowlist': [LEADER, ROUTER1, ROUTER2]
         },
         ROUTER2: {
             'mode': 'rsdn',
             'panid': 0xface,
             'router_selection_jitter': 1,
-            'whitelist': [REED0, REED1]
+            'allowlist': [REED0, REED1]
         },
     }
 
@@ -143,8 +143,7 @@ class Cert_5_1_09_REEDAttachConnectivity(thread_cert.TestCase):
         )
 
         # 6 - Router2
-        msg = router2_messages.next_mle_message(
-            mle.CommandType.CHILD_ID_REQUEST)
+        msg = router2_messages.next_mle_message(mle.CommandType.CHILD_ID_REQUEST)
         msg.assertSentToNode(self.nodes[REED1])
         msg.assertMleMessageContainsTlv(mle.Response)
         msg.assertMleMessageContainsTlv(mle.LinkLayerFrameCounter)

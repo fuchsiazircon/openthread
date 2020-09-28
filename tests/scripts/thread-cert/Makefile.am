@@ -83,19 +83,20 @@ EXTRA_DIST                                                         = \
     Cert_6_1_02_REEDAttach_MED.py                                    \
     Cert_6_1_02_REEDAttach_SED.py                                    \
     Cert_6_1_03_RouterAttachConnectivity.py                          \
-    Cert_6_1_04_REEDAttachConnectivity.py                            \
-    Cert_6_1_05_RouterAttachLinkQuality.py                           \
+    Cert_6_1_05_REEDAttachConnectivity.py                            \
+    Cert_6_1_07_RouterAttachLinkQuality.py                           \
     Cert_6_1_06_REEDAttachLinkQuality_ED.py                          \
     Cert_6_1_06_REEDAttachLinkQuality_SED.py                         \
-    Cert_6_1_07_EDSynchronization.py                                 \
+    Cert_6_1_09_EDSynchronization.py                                 \
     Cert_6_2_01_NewPartition.py                                      \
     Cert_6_2_02_NewPartition.py                                      \
     Cert_6_3_01_OrphanReattach.py                                    \
     Cert_6_3_02_NetworkDataUpdate.py                                 \
     Cert_6_4_01_LinkLocal.py                                         \
     Cert_6_4_02_RealmLocal.py                                        \
-    Cert_6_5_01_ChildResetSynchronize.py                             \
+    Cert_6_5_01_ChildResetReattach.py                                \
     Cert_6_5_02_ChildResetReattach.py                                \
+    Cert_6_5_03_ChildResetSynchronize.py                             \
     Cert_6_6_01_KeyIncrement.py                                      \
     Cert_6_6_02_KeyIncrementRollOver.py                              \
     Cert_7_1_01_BorderRouterAsLeader.py                              \
@@ -158,9 +159,30 @@ EXTRA_DIST                                                         = \
     test_network_layer.py                                            \
     test_reed_address_solicit_rejected.py                            \
     test_reset.py                                                    \
+    test_router_reattach.py                                          \
     test_service.py                                                  \
     thread_cert.py                                                   \
     tlvs_parsing.py                                                  \
+    thread_cert.py                                                   \
+    pktverify/__init__.py                                            \
+    pktverify/addrs.py                                               \
+    pktverify/bytes.py                                               \
+    pktverify/coap.py                                                \
+    pktverify/consts.py                                              \
+    pktverify/decorators.py                                          \
+    pktverify/errors.py                                              \
+    pktverify/layer_fields.py                                        \
+    pktverify/layer_fields_container.py                              \
+    pktverify/layers.py                                              \
+    pktverify/null_field.py                                          \
+    pktverify/packet.py                                              \
+    pktverify/packet_filter.py                                       \
+    pktverify/packet_verifier.py                                     \
+    pktverify/pcap_reader.py                                         \
+    pktverify/summary.py                                             \
+    pktverify/test_info.py                                           \
+    pktverify/utils.py                                               \
+    pktverify/verify_result.py                                       \
     $(NULL)
 
 check_PROGRAMS                                                     = \
@@ -183,6 +205,7 @@ check_SCRIPTS                                                      = \
     test_network_layer.py                                            \
     test_reed_address_solicit_rejected.py                            \
     test_reset.py                                                    \
+    test_router_reattach.py                                          \
     test_service.py                                                  \
     Cert_5_1_01_RouterAttach.py                                      \
     Cert_5_1_02_ChildAddressTimeout.py                               \
@@ -235,19 +258,20 @@ check_SCRIPTS                                                      = \
     Cert_6_1_02_REEDAttach_MED.py                                    \
     Cert_6_1_02_REEDAttach_SED.py                                    \
     Cert_6_1_03_RouterAttachConnectivity.py                          \
-    Cert_6_1_04_REEDAttachConnectivity.py                            \
-    Cert_6_1_05_RouterAttachLinkQuality.py                           \
+    Cert_6_1_05_REEDAttachConnectivity.py                            \
+    Cert_6_1_07_RouterAttachLinkQuality.py                           \
     Cert_6_1_06_REEDAttachLinkQuality_ED.py                          \
     Cert_6_1_06_REEDAttachLinkQuality_SED.py                         \
-    Cert_6_1_07_EDSynchronization.py                                 \
+    Cert_6_1_09_EDSynchronization.py                                 \
     Cert_6_2_01_NewPartition.py                                      \
     Cert_6_2_02_NewPartition.py                                      \
     Cert_6_3_01_OrphanReattach.py                                    \
     Cert_6_3_02_NetworkDataUpdate.py                                 \
     Cert_6_4_01_LinkLocal.py                                         \
     Cert_6_4_02_RealmLocal.py                                        \
-    Cert_6_5_01_ChildResetSynchronize.py                             \
+    Cert_6_5_01_ChildResetReattach.py                                \
     Cert_6_5_02_ChildResetReattach.py                                \
+    Cert_6_5_03_ChildResetSynchronize.py                             \
     Cert_6_6_01_KeyIncrement.py                                      \
     Cert_6_6_02_KeyIncrementRollOver.py                              \
     Cert_5_2_03_LeaderReject2Hops.py                                 \

@@ -50,7 +50,9 @@ using ot::Encoding::BigEndian::HostSwap32;
 
 enum
 {
-    kCoapUdpPort = 61631,
+    // Thread 1.2.0 5.19.13 limits the number of IPv6 addresses should be [1, 15].
+    kIPv6AddressesNumMin = 1,
+    kIPv6AddressesNumMax = 15,
 };
 
 /**
@@ -67,16 +69,19 @@ public:
      */
     enum Type
     {
-        kTarget              = 0,  ///< Target EID TLV
-        kExtMacAddress       = 1,  ///< Extended MAC Address TLV
-        kRloc16              = 2,  ///< RLOC16 TLV
-        kMeshLocalEid        = 3,  ///< ML-EID TLV
-        kStatus              = 4,  ///< Status TLV
-        kLastTransactionTime = 6,  ///< Time Since Last Transaction TLV
-        kRouterMask          = 7,  ///< Router Mask TLV
-        kNDOption            = 8,  ///< ND Option TLV
-        kNDData              = 9,  ///< ND Data TLV
-        kThreadNetworkData   = 10, ///< Thread Network Data TLV
+        kTarget                = 0,  ///< Target EID TLV
+        kExtMacAddress         = 1,  ///< Extended MAC Address TLV
+        kRloc16                = 2,  ///< RLOC16 TLV
+        kMeshLocalEid          = 3,  ///< ML-EID TLV
+        kStatus                = 4,  ///< Status TLV
+        kLastTransactionTime   = 6,  ///< Time Since Last Transaction TLV
+        kRouterMask            = 7,  ///< Router Mask TLV
+        kNDOption              = 8,  ///< ND Option TLV
+        kNDData                = 9,  ///< ND Data TLV
+        kThreadNetworkData     = 10, ///< Thread Network Data TLV
+        kTimeout               = 11, ///< Timeout TLV
+        kIPv6Addresses         = 14, ///< IPv6 Addresses TLV
+        kCommissionerSessionId = 15, ///< Commissioner Session ID TLV
     };
 
     /**
@@ -115,6 +120,36 @@ public:
         kTooFewRouters         = 2, ///< Address Solicit due to too few routers.
         kHaveChildIdRequest    = 3, ///< Address Solicit due to child ID request.
         kParentPartitionChange = 4, ///< Address Solicit due to parent partition change
+    };
+
+    /**
+     * Multicast Listener Registration (MLR) Status values
+     *
+     */
+    enum MlrStatus
+    {
+        kMlrSuccess        = 0, ///< Successful (de)registration of all IPv6 addresses.
+        kMlrInvalid        = 2, ///< Invalid IPv6 address(es) in request.
+        kMlrNoPersistent   = 3, ///< This device does not support persistent registrations.
+        kMlrNoResources    = 4, ///< BBR resource shortage.
+        kMlrBbrNotPrimary  = 5, ///< BBR is not Primary at this moment.
+        kMlrGeneralFailure = 6, ///< Reason(s) for failure are not further specified.
+        kMlrStatusMax      = 6, ///< Max MLR status.
+    };
+
+    /**
+     * Domain Unicast Address (DUA) Registration Status values
+     *
+     */
+    enum DuaStatus : uint8_t
+    {
+        kDuaSuccess        = 0, ///< Successful registration.
+        kDuaReRegister     = 1, ///< Registration was accepted but immediate reregistration is required to solve.
+        kDuaInvalid        = 2, ///< Registration rejected (Fatal): Target EID is not a valid DUA.
+        kDuaDuplicate      = 3, ///< Registration rejected (Fatal): DUA is already in use by another device.
+        kDuaNoResources    = 4, ///< Registration rejected (Non-fatal): Backbone Router Resource shortage.
+        kDuaNotPrimary     = 5, ///< Registration rejected (Non-fatal): Backbone Router is not primary at this moment.
+        kDuaGeneralFailure = 6, ///< Registration failure (Non-fatal): Reason(s) not futher specified.
     };
 };
 
@@ -224,6 +259,51 @@ private:
 
     uint8_t mTlvs[kMaxSize];
 } OT_TOOL_PACKED_END;
+
+#if OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2
+
+/**
+ * This class implements IPv6 Addresses TLV generation and parsing.
+ *
+ */
+OT_TOOL_PACKED_BEGIN
+class IPv6AddressesTlv : public ThreadTlv
+{
+public:
+    /**
+     * This method initializes the TLV.
+     *
+     */
+    void Init(void) { SetType(kIPv6Addresses); }
+
+    /**
+     * This method indicates whether or not the TLV appears to be well-formed.
+     *
+     * @retval TRUE   If the TLV appears to be well-formed.
+     * @retval FALSE  If the TLV does not appear to be well-formed.
+     *
+     */
+    bool IsValid(void) const
+    {
+        return GetLength() >= sizeof(Ip6::Address) * kIPv6AddressesNumMin &&
+               GetLength() <= sizeof(Ip6::Address) * kIPv6AddressesNumMax && (GetLength() % sizeof(Ip6::Address)) == 0;
+    }
+
+    /**
+     * This method returns a pointer to the IPv6 address entry.
+     *
+     * @param[in]  aIndex  The index into the IPv6 address list.
+     *
+     * @returns A reference to the IPv6 address.
+     *
+     */
+    const Ip6::Address &GetIp6Address(uint8_t aIndex) const
+    {
+        return *reinterpret_cast<const Ip6::Address *>(GetValue() + (aIndex * sizeof(Ip6::Address)));
+    }
+} OT_TOOL_PACKED_END;
+
+#endif // OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2
 
 } // namespace ot
 

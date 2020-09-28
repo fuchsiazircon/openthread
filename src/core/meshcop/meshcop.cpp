@@ -36,6 +36,7 @@
 #include "common/crc16.hpp"
 #include "common/debug.hpp"
 #include "common/locator-getters.hpp"
+#include "common/logging.hpp"
 #include "crypto/pbkdf2_cmac.h"
 #include "crypto/sha256.hpp"
 #include "mac/mac_types.hpp"
@@ -247,10 +248,10 @@ void SteeringData::CalculateHashBitIndexes(const Mac::ExtAddress &aJoinerId, Has
     Crc16 ccitt(Crc16::kCcitt);
     Crc16 ansi(Crc16::kAnsi);
 
-    for (uint8_t i = 0; i < sizeof(Mac::ExtAddress); i++)
+    for (uint8_t b : aJoinerId.m8)
     {
-        ccitt.Update(aJoinerId.m8[i]);
-        ansi.Update(aJoinerId.m8[i]);
+        ccitt.Update(b);
+        ansi.Update(b);
     }
 
     aIndexes.mIndex[0] = ccitt.Get();
@@ -349,6 +350,16 @@ exit:
     return error;
 }
 #endif // OPENTHREAD_FTD
+
+#if (OPENTHREAD_CONFIG_LOG_LEVEL >= OT_LOG_LEVEL_WARN) && (OPENTHREAD_CONFIG_LOG_MESHCOP == 1)
+void LogError(const char *aActionText, otError aError)
+{
+    if (aError != OT_ERROR_NONE)
+    {
+        otLogWarnMeshCoP("Failed to %s: %s", aActionText, otThreadErrorToString(aError));
+    }
+}
+#endif
 
 } // namespace MeshCoP
 } // namespace ot

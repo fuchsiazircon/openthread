@@ -241,7 +241,7 @@ source_set("lib-ot-core") {
     "PACKAGE_NAME=\"OPENTHREAD-CORE\"",
     "PACKAGE_VERSION=\"1.0.0\"",
     "OPENTHREAD_CONFIG_LOG_PLATFORM=1",
-    "OPENTHREAD_CONFIG_LOG_LEVEL=6",
+    "OPENTHREAD_CONFIG_LOG_LEVEL=1",
   ]
 
   # Suppress warnings in upstream code that are triggered by Fuchsia compilation flags.

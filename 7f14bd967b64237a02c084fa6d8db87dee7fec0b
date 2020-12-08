@@ -16,6 +16,24 @@
       "message": "Are we getting a lot of \"ERROR\" level messages, too? If so, this looks fine.\n\nOtherwise, I think reporting \"ERROR\" messages might be a good idea.\n\nEither way, CR+2",
       "revId": "7f14bd967b64237a02c084fa6d8db87dee7fec0b",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "3b35ee57_81705ae8",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2020-12-08T06:20:45Z",
+      "side": 1,
+      "message": "Makes sense! There are not many error messages and they should be logged.",
+      "parentUuid": "8797775c_21d9cdc1",
+      "revId": "7f14bd967b64237a02c084fa6d8db87dee7fec0b",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

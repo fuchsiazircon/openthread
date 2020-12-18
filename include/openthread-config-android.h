@@ -64,9 +64,12 @@
 
 /* OpenThread examples */
 #define OPENTHREAD_EXAMPLES none
+<<<<<<< HEAD   (5ceef9 Merge "[third_party] Trim third_party to only used directori)
 
 /* OpenThread diagnostic feature */
 #define OPENTHREAD_CONFIG_DIAG_ENABLE 1
 
 /* The settings storage path on android. */
 #define OPENTHREAD_CONFIG_POSIX_SETTINGS_PATH "/data/thread"
+=======
+>>>>>>> BRANCH (a8198d [gn] changes for fuchsia (#5649))

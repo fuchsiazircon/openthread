@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "99b9c17d_6cd9f0da",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2020-12-22T01:21:48Z",
+      "side": 1,
+      "message": "First step of soft-transition to latest openthread changes. ",
+      "revId": "30a5c95549a914367434babff5446b40c252e1e4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

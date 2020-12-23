@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "677605d0_aba3db2b",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2020-12-23T23:29:39Z",
+      "side": 1,
+      "message": "Removed the folder openthread-tmp ",
+      "revId": "a72dafbe02be566c333a949e4cd4d7c954eb2d3f",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

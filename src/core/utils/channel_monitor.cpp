@@ -105,7 +105,7 @@ uint16_t ChannelMonitor::GetChannelOccupancy(uint8_t aChannel) const
 {
     uint16_t occupancy = 0;
 
-    VerifyOrExit((Radio::kChannelMin <= aChannel) && (aChannel <= Radio::kChannelMax), OT_NOOP);
+    VerifyOrExit((Radio::kChannelMin <= aChannel) && (aChannel <= Radio::kChannelMax));
     occupancy = mChannelOccupancy[aChannel - Radio::kChannelMin];
 
 exit:
@@ -193,16 +193,16 @@ void ChannelMonitor::LogResults(void)
     const size_t        kStringSize = 128;
     String<kStringSize> logString;
 
-    for (size_t i = 0; i < kNumChannels; i++)
+    for (uint16_t channel : mChannelOccupancy)
     {
-        IgnoreError(logString.Append("%02x ", mChannelOccupancy[i] >> 8));
+        IgnoreError(logString.Append("%02x ", channel >> 8));
     }
 
     otLogInfoUtil("ChannelMonitor: %u [%s]", mSampleCount, logString.AsCString());
 #endif
 }
 
-Mac::ChannelMask ChannelMonitor::FindBestChannels(const Mac::ChannelMask &aMask, uint16_t &aOccupancy)
+Mac::ChannelMask ChannelMonitor::FindBestChannels(const Mac::ChannelMask &aMask, uint16_t &aOccupancy) const
 {
     uint8_t          channel;
     Mac::ChannelMask bestMask;

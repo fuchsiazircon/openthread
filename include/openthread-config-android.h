@@ -64,9 +64,12 @@
 
 /* OpenThread examples */
 #define OPENTHREAD_EXAMPLES none
+<<<<<<< HEAD   (b6c0e1 Revert "[openthread] Creating copy of third_party/openthread)
 
 /* OpenThread diagnostic feature */
 #define OPENTHREAD_CONFIG_DIAG_ENABLE 1
 
 /* The settings storage path on android. */
 #define OPENTHREAD_CONFIG_POSIX_SETTINGS_PATH "/data/thread"
+=======
+>>>>>>> BRANCH (276091 [expect] fix CLI router tests (#5996))

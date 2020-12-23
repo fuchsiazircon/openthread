@@ -25,11 +25,16 @@
 #  POSSIBILITY OF SUCH DAMAGE.
 #
 
+<<<<<<< HEAD   (b6c0e1 Revert "[openthread] Creating copy of third_party/openthread)
 config("no-warnings") {
   cflags = [ "-Wno-conversion" ]
   visibility = [ ":*" ]
 }
+=======
+import("etc/gn/openthread.gni")
+>>>>>>> BRANCH (276091 [expect] fix CLI router tests (#5996))
 
+<<<<<<< HEAD   (b6c0e1 Revert "[openthread] Creating copy of third_party/openthread)
 source_set("lib-ot-core") {
   sources = [
     "src/core/api/backbone_router_api.cpp",
@@ -217,12 +222,27 @@ source_set("lib-ot-core") {
     "third_party/mbedtls/repo/library/ssl_ticket.c",
     "third_party/mbedtls/repo/library/ssl_tls.c",
   ]
+=======
+config("openthread_config") {
+  defines = []
+  if (openthread_config_file != "") {
+    defines += [ "OPENTHREAD_CONFIG_FILE=${openthread_config_file}" ]
+  }
 
+  include_dirs = openthread_project_include_dirs
+>>>>>>> BRANCH (276091 [expect] fix CLI router tests (#5996))
+
+<<<<<<< HEAD   (b6c0e1 Revert "[openthread] Creating copy of third_party/openthread)
   # Remove the example as it is not meant for compilation
   sources -= [ "src/core/common/extension_example.cpp" ]
 
   include_dirs = [
+=======
+  include_dirs += [
+    "${root_gen_dir}/include",
+>>>>>>> BRANCH (276091 [expect] fix CLI router tests (#5996))
     "include",
+<<<<<<< HEAD   (b6c0e1 Revert "[openthread] Creating copy of third_party/openthread)
     "src",
     "src/core",
     "src/ncp",
@@ -230,11 +250,15 @@ source_set("lib-ot-core") {
     "third_party",
     "third_party/mbedtls",
     "third_party/mbedtls/repo/include",
+=======
+>>>>>>> BRANCH (276091 [expect] fix CLI router tests (#5996))
   ]
+}
 
+config("openthread_ftd_config") {
   defines = [
-    "MBEDTLS_CONFIG_FILE=\"mbedtls-config.h\"",
     "OPENTHREAD_FTD=1",
+<<<<<<< HEAD   (b6c0e1 Revert "[openthread] Creating copy of third_party/openthread)
     "SPINEL_PLATFORM_HEADER=\"spinel_platform.h\"",
     "OPENTHREAD_CONFIG_FILE=<openthread-config-android.h>",
     "OPENTHREAD_SPINEL_CONFIG_OPENTHREAD_MESSAGE_ENABLE=1",
@@ -242,9 +266,74 @@ source_set("lib-ot-core") {
     "PACKAGE_VERSION=\"1.0.0\"",
     "OPENTHREAD_CONFIG_LOG_PLATFORM=1",
     "OPENTHREAD_CONFIG_LOG_LEVEL=2",
+=======
+    "OPENTHREAD_MTD=0",
+    "OPENTHREAD_RADIO=0",
+>>>>>>> BRANCH (276091 [expect] fix CLI router tests (#5996))
   ]
 
   # Suppress warnings in upstream code that are triggered by Fuchsia compilation flags.
   public_configs = [ ":no-warnings" ]
   cflags_cc = [ "-Wno-non-virtual-dtor" ]
+}
+
+config("openthread_mtd_config") {
+  defines = [
+    "OPENTHREAD_MTD=1",
+    "OPENTHREAD_FTD=0",
+    "OPENTHREAD_RADIO=0",
+  ]
+}
+
+config("openthread_radio_config") {
+  defines = [
+    "OPENTHREAD_RADIO=1",
+    "OPENTHREAD_FTD=0",
+    "OPENTHREAD_MTD=0",
+  ]
+}
+
+group("libopenthread-ftd") {
+  public_deps = [ "include/openthread" ]
+  deps = [ "src/core:libopenthread-ftd" ]
+}
+
+group("libopenthread-mtd") {
+  public_deps = [ "include/openthread" ]
+  deps = [ "src/core:libopenthread-mtd" ]
+}
+
+group("libopenthread-radio") {
+  public_deps = [ "include/openthread" ]
+  deps = [ "src/core:libopenthread-radio" ]
+}
+
+group("libopenthread-cli-ftd") {
+  public_deps = [ "include/openthread" ]
+  deps = [ "src/cli:libopenthread-cli-ftd" ]
+}
+
+group("libopenthread-cli-mtd") {
+  public_deps = [ "include/openthread" ]
+  deps = [ "src/cli:libopenthread-cli-mtd" ]
+}
+
+group("libopenthread-spinel-ncp") {
+  public_deps = [ "src/lib/spinel:spinel-api" ]
+  deps = [ "src/lib/spinel:libopenthread-spinel-ncp" ]
+}
+
+group("libopenthread-spinel-rcp") {
+  public_deps = [ "src/lib/spinel:spinel-api" ]
+  deps = [ "src/lib/spinel:libopenthread-spinel-rcp" ]
+}
+
+if (current_os == "fuchsia") {
+  group("lib-ot-core") {
+    public_deps = [
+      ":libopenthread-ftd",
+      "src/core:libopenthread-ftd",
+      "src/ncp:libopenthread-ncp-ftd",
+    ]
+  }
 }

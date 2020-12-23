@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "8da07a12_3c16bf02",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2020-12-23T02:09:20Z",
+      "side": 1,
+      "message": "Updated the third_party/openthread files with latest upstream code. \n\nEnsured that Fuchsia is compiling with this change. \n\nEnsured that no additional files got introduced in third_party/openthread/third_party apart from mbedtls. \n\n",
+      "revId": "d02d4728bf16fd6b0415fae90d61fe26b89fda97",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

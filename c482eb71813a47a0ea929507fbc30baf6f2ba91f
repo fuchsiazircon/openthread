@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "3e88b937_3266956c",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 1
+      },
+      "lineNbr": 11,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2021-01-13T23:01:52Z",
+      "side": 1,
+      "message": "Add `Bug: 44680`",
+      "revId": "c482eb71813a47a0ea929507fbc30baf6f2ba91f",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

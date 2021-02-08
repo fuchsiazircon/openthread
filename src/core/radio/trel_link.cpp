@@ -372,7 +372,9 @@ void Link::ProcessReceivedPacket(Packet &aPacket)
     mRxFrame.mInfo.mRxInfo.mLqi                   = OT_RADIO_LQI_NONE;
     mRxFrame.mInfo.mRxInfo.mAckedWithFramePending = true;
 
+    printf("ot-dbg: Link::ProcessReceivedPacket() calling Get<Mac::Mac>().HandleReceivedFrame(&mRxFrame, OT_ERROR_NONE)\n");
     Get<Mac::Mac>().HandleReceivedFrame(&mRxFrame, OT_ERROR_NONE);
+    printf("ot-dbg: Link::ProcessReceivedPacket() exited\n");
 
 exit:
     return;

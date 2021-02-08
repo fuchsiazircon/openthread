@@ -83,11 +83,13 @@ exit:
 
 extern "C" void otPlatRadioTxDone(otInstance *aInstance, otRadioFrame *aFrame, otRadioFrame *aAckFrame, otError aError)
 {
+    printf("ot-dbg: radio_platform otPlatRadioTxDone() started\n");
     Instance &    instance = *static_cast<Instance *>(aInstance);
     Mac::TxFrame &txFrame  = *static_cast<Mac::TxFrame *>(aFrame);
     Mac::RxFrame *ackFrame = static_cast<Mac::RxFrame *>(aAckFrame);
-
+    printf("ot-dbg: radio_platform otPlatRadioTxDone() variable inited\n");
     VerifyOrExit(instance.IsInitialized());
+    printf("ot-dbg: radio_platform otPlatRadioTxDone() instance.IsInitialized()\n");
 
 #if OPENTHREAD_CONFIG_MULTI_RADIO
     if (ackFrame != nullptr)
@@ -97,10 +99,11 @@ extern "C" void otPlatRadioTxDone(otInstance *aInstance, otRadioFrame *aFrame, o
 
     txFrame.SetRadioType(Mac::kRadioTypeIeee802154);
 #endif
-
+    printf("ot-dbg: radio_platform otPlatRadioTxDone() perp to call instance.Get<Radio::Callbacks>().HandleTransmitDone()\n");
     instance.Get<Radio::Callbacks>().HandleTransmitDone(txFrame, ackFrame, aError);
 
 exit:
+    printf("ot-dbg: radio_platform otPlatRadioTxDone() exited\n");
     return;
 }
 

@@ -429,6 +429,7 @@ exit:
 template <typename InterfaceType, typename ProcessContextType>
 void RadioSpinel<InterfaceType, ProcessContextType>::Deinit(void)
 {
+    printf("ot-dbg: ot-lib deinit() called\n");
     mSpinelInterface.Deinit();
     // This allows implementing pseudo reset.
     new (this) RadioSpinel();
@@ -789,12 +790,14 @@ void RadioSpinel<InterfaceType, ProcessContextType>::HandleWaitingResponse(uint3
             }
             else
             {
+                printf("ot-dbg: radio_spinel_impl: HandleWaitingResponse: aCommand != mExpectedCommand");
                 mError = OT_ERROR_DROP;
             }
         }
     }
     else
     {
+        printf("ot-dbg: radio_spinel_impl: HandleWaitingResponse: aKey != mWaitingKey");
         mError = OT_ERROR_DROP;
     }
 
@@ -810,20 +813,26 @@ void RadioSpinel<InterfaceType, ProcessContextType>::HandleValueIs(spinel_prop_k
     otError        error = OT_ERROR_NONE;
     spinel_ssize_t unpacked;
 
+    printf("ot-dbg: radio_spinel_impl HandleValueIs started\n");
+
     if (aKey == SPINEL_PROP_STREAM_RAW)
     {
+        printf("ot-dbg: radio_spinel_impl handle valusIs entered key==SPINEL_PROP_STREAM_RAW\n");
         SuccessOrExit(error = ParseRadioFrame(mRxRadioFrame, aBuffer, aLength, unpacked));
         RadioReceive();
     }
     else if (aKey == SPINEL_PROP_LAST_STATUS)
     {
         spinel_status_t status = SPINEL_STATUS_OK;
+        printf("ot-dbg: radio_spinel_impl handle valusIs entered key==SPINEL_PROP_LAST_STATUS\n");
 
         unpacked = spinel_datatype_unpack(aBuffer, aLength, "i", &status);
+        printf("ot-dbg: radio_spinel_impl unpacked data\n");
         VerifyOrExit(unpacked > 0, error = OT_ERROR_PARSE);
 
         if (status >= SPINEL_STATUS_RESET__BEGIN && status <= SPINEL_STATUS_RESET__END)
         {
+            printf("ot-dbg: radio_spinel_impl handle valusIs entered reset status\n");
             if (IsEnabled())
             {
                 HandleRcpUnexpectedReset(status);
@@ -840,6 +849,7 @@ void RadioSpinel<InterfaceType, ProcessContextType>::HandleValueIs(spinel_prop_k
     }
     else if (aKey == SPINEL_PROP_MAC_ENERGY_SCAN_RESULT)
     {
+        printf("ot-dbg: radio_spinel_impl handle valusIs entered key==SPINEL_PROP_MAC_ENERGY_SCAN_RESULT\n");
         uint8_t scanChannel;
         int8_t  maxRssi;
 
@@ -855,6 +865,7 @@ void RadioSpinel<InterfaceType, ProcessContextType>::HandleValueIs(spinel_prop_k
     }
     else if (aKey == SPINEL_PROP_STREAM_DEBUG)
     {
+        printf("ot-dbg: radio_spinel_impl handle valusIs entered key==SPINEL_PROP_STREAM_DEBUG\n");
         char         logStream[OPENTHREAD_CONFIG_NCP_SPINEL_LOG_MAX_SIZE + 1];
         unsigned int len = sizeof(logStream);
 
@@ -866,6 +877,7 @@ void RadioSpinel<InterfaceType, ProcessContextType>::HandleValueIs(spinel_prop_k
     }
     else if ((aKey == SPINEL_PROP_STREAM_LOG) && mSupportsLogStream)
     {
+        printf("ot-dbg: radio_spinel_impl handle valusIs entered key==SPINEL_PROP_STREAM_LOG\n");
         const char *logString;
         uint8_t     logLevel;
 
@@ -907,6 +919,7 @@ void RadioSpinel<InterfaceType, ProcessContextType>::HandleValueIs(spinel_prop_k
 
 exit:
     LogIfFail("Failed to handle ValueIs", error);
+    printf("ot-dbg: radio_spinel_impl HandleValueIs exited\n");
 }
 
 template <typename InterfaceType, typename ProcessContextType>
@@ -986,13 +999,17 @@ void RadioSpinel<InterfaceType, ProcessContextType>::ProcessFrameQueue(void)
 {
     uint8_t *frame = nullptr;
     uint16_t length;
-
+    printf("ot-dbg: radio_spinel_impl ProcessFrameQueue() started\n");
     while (mRxFrameBuffer.GetNextSavedFrame(frame, length) == OT_ERROR_NONE)
     {
+        printf("ot-dbg: radio_spinel_impl ProcessFrameQueue() calling HandleNotification(),\
+              frame:[x%x,x%x,x%x,x%x,..], len:%u\n", frame[0], frame[1], frame[2], frame[3], length);
         HandleNotification(frame, length);
+        printf("ot-dbg: radio_spinel_impl ProcessFrameQueue() HandleNotification() returned\n");
     }
 
     mRxFrameBuffer.ClearSavedFrames();
+    printf("ot-dbg: radio_spinel_impl ProcessFrameQueue() exited\n");
 }
 
 template <typename InterfaceType, typename ProcessContextType>
@@ -1033,57 +1050,82 @@ void RadioSpinel<InterfaceType, ProcessContextType>::TransmitDone(otRadioFrame *
                                                                   otRadioFrame *aAckFrame,
                                                                   otError       aError)
 {
+    printf("ot-dbg: radio_spinel_impl TransmitDone() started\n");
 #if OPENTHREAD_CONFIG_DIAG_ENABLE
     if (otPlatDiagModeGet())
     {
+        printf("ot-dbg: radio_spinel_impl prep to call otPlatDiagRadioTransmitDone()\n");
         otPlatDiagRadioTransmitDone(mInstance, aFrame, aError);
+        printf("ot-dbg: radio_spinel_impl otPlatDiagRadioTransmitDone() done\n");
     }
     else
 #endif
     {
+        printf("ot-dbg: radio_spinel_impl prep to call otPlatRadioTxDone()\n");
         otPlatRadioTxDone(mInstance, aFrame, aAckFrame, aError);
+        printf("ot-dbg: radio_spinel_impl otPlatRadioTxDone() done\n");
     }
+    printf("ot-dbg: radio_spinel_impl TransmitDone() exited\n");
 }
 
 template <typename InterfaceType, typename ProcessContextType>
 void RadioSpinel<InterfaceType, ProcessContextType>::ProcessRadioStateMachine(void)
 {
+    uint64_t time = otPlatTimeGet();
+    printf("ot-dbg: radio_spinel_impl ProcessRadioStateMachine() started, mState:%d, time:%lu, mTxRadioEndUs:%lu\n", mState, time, mTxRadioEndUs);
     if (mState == kStateTransmitDone)
     {
         mState        = kStateReceive;
         mTxRadioEndUs = UINT64_MAX;
-
+        printf("ot-dbg: radio_spinel_impl ProcessRadioStateMachine() calling TransmitDone\n");
         TransmitDone(mTransmitFrame, (mAckRadioFrame.mLength != 0) ? &mAckRadioFrame : nullptr, mTxError);
+        printf("ot-dbg: radio_spinel_impl ProcessRadioStateMachine() called TransmitDone\n");
     }
-    else if (mState == kStateTransmitting && otPlatTimeGet() >= mTxRadioEndUs)
+    else if (mState == kStateTransmitting && time >= mTxRadioEndUs)
     {
         // Frame has been successfully passed to radio, but no `TransmitDone` event received within TX_WAIT_US.
+        printf("ot-dbg: radio_spinel_impl mState == kStateTransmitting && otPlatTimeGet() >= mTxRadioEndUs\n");
         otLogWarnPlat("radio tx timeout");
         HandleRcpTimeout();
     }
+    printf("ot-dbg: radio_spinel_impl ProcessRadioStateMachine() exited\n");
 }
 
 template <typename InterfaceType, typename ProcessContextType>
 void RadioSpinel<InterfaceType, ProcessContextType>::Process(const ProcessContextType &aContext)
 {
+    // TODO (jiamingw) remove
+    printf("ot-dbg: radio_spinel_impl Process(): started\n");
     if (mRxFrameBuffer.HasSavedFrame())
     {
+        printf("ot-dbg: radio_spinel_impl Process(): HasSavedFrame()\n");
         ProcessFrameQueue();
+        printf("ot-dbg: radio_spinel_impl Process(): HasSavedFrame() ProcessFrameQueue()\n");
         RecoverFromRcpFailure();
+        printf("ot-dbg: radio_spinel_impl Process(): HasSavedFrame() RecoverFromRcpFailure()\n");
     }
 
     GetSpinelInterface().Process(aContext);
+    printf("ot-dbg: radio_spinel_impl Process(): GetSpinelInterface().Process()\n");
     RecoverFromRcpFailure();
+    printf("ot-dbg: radio_spinel_impl Process(): RecoverFromRcpFailure()\n");
 
     if (mRxFrameBuffer.HasSavedFrame())
     {
+        printf("ot-dbg: radio_spinel_impl Process(): HasSavedFrame() 2\n");
         ProcessFrameQueue();
+        printf("ot-dbg: radio_spinel_impl Process(): HasSavedFrame() ProcessFrameQueue() 2\n");
         RecoverFromRcpFailure();
+        printf("ot-dbg: radio_spinel_impl Process(): HasSavedFrame() RecoverFromRcpFailure() 2\n");
     }
 
+    printf("ot-dbg: radio_spinel_impl prep to ProcessRadioStateMachine()\n");
     ProcessRadioStateMachine();
+    printf("ot-dbg: radio_spinel_impl ProcessRadioStateMachine() done\n");
     RecoverFromRcpFailure();
+    printf("ot-dbg: radio_spinel_impl RecoverFromRcpFailure() done\n");
     CalcRcpTimeOffset();
+    printf("ot-dbg: radio_spinel_impl Process(): exited\n");
 }
 
 template <typename InterfaceType, typename ProcessContextType>
@@ -1636,6 +1678,7 @@ otError RadioSpinel<InterfaceType, ProcessContextType>::WaitResponse(void)
 
         if (mSpinelInterface.WaitForFrame(remain) != OT_ERROR_NONE)
         {
+            printf("ot-dbg: waiting for frame tid=%u key=%u result an err: ", mWaitingTid, mWaitingKey);
             HandleRcpTimeout();
             ExitNow(mError = OT_ERROR_NONE);
         }
@@ -1968,9 +2011,9 @@ template <typename InterfaceType, typename ProcessContextType>
 otError RadioSpinel<InterfaceType, ProcessContextType>::Enable(otInstance *aInstance)
 {
     otError error = OT_ERROR_NONE;
-
+    printf("ot-dbg: radio_spinel_impl: Enable(): verifying radio enabled...\n");
     VerifyOrExit(!IsEnabled());
-
+    printf("ot-dbg: radio_spinel_impl: Enable(): radio enabled...\n");
     mInstance = aInstance;
 
     SuccessOrExit(error = Set(SPINEL_PROP_PHY_ENABLED, SPINEL_DATATYPE_BOOL_S, true));
@@ -1994,8 +2037,9 @@ template <typename InterfaceType, typename ProcessContextType>
 otError RadioSpinel<InterfaceType, ProcessContextType>::Disable(void)
 {
     otError error = OT_ERROR_NONE;
-
+    printf("ot-dbg: radio_spinel_impl: Disable(): verifying radio enabled...\n");
     VerifyOrExit(IsEnabled());
+    printf("ot-dbg: radio_spinel_impl: Disabled(): radio enabled...\n");
     VerifyOrExit(mState == kStateSleep, error = OT_ERROR_INVALID_STATE);
 
     SuccessOrDie(Set(SPINEL_PROP_PHY_ENABLED, SPINEL_DATATYPE_BOOL_S, false));

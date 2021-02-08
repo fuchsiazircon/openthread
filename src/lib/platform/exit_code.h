@@ -106,6 +106,8 @@ const char *otExitCodeToString(uint8_t aExitCode);
     {                                                                                                        \
         if (!(aCondition))                                                                                   \
         {                                                                                                    \
+            printf("ot-dbg: exiting: %s() at %s:%d: %d", __func__, __FILE__, __LINE__,\
+             (aExitCode)); \
             otLogCritPlat("%s() at %s:%d: %s", __func__, __FILE__, __LINE__, otExitCodeToString(aExitCode)); \
             exit(aExitCode);                                                                                 \
         }                                                                                                    \
@@ -140,6 +142,8 @@ const char *otExitCodeToString(uint8_t aExitCode);
 #define DieNowWithMessage(aMessage, aExitCode)                                                 \
     do                                                                                         \
     {                                                                                          \
+        printf("exit(%d): %s line %d, %s, %d", aExitCode, __func__, __LINE__, aMessage,        \
+                      (aExitCode));                                          \
         otLogCritPlat("exit(%d): %s line %d, %s, %s", aExitCode, __func__, __LINE__, aMessage, \
                       otExitCodeToString(aExitCode));                                          \
         exit(aExitCode);                                                                       \

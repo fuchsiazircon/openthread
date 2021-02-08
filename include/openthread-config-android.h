@@ -70,3 +70,5 @@
 
 /* The settings storage path on android. */
 #define OPENTHREAD_CONFIG_POSIX_SETTINGS_PATH "/data/thread"
+
+#define OPENTHREAD_CONFIG_LOG_LEVEL 6

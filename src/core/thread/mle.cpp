@@ -274,6 +274,8 @@ void Mle::SetRole(DeviceRole aRole)
 
     otLogNoteMle("Role %s -> %s", RoleToString(oldRole), RoleToString(mRole));
 
+    printf("ot-dbg: mle SetRole() Role %s -> %s\n", RoleToString(oldRole), RoleToString(mRole));
+
     switch (mRole)
     {
     case kRoleDisabled:
@@ -301,6 +303,7 @@ void Mle::SetRole(DeviceRole aRole)
 
 exit:
     OT_UNUSED_VARIABLE(oldRole);
+    printf("ot-dbg: mle SetRole() exited\n");
 }
 
 void Mle::SetAttachState(AttachState aState)
@@ -414,7 +417,7 @@ otError Mle::Store(void)
         // Only update network information while we are attached to
         // avoid losing/overwriting previous information when a reboot
         // occurs after a message is sent but before attaching.
-
+        printf("ot-dbg: mle Store(): is_attached\n");
         networkInfo.SetRole(mRole);
         networkInfo.SetRloc16(GetRloc16());
         networkInfo.SetPreviousPartitionId(mLeaderData.GetPartitionId());
@@ -424,6 +427,7 @@ otError Mle::Store(void)
 
         if (IsChild())
         {
+            printf("ot-dbg: mle Store(): is_child\n");
             Settings::ParentInfo parentInfo;
 
             parentInfo.Init();
@@ -644,21 +648,29 @@ void Mle::SetStateDetached(void)
 
 void Mle::SetStateChild(uint16_t aRloc16)
 {
+    printf("ot-dbg: mle SetStateChild(): started\n");
+
     if (IsLeader())
     {
         Get<ThreadNetif>().RemoveUnicastAddress(mLeaderAloc);
     }
 
     SetRloc16(aRloc16);
+    printf("ot-dbg: mle SetStateChild(): SetRloc16() returned\n");
     SetRole(kRoleChild);
+    printf("ot-dbg: mle SetStateChild(): SetRole() returned\n");
     SetAttachState(kAttachStateIdle);
+    printf("ot-dbg: mle SetStateChild(): SetAttachState() returned\n");
     mAttachTimer.Stop();
+    printf("ot-dbg: mle SetStateChild(): mAttachTimer.Stop() returned\n");
     mAttachCounter       = 0;
     mReattachState       = kReattachStop;
     mChildUpdateAttempts = 0;
     mDataRequestAttempts = 0;
     Get<Mac::Mac>().SetBeaconEnabled(false);
+    printf("ot-dbg: mle SetStateChild(): Get<Mac::Mac>().SetBeaconEnabled(false) returned\n");
     ScheduleMessageTransmissionTimer();
+    printf("ot-dbg: mle SetStateChild(): ScheduleMessageTransmissionTimer() returned\n");
 
 #if OPENTHREAD_FTD
     if (IsFullThreadDevice())
@@ -691,6 +703,8 @@ void Mle::SetStateChild(uint16_t aRloc16)
         ScheduleChildUpdateRequest();
     }
 #endif
+
+    printf("ot-dbg: mle SetStateChild(): exited\n");
 }
 
 void Mle::InformPreviousChannel(void)

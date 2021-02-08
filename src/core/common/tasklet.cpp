@@ -106,7 +106,9 @@ void TaskletScheduler::ProcessQueuedTasklets(void)
         }
 
         tasklet->mNext = nullptr;
+        printf("ot-dbg: tasklet: processing task...\n");
         tasklet->RunTask();
+        printf("ot-dbg: tasklet: done!\n");
     }
 }
 

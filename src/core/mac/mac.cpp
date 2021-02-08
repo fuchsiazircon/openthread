@@ -2081,9 +2081,9 @@ void Mac::HandleReceivedFrame(RxFrame *aFrame, otError aError)
         // operation `kOperationWaitingForData` is processed
         // so the duplicate frame will not be passed to next
         // layer (`MeshForwarder`).
-
+        printf("ot-dbg: mac.cpp HandleReceivedFrame() mOperation == kOperationWaitingForData?\n");
         VerifyOrExit(mOperation == kOperationWaitingForData);
-
+        printf("ot-dbg: mac.cpp HandleReceivedFrame() mOperation == kOperationWaitingForData confirmed\n");
         // Fall through
 
     case OT_ERROR_NONE:
@@ -2099,7 +2099,7 @@ void Mac::HandleReceivedFrame(RxFrame *aFrame, otError aError)
         ProcessCsl(*aFrame, srcaddr);
     }
 #endif
-
+    printf("ot-dbg: mac.cpp HandleReceivedFrame() calling Get<DataPollSender>().ProcessFrame(*aFrame)\n");
     Get<DataPollSender>().ProcessFrame(*aFrame);
 
     if (neighbor != nullptr)
@@ -2126,7 +2126,10 @@ void Mac::HandleReceivedFrame(RxFrame *aFrame, otError aError)
                 case Neighbor::kStateChildUpdateRequest:
 
                     // Only accept a "MAC Data Request" frame from a child being restored.
+                    printf("ot-dbg: Mac::HandleReceivedFrame keyIdMode == Frame::kKeyIdMode1, check if IsDataRequestCommand...");
                     VerifyOrExit(aFrame->IsDataRequestCommand(), error = OT_ERROR_DROP);
+                    printf("ot-dbg: Mac::HandleReceivedFrame IsDataRequestCommand");
+
                     break;
 
                 default:

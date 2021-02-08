@@ -372,6 +372,7 @@ public:
 
         if (aFrame != mWriteFrameStart)
         {
+            printf("ot-dbg: hdlc GetNextSavedFrame, frame_addr:%lX\n", reinterpret_cast<uint64_t>(aFrame));
             uint16_t totalLength = Encoding::LittleEndian::ReadUint16(aFrame + kHeaderTotalLengthOffset);
             uint16_t skipLength  = Encoding::LittleEndian::ReadUint16(aFrame + kHeaderSkipLengthOffset);
 

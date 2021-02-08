@@ -56,14 +56,17 @@ void SubMac::Callbacks::ReceiveDone(RxFrame *aFrame, otError aError)
 #if OPENTHREAD_CONFIG_LINK_RAW_ENABLE
     if (Get<LinkRaw>().IsEnabled())
     {
+        printf("ot-dbg: sub_mac_callbacks ReceiveDone() calling Get<LinkRaw>().InvokeReceiveDone()\n");
         Get<LinkRaw>().InvokeReceiveDone(aFrame, aError);
     }
     else
 #endif
     {
+        printf("ot-dbg: sub_mac_callbacks ReceiveDone() calling Get<Mac>().HandleReceivedFrame()\n");
         Get<Mac>().HandleReceivedFrame(aFrame, aError);
     }
-}
+    printf("ot-dbg: sub_mac_callbacks ReceiveDone() exited\n");
+};
 
 void SubMac::Callbacks::RecordCcaStatus(bool aCcaSuccess, uint8_t aChannel)
 {

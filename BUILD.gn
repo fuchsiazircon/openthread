@@ -108,4 +108,21 @@ if (current_os == "fuchsia") {
       "src/ncp:libopenthread-ncp-ftd",
     ]
   }
+
+  group("lib-ot-core-legacy-extensions") {
+    public_deps = [
+      ":libopenthread-ftd",
+      "src/core:libopenthread-ftd",
+      "src/ncp:libopenthread-ncp-ftd",
+    ]
+
+    public_configs = [ ":openthread_legacy_enable" ]
+  }
+
+  config("openthread_legacy_enable") {
+    defines = [
+      "OPENTHREAD_ENABLE_VENDOR_EXTENSION=1",
+      "OPENTHREAD_CONFIG_LEGACY_ENABLE=1",
+    ]
+  }
 }

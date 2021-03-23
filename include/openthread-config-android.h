@@ -55,7 +55,14 @@
 #define OPENTHREAD_CONFIG_JOINER_ENABLE 1
 
 /* Define to 1 if you want to use legacy network support */
+#ifndef OPENTHREAD_CONFIG_LEGACY_ENABLE
 #define OPENTHREAD_CONFIG_LEGACY_ENABLE 0
+#endif
+
+/* Define to 1 if you want to use any kind of extensions like legacy network support */
+#ifndef OPENTHREAD_ENABLE_VENDOR_EXTENSION
+#define OPENTHREAD_ENABLE_VENDOR_EXTENSION 0
+#endif
 
 /* Define to 1 to enable the NCP HDLC interface. */
 #define OPENTHREAD_CONFIG_NCP_HDLC_ENABLE 0

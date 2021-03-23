@@ -68,5 +68,8 @@
 /* OpenThread diagnostic feature */
 #define OPENTHREAD_CONFIG_DIAG_ENABLE 1
 
+/* OpenThread mac filter settings */
+#define OPENTHREAD_CONFIG_MAC_FILTER_ENABLE 1
+
 /* The settings storage path on android. */
 #define OPENTHREAD_CONFIG_POSIX_SETTINGS_PATH "/data/thread"

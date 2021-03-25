@@ -1,0 +1,5 @@
+
+# Note: This file is added only to support soft-transition
+# it will be removed afterwards
+openthread_version = "before_update_on_20210324"
+

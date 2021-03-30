@@ -26,6 +26,10 @@
  *  POSSIBILITY OF SUCH DAMAGE.
  */
 
+#ifdef OPENTHREAD_CONFIG_ANDROID_VERSION_HEADER_ENABLE
+#include <openthread-config-android-version.h>
+#endif
+
 /* Define to 1 to enable the border agent feature. */
 #define OPENTHREAD_CONFIG_BORDER_AGENT_ENABLE 1
 
@@ -53,8 +57,13 @@
 /* Define to 1 if you want to use legacy network support */
 #define OPENTHREAD_CONFIG_LEGACY_ENABLE 0
 
+<<<<<<< HEAD   (ee996f [third_party] Add a version.gni file)
 /* Define to 1 to enable the NCP UART interface. */
 #define OPENTHREAD_CONFIG_NCP_UART_ENABLE 0
+=======
+/* Define to 1 to enable the NCP HDLC interface. */
+#define OPENTHREAD_CONFIG_NCP_HDLC_ENABLE 1
+>>>>>>> BRANCH (f8bc78 [ot-ctl] send a line at once (#6333))
 
 /* Define to 1 to enable posix platform. */
 #define OPENTHREAD_PLATFORM_POSIX 0

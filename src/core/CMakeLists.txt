@@ -33,6 +33,7 @@ set(COMMON_INCLUDES
 set(COMMON_SOURCES
     api/backbone_router_api.cpp
     api/backbone_router_ftd_api.cpp
+    api/border_agent_api.cpp
     api/border_router_api.cpp
     api/channel_manager_api.cpp
     api/channel_monitor_api.cpp
@@ -47,6 +48,7 @@ set(COMMON_SOURCES
     api/diags_api.cpp
     api/dns_api.cpp
     api/entropy_api.cpp
+    api/error_api.cpp
     api/heap_api.cpp
     api/icmp6_api.cpp
     api/instance_api.cpp
@@ -62,10 +64,13 @@ set(COMMON_SOURCES
     api/netdata_api.cpp
     api/netdiag_api.cpp
     api/network_time_api.cpp
+    api/ping_sender_api.cpp
     api/random_crypto_api.cpp
     api/random_noncrypto_api.cpp
     api/server_api.cpp
     api/sntp_api.cpp
+    api/srp_client_api.cpp
+    api/srp_server_api.cpp
     api/tasklet_api.cpp
     api/thread_api.cpp
     api/thread_ftd_api.cpp
@@ -76,10 +81,14 @@ set(COMMON_SOURCES
     backbone_router/bbr_manager.cpp
     backbone_router/multicast_listeners_table.cpp
     backbone_router/ndproxy_table.cpp
+    border_router/infra_if_platform.cpp
+    border_router/router_advertisement.cpp
+    border_router/routing_manager.cpp
     coap/coap.cpp
     coap/coap_message.cpp
     coap/coap_secure.cpp
     common/crc16.cpp
+    common/error.cpp
     common/instance.cpp
     common/logging.cpp
     common/message.cpp
@@ -119,6 +128,7 @@ set(COMMON_SOURCES
     meshcop/dataset_local.cpp
     meshcop/dataset_manager.cpp
     meshcop/dataset_manager_ftd.cpp
+    meshcop/dataset_updater.cpp
     meshcop/dtls.cpp
     meshcop/energy_scan_client.cpp
     meshcop/joiner.cpp
@@ -132,7 +142,8 @@ set(COMMON_SOURCES
     net/dhcp6_client.cpp
     net/dhcp6_server.cpp
     net/dns_client.cpp
-    net/dns_headers.cpp
+    net/dns_types.cpp
+    net/dnssd_server.cpp
     net/icmp6.cpp
     net/ip6.cpp
     net/ip6_address.cpp
@@ -141,6 +152,9 @@ set(COMMON_SOURCES
     net/ip6_mpl.cpp
     net/netif.cpp
     net/sntp_client.cpp
+    net/socket.cpp
+    net/srp_client.cpp
+    net/srp_server.cpp
     net/udp6.cpp
     radio/radio.cpp
     radio/radio_callbacks.cpp
@@ -174,6 +188,7 @@ set(COMMON_SOURCES
     thread/network_data_leader_ftd.cpp
     thread/network_data_local.cpp
     thread/network_data_notifier.cpp
+    thread/network_data_service.cpp
     thread/network_diagnostic.cpp
     thread/panid_query_server.cpp
     thread/radio_selector.cpp
@@ -187,13 +202,13 @@ set(COMMON_SOURCES
     utils/channel_manager.cpp
     utils/channel_monitor.cpp
     utils/child_supervision.cpp
-    utils/dataset_updater.cpp
     utils/flash.cpp
     utils/heap.cpp
     utils/jam_detector.cpp
     utils/lookup_table.cpp
     utils/otns.cpp
     utils/parse_cmdline.cpp
+    utils/ping_sender.cpp
     utils/slaac_address.cpp
 )
 

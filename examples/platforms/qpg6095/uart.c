@@ -41,7 +41,8 @@
 #define HAVE__BOOL 1
 
 #include <common/code_utils.hpp>
-#include <openthread/platform/uart.h>
+
+#include "utils/uart.h"
 
 otError otPlatUartEnable(void)
 {
@@ -77,4 +78,14 @@ void qorvoUartSendInput(uint8_t *buffer, uint16_t length)
 void cbQorvoUartTxDone(void)
 {
     otPlatUartSendDone();
+}
+
+OT_TOOL_WEAK void otPlatUartSendDone(void)
+{
+}
+
+OT_TOOL_WEAK void otPlatUartReceived(const uint8_t *aBuf, uint16_t aBufLength)
+{
+    OT_UNUSED_VARIABLE(aBuf);
+    OT_UNUSED_VARIABLE(aBufLength);
 }

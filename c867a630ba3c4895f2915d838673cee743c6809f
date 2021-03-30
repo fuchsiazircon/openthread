@@ -16,6 +16,24 @@
       "message": "Please add a bug number. Also add \u0027[lowpan]` tag",
       "revId": "c867a630ba3c4895f2915d838673cee743c6809f",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "2b6f16c5_691ac2ee",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 1
+      },
+      "lineNbr": 11,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2021-03-30T23:44:34Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "ca20ae6d_be91a624",
+      "revId": "c867a630ba3c4895f2915d838673cee743c6809f",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "1c38b090_557bb902",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2021-03-30T01:40:40Z",
+      "side": 1,
+      "message": "Updating the openthread files to latest.\nThis won\u0027t affect anything in tree until integration pin is updated.\n\nBasic testing is done: \n- Compilation, flashing, booting and start of ot-stack works.\n- lowpanctl status works. ",
+      "revId": "683ab37eeb72e11d940d7d0a1ac84a23c78d0d1f",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ca20ae6d_be91a624",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 1
+      },
+      "lineNbr": 11,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2021-03-30T22:45:52Z",
+      "side": 1,
+      "message": "Please add a bug number. Also add \u0027[lowpan]` tag",
+      "revId": "c867a630ba3c4895f2915d838673cee743c6809f",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "0880f814_96f00650",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2021-04-06T06:28:46Z",
+      "side": 1,
+      "message": "Clean-up. This change should go in only after change 511683 is submitted.",
+      "revId": "0f42fd2250d2a3b5a68b00b875f0e0f2fd9fcdbf",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

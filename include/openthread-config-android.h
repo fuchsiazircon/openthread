@@ -78,5 +78,8 @@
 /* OpenThread mac filter settings */
 #define OPENTHREAD_CONFIG_MAC_FILTER_ENABLE 1
 
+/* Allow OOB steering data to be set */
+#define OPENTHREAD_CONFIG_MLE_STEERING_DATA_SET_OOB_ENABLE 1
+
 /* The settings storage path on android. */
 #define OPENTHREAD_CONFIG_POSIX_SETTINGS_PATH "/data/thread"

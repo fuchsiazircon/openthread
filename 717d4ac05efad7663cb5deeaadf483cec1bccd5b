@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "cc2ddf95_4d2e064f",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2021-04-20T22:57:29Z",
+      "side": 1,
+      "message": "Additional build target with #defines for legacy pairing related build.",
+      "revId": "717d4ac05efad7663cb5deeaadf483cec1bccd5b",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

@@ -58,6 +58,16 @@ static_library("libopenthread-ncp-ftd") {
   visibility = [ "../../*" ]
 }
 
+static_library("libopenthread-ncp-ftd-legacy-extensions") {
+  sources = openthread_ncp_sources
+  public_deps = [
+    "../core:libopenthread-ftd-legacy-extensions",
+    "../lib/spinel:libopenthread-spinel-ncp-legacy-extensions",
+  ]
+  public_configs = [ ":ncp_config" ]
+  visibility = [ "../../*" ]
+}
+
 static_library("libopenthread-ncp-mtd") {
   sources = openthread_ncp_sources
   public_deps = [
@@ -68,11 +78,31 @@ static_library("libopenthread-ncp-mtd") {
   visibility = [ "../../*" ]
 }
 
+static_library("libopenthread-ncp-mtd-legacy-extensions") {
+  sources = openthread_ncp_sources
+  public_deps = [
+    "../core:libopenthread-mtd-legacy-extensions",
+    "../lib/spinel:libopenthread-spinel-ncp-legacy-extensions",
+  ]
+  public_configs = [ ":ncp_config" ]
+  visibility = [ "../../*" ]
+}
+
 static_library("libopenthread-rcp") {
   sources = openthread_ncp_sources
   public_deps = [
     "../core:libopenthread-radio",
     "../lib/spinel:libopenthread-spinel-rcp",
+  ]
+  public_configs = [ ":ncp_config" ]
+  visibility = [ "../../*" ]
+}
+
+static_library("libopenthread-rcp-legacy-extensions") {
+  sources = openthread_ncp_sources
+  public_deps = [
+    "../core:libopenthread-radio-legacy-extensions",
+    "../lib/spinel:libopenthread-spinel-rcp-legacy-extensions",
   ]
   public_configs = [ ":ncp_config" ]
   visibility = [ "../../*" ]

@@ -27,7 +27,7 @@
 
 _openthread_config_file = ""
 if (current_os == "fuchsia") {
-  _openthread_config_file = "<openthread-config-android.h>"
+  _openthread_config_file = "<openthread-config-fuchsia.h>"
 }
 
 declare_args() {

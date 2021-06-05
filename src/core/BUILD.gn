@@ -714,11 +714,66 @@ source_set("libopenthread_core_config") {
   public_deps += openthread_core_config_deps
 }
 
+
+source_set("libopenthread_core_config_legacy_extensions") {
+  public = [
+    "config/announce_sender.h",
+    "config/backbone_router.h",
+    "config/border_router.h",
+    "config/channel_manager.h",
+    "config/channel_monitor.h",
+    "config/child_supervision.h",
+    "config/coap.h",
+    "config/commissioner.h",
+    "config/dataset_updater.h",
+    "config/dhcp6_client.h",
+    "config/dhcp6_server.h",
+    "config/diag.h",
+    "config/dns_client.h",
+    "config/dnssd_server.h",
+    "config/dtls.h",
+    "config/ip6.h",
+    "config/joiner.h",
+    "config/link_quality.h",
+    "config/link_raw.h",
+    "config/logging.h",
+    "config/mac.h",
+    "config/mle.h",
+    "config/openthread-core-config-check.h",
+    "config/openthread-core-default-config.h",
+    "config/parent_search.h",
+    "config/ping_sender.h",
+    "config/platform.h",
+    "config/radio_link.h",
+    "config/sntp_client.h",
+    "config/srp_client.h",
+    "config/srp_server.h",
+    "config/time_sync.h",
+    "config/tmf.h",
+    "openthread-core-config.h",
+  ]
+  public_configs = [
+    ":core_config",
+    "../..:openthread_config_legacy_extensions",
+  ]
+  public_deps = [ "../../include/openthread:openthread_config_legacy_extensions" ]
+  public_deps += openthread_core_config_deps
+}
+
 source_set("libopenthread_core_headers") {
   public = openthread_core_headers
   public_deps = [
     ":libopenthread_core_config",
     "../../include/openthread",
+  ]
+  visibility += [ "*" ]
+}
+
+source_set("libopenthread_core_headers_legacy_extensions") {
+  public = openthread_core_headers
+  public_deps = [
+    ":libopenthread_core_config_legacy_extensions",
+    "../../include/openthread:openthread_legacy_extensions",
   ]
   visibility += [ "*" ]
 }
@@ -734,9 +789,26 @@ group("libopenthread_platform") {
   ]
 }
 
+group("libopenthread_platform_legacy_extensions") {
+  public_deps = []
+  if (openthread_external_platform != "") {
+    public_deps += [ openthread_external_platform ]
+  }
+  public_deps += [
+    ":libopenthread_core_headers_legacy_extensions",
+    "${mbedtls_target}" + ":mbedtls_legacy_extensions",
+  ]
+}
+
 static_library("libopenthread-ftd") {
   sources = openthread_core_sources
   public_deps = [ ":libopenthread_platform" ]
+  public_configs = [ "../..:openthread_ftd_config" ]
+}
+
+static_library("libopenthread-ftd-legacy-extensions") {
+  sources = openthread_core_sources
+  public_deps = [ ":libopenthread_platform_legacy_extensions" ]
   public_configs = [ "../..:openthread_ftd_config" ]
 }
 
@@ -746,8 +818,20 @@ static_library("libopenthread-mtd") {
   public_configs = [ "../..:openthread_mtd_config" ]
 }
 
+static_library("libopenthread-mtd-legacy-extensions") {
+  sources = openthread_core_sources
+  public_deps = [ ":libopenthread_platform_legacy_extensions" ]
+  public_configs = [ "../..:openthread_mtd_config" ]
+}
+
 static_library("libopenthread-radio") {
   sources = openthread_radio_sources
   public_deps = [ ":libopenthread_platform" ]
+  public_configs = [ "../..:openthread_radio_config" ]
+}
+
+static_library("libopenthread-radio-legacy-extensions") {
+  sources = openthread_radio_sources
+  public_deps = [ ":libopenthread_platform_legacy_extensions" ]
   public_configs = [ "../..:openthread_radio_config" ]
 }

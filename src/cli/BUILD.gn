@@ -69,3 +69,17 @@ static_library("libopenthread-cli-mtd") {
   public_configs = [":cli_config"]
   visibility = [ "../../*" ]
 }
+
+static_library("libopenthread-cli-ftd-legacy-extensions") {
+  sources = openthread_cli_sources
+  public_deps = [ "../core:libopenthread-ftd-legacy-extensions" ]
+  public_configs = [":cli_config"]
+  visibility = [ "../../*" ]
+}
+
+static_library("libopenthread-cli-mtd-legacy-extensions") {
+  sources = openthread_cli_sources
+  public_deps = [ "../core:libopenthread-mtd-legacy-extensions" ]
+  public_configs = [":cli_config"]
+  visibility = [ "../../*" ]
+}

@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "5873818e_14384d66",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2021-06-06T17:41:48Z",
+      "side": 1,
+      "message": "Change needed in third_party/openthread for legacy extensions. ",
+      "revId": "ea31785fcb828aadae72a3b4b78e6642924d4b7c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

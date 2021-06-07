@@ -75,6 +75,30 @@
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "cbe42e80_ffcae212",
+        "filename": "BUILD.gn",
+        "patchSetId": 1
+      },
+      "lineNbr": 44,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2021-06-07T17:49:46Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "91c8c8fb_f20afe0c",
+      "range": {
+        "startLine": 44,
+        "startChar": 13,
+        "endLine": 44,
+        "endChar": 14
+      },
+      "revId": "ea31785fcb828aadae72a3b4b78e6642924d4b7c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "a3ee50bb_63041449",
@@ -88,6 +112,24 @@
       "writtenOn": "2021-06-07T17:48:49Z",
       "side": 1,
       "message": "missed deleting this line?",
+      "revId": "ea31785fcb828aadae72a3b4b78e6642924d4b7c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "e25bfa43_f7a2384a",
+        "filename": "BUILD.gn",
+        "patchSetId": 1
+      },
+      "lineNbr": 153,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2021-06-07T17:49:46Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "a3ee50bb_63041449",
       "revId": "ea31785fcb828aadae72a3b4b78e6642924d4b7c",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }

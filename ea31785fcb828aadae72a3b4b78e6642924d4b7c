@@ -16,6 +16,23 @@
       "message": "Change needed in third_party/openthread for legacy extensions. ",
       "revId": "ea31785fcb828aadae72a3b4b78e6642924d4b7c",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "7a911223_cbd9e6ee",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2021-06-07T16:55:16Z",
+      "side": 1,
+      "message": "This looks OK to me, but I\u0027m just not terribly familiar with these build files, so I\u0027ll go over this again with Charlie this afternoon.",
+      "revId": "ea31785fcb828aadae72a3b4b78e6642924d4b7c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

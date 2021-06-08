@@ -81,3 +81,11 @@
 
 /* The settings storage path on android. */
 #define OPENTHREAD_CONFIG_POSIX_SETTINGS_PATH "/data/thread"
+
+/**
+ * @def OPENTHREAD_CONFIG_MAC_JOIN_BEACON_VERSION
+ *
+ * The Beacon version to use when the beacon join flag is set.
+ *
+ */
+#define OPENTHREAD_CONFIG_MAC_JOIN_BEACON_VERSION 1

@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "69ae468e_a79ae5b7",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2021-06-08T02:41:36Z",
+      "side": 1,
+      "message": "Fixing a bug. Changes in fuchsia code were made assuming legacy-extension.h file will only contain defines which affect calls to legacy function. The platform code assumes lib-ot-core and lib-ot-core-legacy-extensions are identical apart from legacy defines. Hence platform code has a build dependency on lib-ot-core. This caused problem when I added BEACON_VERSION define in legacy-extension.h since now platform didn\u0027t see the change we expected. \n\n",
+      "revId": "239a0b1cacf84ec97fad7aad2324fc2d0e0b5f73",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

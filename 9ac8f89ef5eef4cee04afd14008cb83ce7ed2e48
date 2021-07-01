@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "5fb35d66_ed94b2d5",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2021-07-01T21:32:42Z",
+      "side": 1,
+      "message": "Updating openthread folder to latest. \n\nThis should go in only after tqr/389711 is submitted, so request review of that one first.",
+      "revId": "9ac8f89ef5eef4cee04afd14008cb83ce7ed2e48",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

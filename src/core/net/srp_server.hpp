@@ -50,6 +50,7 @@
 #include <openthread/srp_server.h>
 
 #include "common/clearable.hpp"
+#include "common/heap_string.hpp"
 #include "common/linked_list.hpp"
 #include "common/locator.hpp"
 #include "common/non_copyable.hpp"
@@ -71,15 +72,26 @@ namespace Srp {
 class Server : public InstanceLocator, private NonCopyable
 {
     friend class ot::Notifier;
+    friend class UpdateMetadata;
+    friend class Service;
+    friend class Host;
 
 public:
     enum : uint16_t
     {
-        kUdpPort = OPENTHREAD_CONFIG_SRP_SERVER_UDP_PORT, ///< The SRP Server UDP listening port.
+        kUdpPortMin = OPENTHREAD_CONFIG_SRP_SERVER_UDP_PORT_MIN, ///< The reserved min SRP Server UDP listening port.
+        kUdpPortMax = OPENTHREAD_CONFIG_SRP_SERVER_UDP_PORT_MAX, ///< The reserved max SRP Server UDP listening port.
     };
 
+    static_assert(kUdpPortMin <= kUdpPortMax, "invalid port range");
+
+    /**
+     * The ID of SRP service update transaction.
+     *
+     */
+    typedef otSrpServerServiceUpdateId ServiceUpdateId;
+
     class Host;
-    class Service;
 
     /**
      * This class implements a server-side SRP service.
@@ -126,7 +138,7 @@ public:
          * @returns  A pointer to the null-terminated service name string.
          *
          */
-        const char *GetFullName(void) const { return mFullName; }
+        const char *GetFullName(void) const { return mFullName.AsCString(); }
 
         /**
          * This method returns the port of the service instance.
@@ -163,7 +175,7 @@ public:
         const uint8_t *GetTxtData(void) const { return mTxtData; }
 
         /**
-         * This method returns the TXT recored data length of the service instance.
+         * This method returns the TXT record data length of the service instance.
          *
          * @return The TXT record data length (number of bytes in buffer returned from `GetTxtData()`).
          *
@@ -199,10 +211,10 @@ public:
          *
          * @param[in]  aFullName  The full name.
          *
-         * @returns  TRUE if the servce matches the full name, FALSE if doesn't match.
+         * @returns  TRUE if the service matches the full name, FALSE if doesn't match.
          *
          */
-        bool Matches(const char *aFullName) const;
+        bool Matches(const char *aFullName) const { return (mFullName == aFullName); }
 
         /**
          * This method tells whether this service matches a given service name <Service>.<Domain>.
@@ -217,13 +229,12 @@ public:
 
     private:
         explicit Service(void);
-        Error SetFullName(const char *aFullName);
-        Error SetTxtData(const uint8_t *aTxtData, uint16_t aTxtDataLength);
+        Error SetFullName(const char *aFullName) { return mFullName.Set(aFullName); }
         Error SetTxtDataFromMessage(const Message &aMessage, uint16_t aOffset, uint16_t aLength);
-        Error CopyResourcesFrom(const Service &aService);
+        void  TakeResourcesFrom(Service &aService);
         void  ClearResources(void);
 
-        char *           mFullName;
+        HeapString       mFullName;
         uint16_t         mPriority;
         uint16_t         mWeight;
         uint16_t         mPort;
@@ -243,6 +254,7 @@ public:
     {
         friend class LinkedListEntry<Host>;
         friend class Server;
+        friend class UpdateMetadata;
 
     public:
         /**
@@ -279,10 +291,10 @@ public:
          * @returns  A pointer to the null-terminated full host name.
          *
          */
-        const char *GetFullName(void) const { return mFullName; }
+        const char *GetFullName(void) const { return mFullName.AsCString(); }
 
         /**
-         * This method returns adrersses of the host.
+         * This method returns addresses of the host.
          *
          * @param[out]  aAddressesNum  The number of the addresses.
          *
@@ -357,7 +369,7 @@ public:
          * @returns  A boolean that indicates whether the host matches the given name.
          *
          */
-        bool Matches(const char *aName) const;
+        bool Matches(const char *aFullName) const { return (mFullName == aFullName); }
 
     private:
         enum : uint8_t
@@ -366,10 +378,10 @@ public:
         };
 
         explicit Host(Instance &aInstance);
-        Error    SetFullName(const char *aFullName);
+        Error    SetFullName(const char *aFullName) { return mFullName.Set(aFullName); }
         void     SetKey(Dns::Ecdsa256KeyRecord &aKey);
-        void     SetLease(uint32_t aLease);
-        void     SetKeyLease(uint32_t aKeyLease);
+        void     SetLease(uint32_t aLease) { mLease = aLease; }
+        void     SetKeyLease(uint32_t aKeyLease) { mKeyLease = aKeyLease; }
         Service *GetNextService(Service *aService) { return aService ? aService->GetNext() : mServices.GetHead(); }
         Service *AddService(const char *aFullName);
         void     RemoveService(Service *aService, bool aRetainName, bool aNotifyServiceHandler);
@@ -380,7 +392,7 @@ public:
         const Service *FindService(const char *aFullName) const;
         Error          AddIp6Address(const Ip6::Address &aIp6Address);
 
-        char *       mFullName;
+        HeapString   mFullName;
         Ip6::Address mAddresses[kMaxAddressesNum];
         uint8_t      mAddressesNum;
         Host *       mNext;
@@ -393,13 +405,33 @@ public:
     };
 
     /**
+     * This class handles LEASE and KEY-LEASE configurations.
+     *
+     */
+    class LeaseConfig : public otSrpServerLeaseConfig
+    {
+        friend class Server;
+
+    public:
+        /**
+         * This constructor initialize to default LEASE and KEY-LEASE configurations.
+         *
+         */
+        LeaseConfig(void);
+
+    private:
+        bool     IsValid(void) const;
+        uint32_t GrantLease(uint32_t aLease) const;
+        uint32_t GrantKeyLease(uint32_t aKeyLease) const;
+    };
+
+    /**
      * This constructor initializes the SRP server object.
      *
      * @param[in]  aInstance  A reference to the OpenThread instance.
      *
      */
     explicit Server(Instance &aInstance);
-    ~Server(void);
 
     /**
      * This method sets the SRP service events handler.
@@ -424,7 +456,7 @@ public:
      * @returns A pointer to the dot-joined domain string.
      *
      */
-    const char *GetDomain(void) const;
+    const char *GetDomain(void) const { return mDomain.AsCString(); }
 
     /**
      * This method sets the domain on the SRP server.
@@ -448,7 +480,7 @@ public:
      * @returns  A boolean that indicates whether the server is running.
      *
      */
-    bool IsRunning(void) const;
+    bool IsRunning(void) const { return mSocket.IsBound(); }
 
     /**
      * This method enables/disables the SRP server.
@@ -459,22 +491,27 @@ public:
     void SetEnabled(bool aEnabled);
 
     /**
-     * This method sets LEASE & KEY-LEASE range that is acceptable by the SRP server.
+     * This method returns the LEASE and KEY-LEASE configurations.
+     *
+     * @param[out]  aLeaseConfig  A reference to the `LeaseConfig` instance.
+     *
+     */
+    void GetLeaseConfig(LeaseConfig &aLeaseConfig) const { aLeaseConfig = mLeaseConfig; }
+
+    /**
+     * This method sets the LEASE and KEY-LEASE configurations.
      *
      * When a LEASE time is requested from a client, the granted value will be
      * limited in range [aMinLease, aMaxLease]; and a KEY-LEASE will be granted
      * in range [aMinKeyLease, aMaxKeyLease].
      *
-     * @param[in]  aMinLease     The minimum LEASE interval in seconds.
-     * @param[in]  aMaxLease     The maximum LEASE interval in seconds.
-     * @param[in]  aMinKeyLease  The minimum KEY-LEASE interval in seconds.
-     * @param[in]  aMaxKeyLease  The maximum KEY-LEASE interval in seconds.
+     * @param[in]  aLeaseConfig  A reference to the `LeaseConfig` instance.
      *
      * @retval  kErrorNone         Successfully set the LEASE and KEY-LEASE ranges.
      * @retval  kErrorInvalidArgs  The LEASE or KEY-LEASE range is not valid.
      *
      */
-    Error SetLeaseRange(uint32_t aMinLease, uint32_t aMaxLease, uint32_t aMinKeyLease, uint32_t aMaxKeyLease);
+    Error SetLeaseConfig(const LeaseConfig &aLeaseConfig);
 
     /**
      * This method returns the next registered SRP host.
@@ -490,11 +527,11 @@ public:
      * This method receives the service update result from service handler set by
      * SetServiceHandler.
      *
-     * @param[in]  aHost   A pointer to the Host object which contains the SRP service updates.
+     * @param[in]  aId     The ID of the service update transaction.
      * @param[in]  aError  The service update result.
      *
      */
-    void HandleServiceUpdateResult(const Host *aHost, Error aError);
+    void HandleServiceUpdateResult(ServiceUpdateId aId, Error aError);
 
 private:
     enum : uint16_t
@@ -511,11 +548,8 @@ private:
         kDefaultEventsHandlerTimeout = OPENTHREAD_CONFIG_SRP_SERVER_SERVICE_UPDATE_TIMEOUT,
     };
 
-    /**
-     * This class includes metadata for processing a SRP update (register, deregister)
-     * and sending DNS response to the client.
-     *
-     */
+    // This class includes metadata for processing a SRP update (register, deregister)
+    // and sending DNS response to the client.
     class UpdateMetadata : public InstanceLocator, public LinkedListEntry<UpdateMetadata>
     {
         friend class LinkedListEntry<UpdateMetadata>;
@@ -528,9 +562,10 @@ private:
         void                     Free(void);
         TimeMilli                GetExpireTime(void) const { return mExpireTime; }
         const Dns::UpdateHeader &GetDnsHeader(void) const { return mDnsHeader; }
+        ServiceUpdateId          GetId(void) const { return mId; }
         Host &                   GetHost(void) { return *mHost; }
         const Ip6::MessageInfo & GetMessageInfo(void) const { return mMessageInfo; }
-        bool                     Matches(const Host *aHost) const { return mHost == aHost; }
+        bool                     Matches(ServiceUpdateId aId) const { return mId == aId; }
 
     private:
         UpdateMetadata(Instance &               aInstance,
@@ -540,18 +575,19 @@ private:
 
         TimeMilli         mExpireTime;
         Dns::UpdateHeader mDnsHeader;
+        ServiceUpdateId   mId;          // The ID of this service update transaction.
         Host *            mHost;        // The host will be updated. The UpdateMetadata has no ownership of this host.
         Ip6::MessageInfo  mMessageInfo; // The message info of the DNS update request.
         UpdateMetadata *  mNext;
     };
 
-    void     Start(void);
-    void     Stop(void);
-    void     HandleNotifierEvents(Events aEvents);
-    Error    PublishServerData(void);
-    void     UnpublishServerData(void);
-    uint32_t GrantLease(uint32_t aLease) const;
-    uint32_t GrantKeyLease(uint32_t aKeyLease) const;
+    void  Start(void);
+    void  Stop(void);
+    void  HandleNotifierEvents(Events aEvents);
+    Error PublishServerData(void);
+    void  UnpublishServerData(void);
+
+    ServiceUpdateId AllocateId(void) { return mServiceUpdateId++; }
 
     void  CommitSrpUpdate(Error                    aError,
                           const Dns::UpdateHeader &aDnsHeader,
@@ -601,7 +637,7 @@ private:
     const Service *FindService(const char *aFullName) const;
 
     void        HandleUpdate(const Dns::UpdateHeader &aDnsHeader, Host *aHost, const Ip6::MessageInfo &aMessageInfo);
-    void        AddHost(Host *aHost);
+    void        AddHost(Host &aHost);
     void        RemoveHost(Host *aHost, bool aRetainName, bool aNotifyServiceHandler);
     bool        HasNameConflictsWith(Host &aHost) const;
     void        SendResponse(const Dns::UpdateHeader &   aHeader,
@@ -625,12 +661,9 @@ private:
     otSrpServerServiceUpdateHandler mServiceUpdateHandler;
     void *                          mServiceUpdateHandlerContext;
 
-    char *mDomain;
+    HeapString mDomain;
 
-    uint32_t mMinLease;    // The minimum lease time in seconds.
-    uint32_t mMaxLease;    // The maximum lease time in seconds.
-    uint32_t mMinKeyLease; // The minimum key-lease time in seconds.
-    uint32_t mMaxKeyLease; // The maximum key-lease time in seconds.
+    LeaseConfig mLeaseConfig;
 
     LinkedList<Host> mHosts;
     TimerMilli       mLeaseTimer;
@@ -638,7 +671,9 @@ private:
     TimerMilli                 mOutstandingUpdatesTimer;
     LinkedList<UpdateMetadata> mOutstandingUpdates;
 
-    bool mEnabled;
+    ServiceUpdateId mServiceUpdateId;
+    bool            mEnabled : 1;
+    bool            mHasRegisteredAnyService : 1;
 };
 
 } // namespace Srp

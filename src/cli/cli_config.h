@@ -49,35 +49,11 @@
 /**
  * @def OPENTHREAD_CONFIG_CLI_MAX_LINE_LENGTH
  *
- * The maximum size of the CLI line in bytes.
+ * The maximum size of the CLI line in bytes including the null terminator.
  *
  */
 #ifndef OPENTHREAD_CONFIG_CLI_MAX_LINE_LENGTH
 #define OPENTHREAD_CONFIG_CLI_MAX_LINE_LENGTH 384
-#endif
-
-/**
- * @def OPENTHREAD_CONFIG_CLI_SRP_CLIENT_MAX_SERVICES
- *
- * The maximum number of service entries supported by SRP client.
- *
- * This is only applicable when SRP client is enabled, i.e. OPENTHREAD_CONFIG_SRP_CLIENT_ENABLE is set.
- *
- */
-#ifndef OPENTHREAD_CONFIG_CLI_SRP_CLIENT_MAX_SERVICES
-#define OPENTHREAD_CONFIG_CLI_SRP_CLIENT_MAX_SERVICES 2
-#endif
-
-/**
- * @def OPENTHREAD_CONFIG_CLI_SRP_CLIENT_MAX_HOST_ADDRESSES
- *
- * The maximum number of host IPv6 address entries supported by SRP client.
- *
- * This is only applicable when SRP client is enabled, i.e. OPENTHREAD_CONFIG_SRP_CLIENT_ENABLE is set.
- *
- */
-#ifndef OPENTHREAD_CONFIG_CLI_SRP_CLIENT_MAX_HOST_ADDRESSES
-#define OPENTHREAD_CONFIG_CLI_SRP_CLIENT_MAX_HOST_ADDRESSES 2
 #endif
 
 #endif // CONFIG_CLI_H_

@@ -36,25 +36,26 @@
 
 #include "openthread-core-config.h"
 
-#if OPENTHREAD_CONFIG_MLE_LINK_METRICS_ENABLE
+#if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE || OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
 
 #if (OPENTHREAD_CONFIG_THREAD_VERSION < OT_THREAD_VERSION_1_2)
-#error "Thread 1.2 or higher version is required for OPENTHREAD_CONFIG_MLE_LINK_METRICS_ENABLE."
+#error \
+    "Thread 1.2 or higher version is required for OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE and OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE."
 #endif
 
-#include <openthread/ip6.h>
 #include <openthread/link.h>
 
-#include "common/code_utils.hpp"
 #include "common/locator.hpp"
+#include "common/message.hpp"
 #include "common/non_copyable.hpp"
 #include "common/pool.hpp"
-
-#include "link_metrics_tlvs.hpp"
-#include "link_quality.hpp"
-#include "topology.hpp"
+#include "net/ip6_address.hpp"
+#include "thread/link_metrics_tlvs.hpp"
+#include "thread/link_quality.hpp"
 
 namespace ot {
+
+class Neighbor;
 
 /**
  * @addtogroup core-link-metrics
@@ -107,7 +108,7 @@ public:
      * @returns  The Series ID.
      *
      */
-    uint8_t GetSeriesId() const { return mSeriesId; }
+    uint8_t GetSeriesId(void) const { return mSeriesId; }
 
     /**
      * This method gets the PDU count.
@@ -115,7 +116,7 @@ public:
      * @returns  The PDU count.
      *
      */
-    uint32_t GetPduCount() const { return mPduCount; }
+    uint32_t GetPduCount(void) const { return mPduCount; }
 
     /**
      * This method gets the average LQI.
@@ -123,7 +124,7 @@ public:
      * @returns  The average LQI.
      *
      */
-    uint8_t GetAverageLqi() const { return mLqiAverager.GetAverage(); }
+    uint8_t GetAverageLqi(void) const { return mLqiAverager.GetAverage(); }
 
     /**
      * This method gets the average RSS.
@@ -131,14 +132,14 @@ public:
      * @returns  The average RSS.
      *
      */
-    int8_t GetAverageRss() const { return mRssAverager.GetAverage(); }
+    int8_t GetAverageRss(void) const { return mRssAverager.GetAverage(); }
 
     /**
      * This method aggregates the Link Metrics data of a frame into this series.
      *
      * @param[in]  aFrameType    The type of the frame.
      * @param[in]  aLqi          The LQI value.
-     * @param[in]  aRss          Ths RSS value.
+     * @param[in]  aRss          The RSS value.
      *
      */
     void AggregateLinkMetrics(uint8_t aFrameType, uint8_t aLqi, int8_t aRss);
@@ -226,6 +227,7 @@ public:
                                                const otLinkMetricsSeriesFlags &aSeriesFlags,
                                                const otLinkMetrics *           aLinkMetricsFlags);
 
+#if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE
     /**
      * This method sends an MLE Link Metrics Management Request to configure/clear a Enhanced-ACK Based Probing.
      *
@@ -259,7 +261,9 @@ public:
      *
      */
     Error SendLinkProbe(const Ip6::Address &aDestination, uint8_t aSeriesId, uint8_t aLength);
+#endif
 
+#if OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
     /**
      * This method appends a Link Metrics Report to a message according to the Link Metrics query.
      *
@@ -273,7 +277,7 @@ public:
      *
      */
     Error AppendLinkMetricsReport(Message &aMessage, const Message &aRequestMessage, Neighbor &aNeighbor);
-
+#endif
     /**
      * This method handles the received Link Metrics Management Request contained in @p aMessage and return a status.
      *
@@ -346,11 +350,10 @@ public:
 
     void SetLinkMetricsEnhAckProbingCallback(otLinkMetricsEnhAckProbingIeReportCallback aCallback,
                                              void *                                     aCallbackContext);
-
     void ProcessEnhAckIeData(const uint8_t *aData, uint8_t aLen, const Neighbor &aNeighbor);
 
 private:
-    /**
+    /*
      * TypeIdFlagPdu: 0x0_1_000_000 -> 0x40 ==> L bit set, type = 0 (count/summation), metric-enum = 0 (PDU rxed).
      * TypeIdFlagLqi: 0x0_0_001_001 -> 0x00 ==> L bit not set, type = 1 (exp ave), metric-enum = 1 (LQI).
      * TypeIdFlagLinkMargin: 0x0_0_001_010 -> 0x00 ==> L bit not set, type = 1 (exp ave), metric-enum = 2 (Link Margin).
@@ -413,6 +416,6 @@ private:
 
 } // namespace ot
 
-#endif // OPENTHREAD_CONFIG_MLE_LINK_METRICS_ENABLE
+#endif // OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE || OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
 
 #endif // LINK_METRICS_HPP

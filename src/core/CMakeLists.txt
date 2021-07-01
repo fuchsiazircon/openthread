@@ -47,6 +47,7 @@ set(COMMON_SOURCES
     api/dataset_updater_api.cpp
     api/diags_api.cpp
     api/dns_api.cpp
+    api/dns_server_api.cpp
     api/entropy_api.cpp
     api/error_api.cpp
     api/heap_api.cpp
@@ -70,8 +71,10 @@ set(COMMON_SOURCES
     api/server_api.cpp
     api/sntp_api.cpp
     api/srp_client_api.cpp
+    api/srp_client_buffers_api.cpp
     api/srp_server_api.cpp
     api/tasklet_api.cpp
+    api/tcp_api.cpp
     api/thread_api.cpp
     api/thread_ftd_api.cpp
     api/udp_api.cpp
@@ -89,6 +92,7 @@ set(COMMON_SOURCES
     coap/coap_secure.cpp
     common/crc16.cpp
     common/error.cpp
+    common/heap_string.cpp
     common/instance.cpp
     common/logging.cpp
     common/message.cpp
@@ -145,16 +149,19 @@ set(COMMON_SOURCES
     net/dns_types.cpp
     net/dnssd_server.cpp
     net/icmp6.cpp
+    net/ip4_address.cpp
     net/ip6.cpp
     net/ip6_address.cpp
     net/ip6_filter.cpp
     net/ip6_headers.cpp
     net/ip6_mpl.cpp
+    net/nd_agent.cpp
     net/netif.cpp
     net/sntp_client.cpp
     net/socket.cpp
     net/srp_client.cpp
     net/srp_server.cpp
+    net/tcp6.cpp
     net/udp6.cpp
     radio/radio.cpp
     radio/radio_callbacks.cpp
@@ -189,6 +196,8 @@ set(COMMON_SOURCES
     thread/network_data_local.cpp
     thread/network_data_notifier.cpp
     thread/network_data_service.cpp
+    thread/network_data_tlvs.cpp
+    thread/network_data_types.cpp
     thread/network_diagnostic.cpp
     thread/panid_query_server.cpp
     thread/radio_selector.cpp
@@ -210,6 +219,7 @@ set(COMMON_SOURCES
     utils/parse_cmdline.cpp
     utils/ping_sender.cpp
     utils/slaac_address.cpp
+    utils/srp_client_buffers.cpp
 )
 
 set(OT_VENDOR_EXTENSION "" CACHE STRING "specify a C++ source file built as part of OpenThread core library")

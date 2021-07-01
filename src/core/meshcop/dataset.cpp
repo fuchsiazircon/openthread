@@ -39,7 +39,7 @@
 #include "common/code_utils.hpp"
 #include "common/encoding.hpp"
 #include "common/instance.hpp"
-#include "common/locator-getters.hpp"
+#include "common/locator_getters.hpp"
 #include "common/logging.hpp"
 #include "mac/mac_types.hpp"
 #include "meshcop/meshcop_tlvs.hpp"
@@ -67,14 +67,13 @@ Error Dataset::Info::GenerateRandom(Instance &aInstance)
 
     Clear();
 
-    mActiveTimestamp              = 1;
-    mChannel                      = preferredChannels.ChooseRandomChannel();
-    mChannelMask                  = supportedChannels.GetMask();
-    mSecurityPolicy.mRotationTime = KeyManager::kDefaultKeyRotationTime;
-    mSecurityPolicy.mFlags        = KeyManager::kDefaultSecurityPolicyFlags;
-    mPanId                        = Mac::GenerateRandomPanId();
+    mActiveTimestamp = 1;
+    mChannel         = preferredChannels.ChooseRandomChannel();
+    mChannelMask     = supportedChannels.GetMask();
+    mPanId           = Mac::GenerateRandomPanId();
+    static_cast<SecurityPolicy &>(mSecurityPolicy).SetToDefault();
 
-    SuccessOrExit(error = static_cast<MasterKey &>(mMasterKey).GenerateRandom());
+    SuccessOrExit(error = static_cast<NetworkKey &>(mNetworkKey).GenerateRandom());
     SuccessOrExit(error = static_cast<Pskc &>(mPskc).GenerateRandom());
     SuccessOrExit(error = Random::Crypto::FillBuffer(mExtendedPanId.m8, sizeof(mExtendedPanId.m8)));
     SuccessOrExit(error = static_cast<Ip6::NetworkPrefix &>(mMeshLocalPrefix).GenerateRandomUla());
@@ -82,7 +81,7 @@ Error Dataset::Info::GenerateRandom(Instance &aInstance)
     snprintf(mNetworkName.m8, sizeof(mNetworkName), "OpenThread-%04x", mPanId);
 
     mComponents.mIsActiveTimestampPresent = true;
-    mComponents.mIsMasterKeyPresent       = true;
+    mComponents.mIsNetworkKeyPresent      = true;
     mComponents.mIsNetworkNamePresent     = true;
     mComponents.mIsExtendedPanIdPresent   = true;
     mComponents.mIsMeshLocalPrefixPresent = true;
@@ -100,9 +99,9 @@ bool Dataset::Info::IsSubsetOf(const Info &aOther) const
 {
     bool isSubset = false;
 
-    if (IsMasterKeyPresent())
+    if (IsNetworkKeyPresent())
     {
-        VerifyOrExit(aOther.IsMasterKeyPresent() && GetMasterKey() == aOther.GetMasterKey());
+        VerifyOrExit(aOther.IsNetworkKeyPresent() && GetNetworkKey() == aOther.GetNetworkKey());
     }
 
     if (IsNetworkNamePresent())
@@ -137,9 +136,7 @@ bool Dataset::Info::IsSubsetOf(const Info &aOther) const
 
     if (IsSecurityPolicyPresent())
     {
-        VerifyOrExit(aOther.IsSecurityPolicyPresent() &&
-                     GetSecurityPolicy().mRotationTime == aOther.GetSecurityPolicy().mRotationTime &&
-                     GetSecurityPolicy().mFlags == aOther.GetSecurityPolicy().mFlags);
+        VerifyOrExit(aOther.IsSecurityPolicyPresent() && GetSecurityPolicy() == aOther.GetSecurityPolicy());
     }
 
     if (IsChannelMaskPresent())
@@ -226,8 +223,8 @@ void Dataset::ConvertTo(Info &aDatasetInfo) const
             aDatasetInfo.SetMeshLocalPrefix(static_cast<const MeshLocalPrefixTlv *>(cur)->GetMeshLocalPrefix());
             break;
 
-        case Tlv::kNetworkMasterKey:
-            aDatasetInfo.SetMasterKey(static_cast<const NetworkMasterKeyTlv *>(cur)->GetNetworkMasterKey());
+        case Tlv::kNetworkKey:
+            aDatasetInfo.SetNetworkKey(static_cast<const NetworkKeyTlv *>(cur)->GetNetworkKey());
             break;
 
         case Tlv::kNetworkName:
@@ -249,7 +246,8 @@ void Dataset::ConvertTo(Info &aDatasetInfo) const
         case Tlv::kSecurityPolicy:
         {
             const SecurityPolicyTlv *tlv = static_cast<const SecurityPolicyTlv *>(cur);
-            aDatasetInfo.SetSecurityPolicy(tlv->GetRotationTime(), tlv->GetFlags());
+
+            aDatasetInfo.SetSecurityPolicy(tlv->GetSecurityPolicy());
             break;
         }
 
@@ -338,9 +336,9 @@ Error Dataset::SetFrom(const Info &aDatasetInfo)
         IgnoreError(SetTlv(Tlv::kMeshLocalPrefix, aDatasetInfo.GetMeshLocalPrefix()));
     }
 
-    if (aDatasetInfo.IsMasterKeyPresent())
+    if (aDatasetInfo.IsNetworkKeyPresent())
     {
-        IgnoreError(SetTlv(Tlv::kNetworkMasterKey, aDatasetInfo.GetMasterKey()));
+        IgnoreError(SetTlv(Tlv::kNetworkKey, aDatasetInfo.GetNetworkKey()));
     }
 
     if (aDatasetInfo.IsNetworkNamePresent())
@@ -363,9 +361,9 @@ Error Dataset::SetFrom(const Info &aDatasetInfo)
     if (aDatasetInfo.IsSecurityPolicyPresent())
     {
         SecurityPolicyTlv tlv;
+
         tlv.Init();
-        tlv.SetRotationTime(aDatasetInfo.GetSecurityPolicy().mRotationTime);
-        tlv.SetFlags(aDatasetInfo.GetSecurityPolicy().mFlags);
+        tlv.SetSecurityPolicy(aDatasetInfo.GetSecurityPolicy());
         IgnoreError(SetTlv(tlv));
     }
 
@@ -519,7 +517,7 @@ void Dataset::RemoveTlv(Tlv *aTlv)
     mLength -= length;
 }
 
-Error Dataset::ApplyConfiguration(Instance &aInstance, bool *aIsMasterKeyUpdated) const
+Error Dataset::ApplyConfiguration(Instance &aInstance, bool *aIsNetworkKeyUpdated) const
 {
     Mac::Mac &  mac        = aInstance.Get<Mac::Mac>();
     KeyManager &keyManager = aInstance.Get<KeyManager>();
@@ -527,9 +525,9 @@ Error Dataset::ApplyConfiguration(Instance &aInstance, bool *aIsMasterKeyUpdated
 
     VerifyOrExit(IsValid(), error = kErrorParse);
 
-    if (aIsMasterKeyUpdated)
+    if (aIsNetworkKeyUpdated)
     {
-        *aIsMasterKeyUpdated = false;
+        *aIsNetworkKeyUpdated = false;
     }
 
     for (const Tlv *cur = GetTlvsStart(); cur < GetTlvsEnd(); cur = cur->GetNext())
@@ -564,16 +562,16 @@ Error Dataset::ApplyConfiguration(Instance &aInstance, bool *aIsMasterKeyUpdated
             IgnoreError(mac.SetNetworkName(static_cast<const NetworkNameTlv *>(cur)->GetNetworkName()));
             break;
 
-        case Tlv::kNetworkMasterKey:
+        case Tlv::kNetworkKey:
         {
-            const NetworkMasterKeyTlv *key = static_cast<const NetworkMasterKeyTlv *>(cur);
+            const NetworkKeyTlv *key = static_cast<const NetworkKeyTlv *>(cur);
 
-            if (aIsMasterKeyUpdated && (key->GetNetworkMasterKey() != keyManager.GetMasterKey()))
+            if (aIsNetworkKeyUpdated && (key->GetNetworkKey() != keyManager.GetNetworkKey()))
             {
-                *aIsMasterKeyUpdated = true;
+                *aIsNetworkKeyUpdated = true;
             }
 
-            IgnoreError(keyManager.SetMasterKey(key->GetNetworkMasterKey()));
+            IgnoreError(keyManager.SetNetworkKey(key->GetNetworkKey()));
             break;
         }
 
@@ -593,8 +591,7 @@ Error Dataset::ApplyConfiguration(Instance &aInstance, bool *aIsMasterKeyUpdated
         case Tlv::kSecurityPolicy:
         {
             const SecurityPolicyTlv *securityPolicy = static_cast<const SecurityPolicyTlv *>(cur);
-            IgnoreError(keyManager.SetKeyRotation(securityPolicy->GetRotationTime()));
-            keyManager.SetSecurityPolicyFlags(securityPolicy->GetFlags());
+            keyManager.SetSecurityPolicy(securityPolicy->GetSecurityPolicy());
             break;
         }
 

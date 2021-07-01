@@ -28,17 +28,18 @@
 
 #include "srp_client.hpp"
 
+#if OPENTHREAD_CONFIG_SRP_CLIENT_ENABLE
+
 #include "common/code_utils.hpp"
 #include "common/debug.hpp"
 #include "common/instance.hpp"
-#include "common/locator-getters.hpp"
+#include "common/locator_getters.hpp"
 #include "common/logging.hpp"
+#include "common/numeric_limits.hpp"
 #include "common/random.hpp"
 #include "common/settings.hpp"
 #include "common/string.hpp"
 #include "thread/network_data_service.hpp"
-
-#if OPENTHREAD_CONFIG_SRP_CLIENT_ENABLE
 
 /**
  * @file
@@ -127,6 +128,16 @@ exit:
     return;
 }
 
+bool Client::Service::Matches(const Service &aOther) const
+{
+    // This method indicates whether or not two service entries match,
+    // i.e., have the same service and instance names. This is intended
+    // for use by `LinkedList::FindMatching()` to search within the
+    // `mServices` list.
+
+    return (strcmp(GetName(), aOther.GetName()) == 0) && (strcmp(GetInstanceName(), aOther.GetInstanceName()) == 0);
+}
+
 //---------------------------------------------------------------------
 // Client
 
@@ -140,6 +151,10 @@ Client::Client(Instance &aInstance)
 #if OPENTHREAD_CONFIG_SRP_CLIENT_AUTO_START_API_ENABLE
     , mAutoStartModeEnabled(kAutoStartDefaultMode)
     , mAutoStartDidSelectServer(false)
+    , mAutoStartIsUsingAnycastAddress(false)
+#endif
+#if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
+    , mServiceKeyRecordEnabled(false)
 #endif
     , mUpdateMessageId(0)
     , mRetryWaitInterval(kMinRetryWaitInterval)
@@ -152,6 +167,10 @@ Client::Client(Instance &aInstance)
 #if OPENTHREAD_CONFIG_SRP_CLIENT_AUTO_START_API_ENABLE
     , mAutoStartCallback(nullptr)
     , mAutoStartContext(nullptr)
+    , mServerSequenceNumber(0)
+#if OPENTHREAD_CONFIG_SRP_CLIENT_SWITCH_SERVER_ON_FAILURE
+    , mTimoutFailureCount(0)
+#endif
 #endif
     , mDomainName(kDefaultDomainName)
     , mTimer(aInstance, Client::HandleTimer)
@@ -200,7 +219,7 @@ exit:
     return error;
 }
 
-void Client::Stop(Requester aRequester)
+void Client::Stop(Requester aRequester, StopMode aMode)
 {
     // Change the state of host info and services so that they are
     // added/removed again once the client is started back. In the
@@ -232,14 +251,28 @@ void Client::Stop(Requester aRequester)
     ChangeHostAndServiceStates(kNewStateOnStop);
 
     IgnoreError(mSocket.Close());
+
     mShouldRemoveKeyLease = false;
     mTxFailureRetryCount  = 0;
-    ResetRetryWaitInterval();
+
+    if (aMode == kResetRetryInterval)
+    {
+        ResetRetryWaitInterval();
+    }
+
     SetState(kStateStopped);
 
 #if OPENTHREAD_CONFIG_SRP_CLIENT_AUTO_START_API_ENABLE
-    VerifyOrExit((aRequester == kRequesterAuto) && (mAutoStartCallback != nullptr));
-    mAutoStartCallback(nullptr, mAutoStartContext);
+#if OPENTHREAD_CONFIG_SRP_CLIENT_SWITCH_SERVER_ON_FAILURE
+    mTimoutFailureCount = 0;
+#endif
+
+    mAutoStartDidSelectServer = false;
+
+    if ((aRequester == kRequesterAuto) && (mAutoStartCallback != nullptr))
+    {
+        mAutoStartCallback(nullptr, mAutoStartContext);
+    }
 #endif
 
 exit:
@@ -298,7 +331,7 @@ void Client::HandleNotifierEvents(Events aEvents)
     }
 
 #if OPENTHREAD_CONFIG_SRP_CLIENT_AUTO_START_API_ENABLE
-    if (aEvents.Contains(kEventThreadNetdataChanged))
+    if (aEvents.ContainsAny(kEventThreadNetdataChanged | kEventThreadMeshLocalAddrChanged))
     {
         ProcessAutoStart();
     }
@@ -383,7 +416,7 @@ Error Client::AddService(Service &aService)
 {
     Error error;
 
-    VerifyOrExit(!mServices.Contains(aService), error = kErrorAlready);
+    VerifyOrExit(mServices.FindMatching(aService) == nullptr, error = kErrorAlready);
 
     SuccessOrExit(error = aService.Init());
     mServices.Push(aService);
@@ -430,6 +463,19 @@ void Client::UpdateServiceStateToRemove(Service &aService)
     {
         aService.SetState(kToRemove);
     }
+}
+
+Error Client::ClearService(Service &aService)
+{
+    Error error;
+
+    SuccessOrExit(error = mServices.Remove(aService));
+    aService.SetNext(nullptr);
+    aService.SetState(kRemoved);
+    UpdateState();
+
+exit:
+    return error;
 }
 
 Error Client::RemoveHostAndServices(bool aShouldRemoveKeyLease)
@@ -527,12 +573,36 @@ exit:
 
 void Client::ChangeHostAndServiceStates(const ItemState *aNewStates)
 {
+#if OPENTHREAD_CONFIG_SRP_CLIENT_AUTO_START_API_ENABLE && OPENTHREAD_CONFIG_SRP_CLIENT_SAVE_SELECTED_SERVER_ENABLE
+    ItemState oldHostState = mHostInfo.GetState();
+#endif
+
     mHostInfo.SetState(aNewStates[mHostInfo.GetState()]);
 
     for (Service *service = mServices.GetHead(); service != nullptr; service = service->GetNext())
     {
         service->SetState(aNewStates[service->GetState()]);
     }
+
+#if OPENTHREAD_CONFIG_SRP_CLIENT_AUTO_START_API_ENABLE && OPENTHREAD_CONFIG_SRP_CLIENT_SAVE_SELECTED_SERVER_ENABLE
+    if (mAutoStartModeEnabled && mAutoStartDidSelectServer && (oldHostState != kRegistered) &&
+        (mHostInfo.GetState() == kRegistered))
+    {
+        if (mAutoStartIsUsingAnycastAddress)
+        {
+            IgnoreError(Get<Settings>().Delete<Settings::SrpClientInfo>());
+        }
+        else
+        {
+            Settings::SrpClientInfo info;
+
+            info.SetServerAddress(GetServerAddress().GetAddress());
+            info.SetServerPort(GetServerAddress().GetPort());
+
+            IgnoreError(Get<Settings>().Save(info));
+        }
+    }
+#endif
 }
 
 void Client::InvokeCallback(Error aError) const
@@ -542,7 +612,6 @@ void Client::InvokeCallback(Error aError) const
 
 void Client::InvokeCallback(Error aError, const HostInfo &aHostInfo, const Service *aRemovedServices) const
 {
-    VerifyOrExit(GetState() != kStateStopped);
     VerifyOrExit(mCallback != nullptr);
     mCallback(aError, &aHostInfo, mServices.GetHead(), aRemovedServices, mCallbackContext);
 
@@ -706,7 +775,7 @@ Error Client::ReadOrGenerateKey(Crypto::Ecdsa::P256::KeyPair &aKeyPair)
 {
     Error error;
 
-    error = Get<Settings>().ReadSrpKey(aKeyPair);
+    error = Get<Settings>().Read<Settings::SrpEcdsaKey>(aKeyPair);
 
     if (error == kErrorNone)
     {
@@ -719,7 +788,7 @@ Error Client::ReadOrGenerateKey(Crypto::Ecdsa::P256::KeyPair &aKeyPair)
     }
 
     SuccessOrExit(error = aKeyPair.Generate());
-    IgnoreError(Get<Settings>().SaveSrpKey(aKeyPair));
+    IgnoreError(Get<Settings>().Save<Settings::SrpEcdsaKey>(aKeyPair));
 
 exit:
     return error;
@@ -810,16 +879,26 @@ Error Client::AppendServiceInstructions(Service &aService, Message &aMessage, In
     UpdateRecordLengthInMessage(rr, offset, aMessage);
     aInfo.mRecordCount++;
 
+#if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
+    if (mServiceKeyRecordEnabled)
+    {
+        // KEY RR is optional in "Service Description Instruction". It
+        // is added here under `REFERENCE_DEVICE` config and is intended
+        // for testing only.
+
+        SuccessOrExit(error = Dns::Name::AppendPointerLabel(instanceNameOffset, aMessage));
+        SuccessOrExit(error = AppendKeyRecord(aMessage, aInfo));
+    }
+#endif
+
 exit:
     return error;
 }
 
 Error Client::AppendHostDescriptionInstruction(Message &aMessage, Info &aInfo) const
 {
-    Error                          error = kErrorNone;
-    Dns::ResourceRecord            rr;
-    Dns::KeyRecord                 key;
-    Crypto::Ecdsa::P256::PublicKey publicKey;
+    Error               error = kErrorNone;
+    Dns::ResourceRecord rr;
 
     //----------------------------------
     // Host Description Instruction
@@ -847,6 +926,18 @@ Error Client::AppendHostDescriptionInstruction(Message &aMessage, Info &aInfo) c
     // KEY RR
 
     SuccessOrExit(error = AppendHostName(aMessage, aInfo));
+    SuccessOrExit(error = AppendKeyRecord(aMessage, aInfo));
+
+exit:
+    return error;
+}
+
+Error Client::AppendKeyRecord(Message &aMessage, Info &aInfo) const
+{
+    Error                          error;
+    Dns::KeyRecord                 key;
+    Crypto::Ecdsa::P256::PublicKey publicKey;
+
     key.Init();
     key.SetTtl(mLeaseInterval);
     key.SetFlags(Dns::KeyRecord::kAuthConfidPermitted, Dns::KeyRecord::kOwnerNonZone,
@@ -1064,6 +1155,10 @@ void Client::ProcessResponse(Message &aMessage)
 
     otLogInfoSrp("[client] Received response");
 
+#if OPENTHREAD_CONFIG_SRP_CLIENT_AUTO_START_API_ENABLE && OPENTHREAD_CONFIG_SRP_CLIENT_SWITCH_SERVER_ON_FAILURE
+    mTimoutFailureCount = 0;
+#endif
+
     error = Dns::Header::ResponseCodeToError(header.GetResponseCode());
 
     if (error != kErrorNone)
@@ -1086,6 +1181,27 @@ void Client::ProcessResponse(Message &aMessage)
         GrowRetryWaitInterval();
         SetState(kStateToRetry);
         InvokeCallback(error);
+
+#if OPENTHREAD_CONFIG_SRP_CLIENT_AUTO_START_API_ENABLE && OPENTHREAD_CONFIG_SRP_CLIENT_SWITCH_SERVER_ON_FAILURE
+        if ((error == kErrorDuplicated) || (error == kErrorSecurity))
+        {
+            // If the server rejects the update with specific errors
+            // (indicating duplicate name and/or security error), we
+            // try to switch the server (we check if another can be
+            // found in the Network Data).
+            //
+            // Note that this is done after invoking the callback and
+            // notifying the user of the error from server. This works
+            // correctly even if user makes changes from callback
+            // (e.g., calls SRP client APIs like `Stop` or disables
+            // auto-start), since we have a guard check at the top of
+            // `SelectNextServer()` to verify that client is still
+            // running and auto-start is enabled and selected the
+            // server.
+
+            SelectNextServer();
+        }
+#endif
         ExitNow(error = kErrorNone);
     }
 
@@ -1163,7 +1279,7 @@ void Client::ProcessResponse(Message &aMessage)
 exit:
     if (error != kErrorNone)
     {
-        otLogInfoSrp("[clinet] Failed to process response %s", ErrorToString(error));
+        otLogInfoSrp("[client] Failed to process response %s", ErrorToString(error));
     }
 }
 
@@ -1450,6 +1566,24 @@ void Client::HandleTimer(void)
         GrowRetryWaitInterval();
         SetState(kStateToUpdate);
         InvokeCallback(kErrorResponseTimeout);
+
+#if OPENTHREAD_CONFIG_SRP_CLIENT_AUTO_START_API_ENABLE && OPENTHREAD_CONFIG_SRP_CLIENT_SWITCH_SERVER_ON_FAILURE
+
+        // After certain number of back-to-back timeout failures, we try
+        // to switch the server. This is again done after invoking the
+        // callback. It works correctly due to the guard check at the
+        // top of `SelectNextServer()`.
+
+        if (mTimoutFailureCount < NumericLimits<uint8_t>::kMax)
+        {
+            mTimoutFailureCount++;
+        }
+
+        if (mTimoutFailureCount >= kMaxTimeoutFailuresToSwitchServer)
+        {
+            SelectNextServer();
+        }
+#endif
         break;
 
     case kStateUpdated:
@@ -1475,55 +1609,207 @@ exit:
 
 void Client::ProcessAutoStart(void)
 {
-    uint16_t                                numServers = 0;
-    NetworkData::Service::SrpServer::Info   selectedServer;
-    NetworkData::Service::SrpServer::Info   server;
-    NetworkData::Service::Manager::Iterator iterator;
+    Ip6::SockAddr                             serverSockAddr;
+    bool                                      serverIsAnycast = false;
+    NetworkData::Service::DnsSrpAnycast::Info anycastInfo;
+#if OPENTHREAD_CONFIG_SRP_CLIENT_SAVE_SELECTED_SERVER_ENABLE
+    Settings::SrpClientInfo savedInfo;
+    bool                    hasSavedServerInfo = false;
+#endif
 
     VerifyOrExit(mAutoStartModeEnabled);
 
-    // If the client is not running we check if there is any SRP sever
-    // info in Network Data and select one randomly and then start the
-    // client. If the client is already running with a server that was
-    // selected by the auto-start feature, we verify that the selected
-    // server is still present in the Network Data.
+    serverSockAddr.Clear();
+
+    // If the SRP client is not running and auto start mode is
+    // enabled, we check if we can find any SRP server info in the
+    // Thread Network Data. If it is already running and the server
+    // was chosen by the auto-start feature, then we ensure that the
+    // selected server is still present in the Network Data.
+    //
+    // Two types of "DNS/SRP Service" entries can be present in
+    // Network Data, "DNS/SRP Service Anycast Address" model and
+    // "DNS/SRP Service Unicast" model. The Anycast entries are
+    // preferred over the Unicast entries.
 
     VerifyOrExit(!IsRunning() || mAutoStartDidSelectServer);
 
-    while (Get<NetworkData::Service::Manager>().GetNextSrpServerInfo(iterator, server) == kErrorNone)
+    // Now `IsRunning()` implies `mAutoStartDidSelectServer`.
+
+#if OPENTHREAD_CONFIG_SRP_CLIENT_SAVE_SELECTED_SERVER_ENABLE
+    if (!IsRunning())
     {
-        numServers++;
+        hasSavedServerInfo = (Get<Settings>().Read(savedInfo) == kErrorNone);
+    }
+#endif
 
-        // Choose a server randomly (with uniform distribution) from
-        // the list of servers. As we iterate through server entries,
-        // with probability `1/numServers`, we choose to switch the
-        // current selected server with the new entry. This approach
-        // results in a uniform/same probability of selection among
-        // all server entries.
-
-        if ((numServers == 1) || (Random::NonCrypto::GetUint16InRange(0, numServers) == 0))
+    if (Get<NetworkData::Service::Manager>().FindPreferredDnsSrpAnycastInfo(anycastInfo) == kErrorNone)
+    {
+        if (IsRunning() && mAutoStartIsUsingAnycastAddress && (mServerSequenceNumber == anycastInfo.mSequenceNumber) &&
+            (GetServerAddress().GetAddress() == anycastInfo.mAnycastAddress))
         {
-            selectedServer = server;
+            // Client is already using the same anycast address.
+            ExitNow();
         }
 
-        if (IsRunning() && mAutoStartDidSelectServer && (GetServerAddress() == server.mSockAddr))
+        otLogInfoSrp("[client] Found anycast server %d", anycastInfo.mSequenceNumber);
+
+        serverSockAddr.SetAddress(anycastInfo.mAnycastAddress);
+        serverSockAddr.SetPort(kAnycastServerPort);
+        mServerSequenceNumber = anycastInfo.mSequenceNumber;
+        serverIsAnycast       = true;
+    }
+    else
+    {
+        uint16_t                                  numServers = 0;
+        NetworkData::Service::DnsSrpUnicast::Info unicastInfo;
+        NetworkData::Service::Manager::Iterator   iterator;
+
+        while (Get<NetworkData::Service::Manager>().GetNextDnsSrpUnicastInfo(iterator, unicastInfo) == kErrorNone)
         {
-            ExitNow();
+            if (IsRunning() && !mAutoStartIsUsingAnycastAddress && (GetServerAddress() == unicastInfo.mSockAddr))
+            {
+                ExitNow();
+            }
+
+#if OPENTHREAD_CONFIG_SRP_CLIENT_SAVE_SELECTED_SERVER_ENABLE
+            if (hasSavedServerInfo && (unicastInfo.mSockAddr.GetAddress() == savedInfo.GetServerAddress()) &&
+                (unicastInfo.mSockAddr.GetPort() == savedInfo.GetServerPort()))
+            {
+                // Stop the search if we see a match for the previously
+                // saved server info in the network data entries.
+
+                serverSockAddr  = unicastInfo.mSockAddr;
+                serverIsAnycast = false;
+                break;
+            }
+#endif
+
+            numServers++;
+
+            // Choose a server randomly (with uniform distribution) from
+            // the list of servers. As we iterate through server entries,
+            // with probability `1/numServers`, we choose to switch the
+            // current selected server with the new entry. This approach
+            // results in a uniform/same probability of selection among
+            // all server entries.
+
+            if ((numServers == 1) || (Random::NonCrypto::GetUint16InRange(0, numServers) == 0))
+            {
+                serverSockAddr  = unicastInfo.mSockAddr;
+                serverIsAnycast = false;
+            }
         }
     }
 
     if (IsRunning())
     {
-        otLogInfoSrp("[client] Server %s is no longer present in net data", GetServerAddress().ToString().AsCString());
-        Stop(kRequesterAuto);
+        Stop(kRequesterAuto, kResetRetryInterval);
     }
 
-    VerifyOrExit(numServers > 0);
-    IgnoreError(Start(selectedServer.mSockAddr, kRequesterAuto));
+    VerifyOrExit(!serverSockAddr.GetAddress().IsUnspecified());
+
+    mAutoStartIsUsingAnycastAddress = serverIsAnycast;
+    IgnoreError(Start(serverSockAddr, kRequesterAuto));
 
 exit:
     return;
 }
+
+#if OPENTHREAD_CONFIG_SRP_CLIENT_SWITCH_SERVER_ON_FAILURE
+void Client::SelectNextServer(void)
+{
+    // This method tries to find the next server info entry in the
+    // Network Data after the current one selected. If found, it
+    // restarts the client with the new server (keeping the retry wait
+    // interval as before).
+
+    Ip6::SockAddr serverSockAddr;
+    bool          selectNext = false;
+
+    serverSockAddr.Clear();
+
+    // Ensure that client is running, auto-start is enabled and
+    // auto-start selected the server and that host info is not yet
+    // registered (indicating that no service has yet been registered
+    // either).
+
+    VerifyOrExit(IsRunning() && mAutoStartModeEnabled && mAutoStartDidSelectServer);
+    VerifyOrExit((mHostInfo.GetState() == kAdding) || (mHostInfo.GetState() == kToAdd));
+
+    // We go through all entries to find the one matching the currently
+    // selected one, then set `selectNext` to `true` so to select the
+    // next one.
+
+    do
+    {
+        NetworkData::Service::DnsSrpAnycast::Info anycastInfo;
+        NetworkData::Service::DnsSrpUnicast::Info unicastInfo;
+        NetworkData::Service::Manager::Iterator   iterator;
+
+        while (Get<NetworkData::Service::Manager>().GetNextDnsSrpAnycastInfo(iterator, anycastInfo) == kErrorNone)
+        {
+            if (selectNext)
+            {
+                serverSockAddr.SetAddress(anycastInfo.mAnycastAddress);
+                serverSockAddr.SetPort(kAnycastServerPort);
+                mServerSequenceNumber           = anycastInfo.mSequenceNumber;
+                mAutoStartIsUsingAnycastAddress = true;
+                ExitNow();
+            }
+
+            if (mAutoStartIsUsingAnycastAddress && (GetServerAddress().GetAddress() == anycastInfo.mAnycastAddress) &&
+                (GetServerAddress().GetPort() == kAnycastServerPort))
+            {
+                selectNext = true;
+            }
+        }
+
+        iterator.Reset();
+
+        while (Get<NetworkData::Service::Manager>().GetNextDnsSrpUnicastInfo(iterator, unicastInfo) == kErrorNone)
+        {
+            if (selectNext)
+            {
+                serverSockAddr                  = unicastInfo.mSockAddr;
+                mAutoStartIsUsingAnycastAddress = false;
+                ExitNow();
+            }
+
+            if (GetServerAddress() == unicastInfo.mSockAddr)
+            {
+                selectNext = true;
+            }
+        }
+
+        // We loop back to handle the case where the current entry
+        // is the last one.
+
+    } while (selectNext);
+
+    // If we reach here it indicates we could not find the entry
+    // associated with currently selected server in the list. This
+    // situation is rather unlikely but can still happen if Network
+    // Data happens to be changed and the entry removed but
+    // the "changed" event from `Notifier` may have not yet been
+    // processed (note that events are emitted from their own
+    // tasklet). In such a case we keep `serverSockAddr` as empty.
+
+exit:
+    if (!serverSockAddr.GetAddress().IsUnspecified() && (GetServerAddress() != serverSockAddr))
+    {
+        // We specifically update `mHostInfo` to `kToAdd` state. This
+        // ensures that `Stop()` will keep it as kToAdd` and we detect
+        // that the host info has not been registered yet and allow the
+        // `SelectNextServer()` to happen again if the timeouts/failures
+        // continue to happen with the new server.
+
+        mHostInfo.SetState(kToAdd);
+        Stop(kRequesterAuto, kKeepRetryInterval);
+        IgnoreError(Start(serverSockAddr, kRequesterAuto));
+    }
+}
+#endif // OPENTHREAD_CONFIG_SRP_CLIENT_SWITCH_SERVER_ON_FAILURE
 
 #endif // OPENTHREAD_CONFIG_SRP_CLIENT_AUTO_START_API_ENABLE
 

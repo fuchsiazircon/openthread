@@ -378,35 +378,35 @@ otLinkModeConfig otThreadGetLinkMode(otInstance *aInstance);
 otError otThreadSetLinkMode(otInstance *aInstance, otLinkModeConfig aConfig);
 
 /**
- * Get the thrMasterKey.
+ * Get the thrNetworkKey.
  *
  * @param[in]   aInstance   A pointer to an OpenThread instance.
  *
- * @returns A pointer to a buffer containing the thrMasterKey.
+ * @returns A pointer to a buffer containing the thrNetworkKey.
  *
- * @sa otThreadSetMasterKey
+ * @sa otThreadSetNetworkKey
  *
  */
-const otMasterKey *otThreadGetMasterKey(otInstance *aInstance);
+const otNetworkKey *otThreadGetNetworkKey(otInstance *aInstance);
 
 /**
- * Set the thrMasterKey.
+ * Set the thrNetworkKey.
  *
  * This function succeeds only when Thread protocols are disabled.  A successful
  * call to this function invalidates the Active and Pending Operational Datasets in
  * non-volatile memory.
  *
  * @param[in]  aInstance   A pointer to an OpenThread instance.
- * @param[in]  aKey        A pointer to a buffer containing the thrMasterKey.
+ * @param[in]  aKey        A pointer to a buffer containing the thrNetworkKey.
  *
- * @retval OT_ERROR_NONE            Successfully set the thrMasterKey.
+ * @retval OT_ERROR_NONE            Successfully set the thrNetworkKey.
  * @retval OT_ERROR_INVALID_ARGS    If aKeyLength is larger than 16.
  * @retval OT_ERROR_INVALID_STATE   Thread protocols are enabled.
  *
- * @sa otThreadGetMasterKey
+ * @sa otThreadGetNetworkKey
  *
  */
-otError otThreadSetMasterKey(otInstance *aInstance, const otMasterKey *aKey);
+otError otThreadSetNetworkKey(otInstance *aInstance, const otNetworkKey *aKey);
 
 /**
  * This function returns a pointer to the Thread Routing Locator (RLOC) address.
@@ -465,6 +465,52 @@ otError otThreadSetMeshLocalPrefix(otInstance *aInstance, const otMeshLocalPrefi
  *
  */
 const otIp6Address *otThreadGetLinkLocalIp6Address(otInstance *aInstance);
+
+/**
+ * This function returns the Thread Link-Local All Thread Nodes multicast address.
+ *
+ * The address is a link-local Unicast Prefix-Based Multcast Address [RFC 3306], with:
+ *   - flgs set to 3 (P = 1 and T = 1)
+ *   - scop set to 2
+ *   - plen set to 64
+ *   - network prefix set to the Mesh Local Prefix
+ *   - group ID set to 1
+ *
+ * @param[in]  aInstance A pointer to an OpenThread instance.
+ *
+ * @returns A pointer to Thread Link-Local All Thread Nodes multicast address.
+ *
+ */
+const otIp6Address *otThreadGetLinkLocalAllThreadNodesMulticastAddress(otInstance *aInstance);
+
+/**
+ * This function returns the Thread Realm-Local All Thread Nodes multicast address.
+ *
+ * The address is a realm-local Unicast Prefix-Based Multcast Address [RFC 3306], with:
+ *   - flgs set to 3 (P = 1 and T = 1)
+ *   - scop set to 3
+ *   - plen set to 64
+ *   - network prefix set to the Mesh Local Prefix
+ *   - group ID set to 1
+ *
+ * @param[in]  aInstance A pointer to an OpenThread instance.
+ *
+ * @returns A pointer to Thread Realm-Local All Thread Nodes multicast address.
+ *
+ */
+const otIp6Address *otThreadGetRealmLocalAllThreadNodesMulticastAddress(otInstance *aInstance);
+
+/**
+ * This function retrieves the Service ALOC for given Service ID.
+ *
+ * @param[in]   aInstance     A pointer to an OpenThread instance.
+ * @param[in]   aServiceId    Service ID to get ALOC for.
+ * @param[out]  aServiceAloc  A pointer to output the Service ALOC. MUST NOT BE NULL.
+ *
+ * @retval OT_ERROR_NONE      Successfully retrieved the Service ALOC.
+ * @retval OT_ERROR_DETACHED  The Thread interface is not currently attached to a Thread Partition.
+ */
+otError otThreadGetServiceAloc(otInstance *aInstance, uint8_t aServiceId, otIp6Address *aServiceAloc);
 
 /**
  * Get the Thread Network Name.

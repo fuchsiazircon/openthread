@@ -34,13 +34,6 @@
 #include "cli_commissioner.hpp"
 
 #include "cli/cli.hpp"
-#include "utils/parse_cmdline.hpp"
-
-using ot::Utils::CmdLineParser::ParseAsHexString;
-using ot::Utils::CmdLineParser::ParseAsIp6Address;
-using ot::Utils::CmdLineParser::ParseAsUint16;
-using ot::Utils::CmdLineParser::ParseAsUint32;
-using ot::Utils::CmdLineParser::ParseAsUint8;
 
 #if OPENTHREAD_CONFIG_COMMISSIONER_ENABLE && OPENTHREAD_FTD
 
@@ -49,9 +42,8 @@ namespace Cli {
 
 constexpr Commissioner::Command Commissioner::sCommands[];
 
-otError Commissioner::ProcessHelp(uint8_t aArgsLength, char *aArgs[])
+otError Commissioner::ProcessHelp(Arg aArgs[])
 {
-    OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
 
     for (const Command &command : sCommands)
@@ -62,7 +54,7 @@ otError Commissioner::ProcessHelp(uint8_t aArgsLength, char *aArgs[])
     return OT_ERROR_NONE;
 }
 
-otError Commissioner::ProcessAnnounce(uint8_t aArgsLength, char *aArgs[])
+otError Commissioner::ProcessAnnounce(Arg aArgs[])
 {
     otError      error;
     uint32_t     mask;
@@ -70,20 +62,18 @@ otError Commissioner::ProcessAnnounce(uint8_t aArgsLength, char *aArgs[])
     uint16_t     period;
     otIp6Address address;
 
-    VerifyOrExit(aArgsLength > 4, error = OT_ERROR_INVALID_ARGS);
+    SuccessOrExit(error = aArgs[0].ParseAsUint32(mask));
+    SuccessOrExit(error = aArgs[1].ParseAsUint8(count));
+    SuccessOrExit(error = aArgs[2].ParseAsUint16(period));
+    SuccessOrExit(error = aArgs[3].ParseAsIp6Address(address));
 
-    SuccessOrExit(error = ParseAsUint32(aArgs[1], mask));
-    SuccessOrExit(error = ParseAsUint8(aArgs[2], count));
-    SuccessOrExit(error = ParseAsUint16(aArgs[3], period));
-    SuccessOrExit(error = ParseAsIp6Address(aArgs[4], address));
-
-    SuccessOrExit(error = otCommissionerAnnounceBegin(mInterpreter.mInstance, mask, count, period, &address));
+    error = otCommissionerAnnounceBegin(mInterpreter.mInstance, mask, count, period, &address);
 
 exit:
     return error;
 }
 
-otError Commissioner::ProcessEnergy(uint8_t aArgsLength, char *aArgs[])
+otError Commissioner::ProcessEnergy(Arg aArgs[])
 {
     otError      error;
     uint32_t     mask;
@@ -92,120 +82,121 @@ otError Commissioner::ProcessEnergy(uint8_t aArgsLength, char *aArgs[])
     uint16_t     scanDuration;
     otIp6Address address;
 
-    VerifyOrExit(aArgsLength > 5, error = OT_ERROR_INVALID_ARGS);
+    SuccessOrExit(error = aArgs[0].ParseAsUint32(mask));
+    SuccessOrExit(error = aArgs[1].ParseAsUint8(count));
+    SuccessOrExit(error = aArgs[2].ParseAsUint16(period));
+    SuccessOrExit(error = aArgs[3].ParseAsUint16(scanDuration));
+    SuccessOrExit(error = aArgs[4].ParseAsIp6Address(address));
 
-    SuccessOrExit(error = ParseAsUint32(aArgs[1], mask));
-    SuccessOrExit(error = ParseAsUint8(aArgs[2], count));
-    SuccessOrExit(error = ParseAsUint16(aArgs[3], period));
-    SuccessOrExit(error = ParseAsUint16(aArgs[4], scanDuration));
-    SuccessOrExit(error = ParseAsIp6Address(aArgs[5], address));
-
-    SuccessOrExit(error = otCommissionerEnergyScan(mInterpreter.mInstance, mask, count, period, scanDuration, &address,
-                                                   &Commissioner::HandleEnergyReport, this));
+    error = otCommissionerEnergyScan(mInterpreter.mInstance, mask, count, period, scanDuration, &address,
+                                     &Commissioner::HandleEnergyReport, this);
 
 exit:
     return error;
 }
 
-otError Commissioner::ProcessJoiner(uint8_t aArgsLength, char *aArgs[])
+otError Commissioner::ProcessJoiner(Arg aArgs[])
 {
-    otError             error;
+    otError             error = OT_ERROR_NONE;
     otExtAddress        addr;
     const otExtAddress *addrPtr = nullptr;
     otJoinerDiscerner   discerner;
 
-    VerifyOrExit(aArgsLength > 2, error = OT_ERROR_INVALID_ARGS);
+    VerifyOrExit(!aArgs[1].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
 
     memset(&discerner, 0, sizeof(discerner));
 
-    if (strcmp(aArgs[2], "*") == 0)
+    if (aArgs[1] == "*")
     {
         // Intentionally empty
     }
-    else if ((error = Interpreter::ParseJoinerDiscerner(aArgs[2], discerner)) == OT_ERROR_NOT_FOUND)
+    else
     {
-        SuccessOrExit(error = ParseAsHexString(aArgs[2], addr.m8));
-        addrPtr = &addr;
-    }
-    else if (error != OT_ERROR_NONE)
-    {
-        ExitNow();
+        error = Interpreter::ParseJoinerDiscerner(aArgs[1], discerner);
+
+        if (error == OT_ERROR_NOT_FOUND)
+        {
+            error   = aArgs[1].ParseAsHexString(addr.m8);
+            addrPtr = &addr;
+        }
+
+        SuccessOrExit(error);
     }
 
-    if (strcmp(aArgs[1], "add") == 0)
+    if (aArgs[0] == "add")
     {
-        VerifyOrExit(aArgsLength > 3, error = OT_ERROR_INVALID_ARGS);
-        // Timeout parameter is optional - if not specified, use default value.
         uint32_t timeout = kDefaultJoinerTimeout;
 
-        if (aArgsLength > 4)
+        VerifyOrExit(!aArgs[2].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
+
+        if (!aArgs[3].IsEmpty())
         {
-            SuccessOrExit(error = ParseAsUint32(aArgs[4], timeout));
+            SuccessOrExit(error = aArgs[3].ParseAsUint32(timeout));
         }
 
         if (discerner.mLength)
         {
-            SuccessOrExit(
-                error = otCommissionerAddJoinerWithDiscerner(mInterpreter.mInstance, &discerner, aArgs[3], timeout));
+            error = otCommissionerAddJoinerWithDiscerner(mInterpreter.mInstance, &discerner, aArgs[2].GetCString(),
+                                                         timeout);
         }
         else
         {
-            SuccessOrExit(error = otCommissionerAddJoiner(mInterpreter.mInstance, addrPtr, aArgs[3], timeout));
+            error = otCommissionerAddJoiner(mInterpreter.mInstance, addrPtr, aArgs[2].GetCString(), timeout);
         }
     }
-    else if (strcmp(aArgs[1], "remove") == 0)
+    else if (aArgs[0] == "remove")
     {
         if (discerner.mLength)
         {
-            SuccessOrExit(error = otCommissionerRemoveJoinerWithDiscerner(mInterpreter.mInstance, &discerner));
+            error = otCommissionerRemoveJoinerWithDiscerner(mInterpreter.mInstance, &discerner);
         }
         else
         {
-            SuccessOrExit(error = otCommissionerRemoveJoiner(mInterpreter.mInstance, addrPtr));
+            error = otCommissionerRemoveJoiner(mInterpreter.mInstance, addrPtr);
         }
     }
     else
     {
-        ExitNow(error = OT_ERROR_INVALID_ARGS);
+        error = OT_ERROR_INVALID_ARGS;
     }
 
 exit:
     return error;
 }
 
-otError Commissioner::ProcessMgmtGet(uint8_t aArgsLength, char *aArgs[])
+otError Commissioner::ProcessMgmtGet(Arg aArgs[])
 {
     otError error = OT_ERROR_NONE;
     uint8_t tlvs[32];
     uint8_t length = 0;
 
-    for (uint8_t index = 1; index < aArgsLength; index++)
+    for (; !aArgs->IsEmpty(); aArgs++)
     {
         VerifyOrExit(static_cast<size_t>(length) < sizeof(tlvs), error = OT_ERROR_NO_BUFS);
 
-        if (strcmp(aArgs[index], "locator") == 0)
+        if (*aArgs == "locator")
         {
             tlvs[length++] = OT_MESHCOP_TLV_BORDER_AGENT_RLOC;
         }
-        else if (strcmp(aArgs[index], "sessionid") == 0)
+        else if (*aArgs == "sessionid")
         {
             tlvs[length++] = OT_MESHCOP_TLV_COMM_SESSION_ID;
         }
-        else if (strcmp(aArgs[index], "steeringdata") == 0)
+        else if (*aArgs == "steeringdata")
         {
             tlvs[length++] = OT_MESHCOP_TLV_STEERING_DATA;
         }
-        else if (strcmp(aArgs[index], "joinerudpport") == 0)
+        else if (*aArgs == "joinerudpport")
         {
             tlvs[length++] = OT_MESHCOP_TLV_JOINER_UDP_PORT;
         }
-        else if (strcmp(aArgs[index], "-x") == 0)
+        else if (*aArgs == "-x")
         {
             uint16_t readLength;
 
-            VerifyOrExit(++index < aArgsLength, error = OT_ERROR_INVALID_ARGS);
+            aArgs++;
             readLength = static_cast<uint16_t>(sizeof(tlvs) - length);
-            SuccessOrExit(error = ParseAsHexString(aArgs[index], readLength, tlvs + length));
+            SuccessOrExit(error = aArgs->ParseAsHexString(readLength, tlvs + length));
             length += static_cast<uint8_t>(readLength);
         }
         else
@@ -214,60 +205,60 @@ otError Commissioner::ProcessMgmtGet(uint8_t aArgsLength, char *aArgs[])
         }
     }
 
-    SuccessOrExit(error = otCommissionerSendMgmtGet(mInterpreter.mInstance, tlvs, static_cast<uint8_t>(length)));
+    error = otCommissionerSendMgmtGet(mInterpreter.mInstance, tlvs, static_cast<uint8_t>(length));
 
 exit:
     return error;
 }
 
-otError Commissioner::ProcessMgmtSet(uint8_t aArgsLength, char *aArgs[])
+otError Commissioner::ProcessMgmtSet(Arg aArgs[])
 {
     otError                error;
     otCommissioningDataset dataset;
     uint8_t                tlvs[32];
     uint8_t                tlvsLength = 0;
 
-    VerifyOrExit(aArgsLength > 0, error = OT_ERROR_INVALID_ARGS);
+    VerifyOrExit(!aArgs[0].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
 
     memset(&dataset, 0, sizeof(dataset));
 
-    for (uint8_t index = 1; index < aArgsLength; index++)
+    for (; !aArgs->IsEmpty(); aArgs++)
     {
-        if (strcmp(aArgs[index], "locator") == 0)
+        if (*aArgs == "locator")
         {
-            VerifyOrExit(++index < aArgsLength, error = OT_ERROR_INVALID_ARGS);
+            aArgs++;
             dataset.mIsLocatorSet = true;
-            SuccessOrExit(error = ParseAsUint16(aArgs[index], dataset.mLocator));
+            SuccessOrExit(error = aArgs->ParseAsUint16(dataset.mLocator));
         }
-        else if (strcmp(aArgs[index], "sessionid") == 0)
+        else if (*aArgs == "sessionid")
         {
-            VerifyOrExit(++index < aArgsLength, error = OT_ERROR_INVALID_ARGS);
+            aArgs++;
             dataset.mIsSessionIdSet = true;
-            SuccessOrExit(error = ParseAsUint16(aArgs[index], dataset.mSessionId));
+            SuccessOrExit(error = aArgs->ParseAsUint16(dataset.mSessionId));
         }
-        else if (strcmp(aArgs[index], "steeringdata") == 0)
+        else if (*aArgs == "steeringdata")
         {
             uint16_t length;
 
-            VerifyOrExit(++index < aArgsLength, error = OT_ERROR_INVALID_ARGS);
+            aArgs++;
             dataset.mIsSteeringDataSet = true;
             length                     = sizeof(dataset.mSteeringData.m8);
-            SuccessOrExit(error = ParseAsHexString(aArgs[index], length, dataset.mSteeringData.m8));
+            SuccessOrExit(error = aArgs->ParseAsHexString(length, dataset.mSteeringData.m8));
             dataset.mSteeringData.mLength = static_cast<uint8_t>(length);
         }
-        else if (strcmp(aArgs[index], "joinerudpport") == 0)
+        else if (*aArgs == "joinerudpport")
         {
-            VerifyOrExit(++index < aArgsLength, error = OT_ERROR_INVALID_ARGS);
+            aArgs++;
             dataset.mIsJoinerUdpPortSet = true;
-            SuccessOrExit(error = ParseAsUint16(aArgs[index], dataset.mJoinerUdpPort));
+            SuccessOrExit(error = aArgs->ParseAsUint16(dataset.mJoinerUdpPort));
         }
-        else if (strcmp(aArgs[index], "-x") == 0)
+        else if (*aArgs == "-x")
         {
             uint16_t length;
 
-            VerifyOrExit(++index < aArgsLength, error = OT_ERROR_INVALID_ARGS);
+            aArgs++;
             length = sizeof(tlvs);
-            SuccessOrExit(error = ParseAsHexString(aArgs[index], length, tlvs));
+            SuccessOrExit(error = aArgs->ParseAsHexString(length, tlvs));
             tlvsLength = static_cast<uint8_t>(length);
         }
         else
@@ -276,40 +267,39 @@ otError Commissioner::ProcessMgmtSet(uint8_t aArgsLength, char *aArgs[])
         }
     }
 
-    SuccessOrExit(error = otCommissionerSendMgmtSet(mInterpreter.mInstance, &dataset, tlvs, tlvsLength));
+    error = otCommissionerSendMgmtSet(mInterpreter.mInstance, &dataset, tlvs, tlvsLength);
 
 exit:
     return error;
 }
 
-otError Commissioner::ProcessPanId(uint8_t aArgsLength, char *aArgs[])
+otError Commissioner::ProcessPanId(Arg aArgs[])
 {
     otError      error;
     uint16_t     panId;
     uint32_t     mask;
     otIp6Address address;
 
-    VerifyOrExit(aArgsLength > 3, error = OT_ERROR_INVALID_ARGS);
+    SuccessOrExit(error = aArgs[0].ParseAsUint16(panId));
+    SuccessOrExit(error = aArgs[1].ParseAsUint32(mask));
+    SuccessOrExit(error = aArgs[2].ParseAsIp6Address(address));
 
-    SuccessOrExit(error = ParseAsUint16(aArgs[1], panId));
-    SuccessOrExit(error = ParseAsUint32(aArgs[2], mask));
-    SuccessOrExit(error = ParseAsIp6Address(aArgs[3], address));
-
-    SuccessOrExit(error = otCommissionerPanIdQuery(mInterpreter.mInstance, panId, mask, &address,
-                                                   &Commissioner::HandlePanIdConflict, this));
+    error = otCommissionerPanIdQuery(mInterpreter.mInstance, panId, mask, &address, &Commissioner::HandlePanIdConflict,
+                                     this);
 
 exit:
     return error;
 }
 
-otError Commissioner::ProcessProvisioningUrl(uint8_t aArgsLength, char *aArgs[])
+otError Commissioner::ProcessProvisioningUrl(Arg aArgs[])
 {
-    return otCommissionerSetProvisioningUrl(mInterpreter.mInstance, (aArgsLength > 1) ? aArgs[1] : nullptr);
+    // If aArgs[0] is empty, `GetCString() will return `nullptr`
+    /// which will correctly clear the provisioning URL.
+    return otCommissionerSetProvisioningUrl(mInterpreter.mInstance, aArgs[0].GetCString());
 }
 
-otError Commissioner::ProcessSessionId(uint8_t aArgsLength, char *aArgs[])
+otError Commissioner::ProcessSessionId(Arg aArgs[])
 {
-    OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
 
     mInterpreter.OutputLine("%d", otCommissionerGetSessionId(mInterpreter.mInstance));
@@ -317,9 +307,8 @@ otError Commissioner::ProcessSessionId(uint8_t aArgsLength, char *aArgs[])
     return OT_ERROR_NONE;
 }
 
-otError Commissioner::ProcessStart(uint8_t aArgsLength, char *aArgs[])
+otError Commissioner::ProcessStart(Arg aArgs[])
 {
-    OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
 
     return otCommissionerStart(mInterpreter.mInstance, &Commissioner::HandleStateChanged,
@@ -399,17 +388,15 @@ void Commissioner::HandleJoinerEvent(otCommissionerJoinerEvent aEvent,
     mInterpreter.OutputLine("");
 }
 
-otError Commissioner::ProcessStop(uint8_t aArgsLength, char *aArgs[])
+otError Commissioner::ProcessStop(Arg aArgs[])
 {
-    OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
 
     return otCommissionerStop(mInterpreter.mInstance);
 }
 
-otError Commissioner::ProcessState(uint8_t aArgsLength, char *aArgs[])
+otError Commissioner::ProcessState(Arg aArgs[])
 {
-    OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
 
     mInterpreter.OutputLine(StateToString(otCommissionerGetState(mInterpreter.mInstance)));
@@ -417,17 +404,21 @@ otError Commissioner::ProcessState(uint8_t aArgsLength, char *aArgs[])
     return OT_ERROR_NONE;
 }
 
-otError Commissioner::Process(uint8_t aArgsLength, char *aArgs[])
+otError Commissioner::Process(Arg aArgs[])
 {
     otError        error = OT_ERROR_INVALID_COMMAND;
     const Command *command;
 
-    VerifyOrExit(aArgsLength != 0, IgnoreError(ProcessHelp(0, nullptr)));
+    if (aArgs[0].IsEmpty())
+    {
+        IgnoreError(ProcessHelp(aArgs));
+        ExitNow();
+    }
 
-    command = Utils::LookupTable::Find(aArgs[0], sCommands);
+    command = Utils::LookupTable::Find(aArgs[0].GetCString(), sCommands);
     VerifyOrExit(command != nullptr);
 
-    error = (this->*command->mHandler)(aArgsLength, aArgs);
+    error = (this->*command->mHandler)(aArgs + 1);
 
 exit:
     return error;

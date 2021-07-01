@@ -79,7 +79,7 @@ public:
         kExtendedPanId           = OT_MESHCOP_TLV_EXTPANID,                 ///< Extended PAN ID TLV
         kNetworkName             = OT_MESHCOP_TLV_NETWORKNAME,              ///< Network Name TLV
         kPskc                    = OT_MESHCOP_TLV_PSKC,                     ///< PSKc TLV
-        kNetworkMasterKey        = OT_MESHCOP_TLV_MASTERKEY,                ///< Network Master Key TLV
+        kNetworkKey              = OT_MESHCOP_TLV_NETWORKKEY,               ///< Network Network Key TLV
         kNetworkKeySequence      = OT_MESHCOP_TLV_NETWORK_KEY_SEQUENCE,     ///< Network Key Sequence TLV
         kMeshLocalPrefix         = OT_MESHCOP_TLV_MESHLOCALPREFIX,          ///< Mesh Local Prefix TLV
         kSteeringData            = OT_MESHCOP_TLV_STEERING_DATA,            ///< Steering Data TLV
@@ -581,11 +581,11 @@ private:
 } OT_TOOL_PACKED_END;
 
 /**
- * This class implements Network Master Key TLV generation and parsing.
+ * This class implements Network Network Key TLV generation and parsing.
  *
  */
 OT_TOOL_PACKED_BEGIN
-class NetworkMasterKeyTlv : public Tlv, public SimpleTlvInfo<Tlv::kNetworkMasterKey, MasterKey>
+class NetworkKeyTlv : public Tlv, public SimpleTlvInfo<Tlv::kNetworkKey, NetworkKey>
 {
 public:
     /**
@@ -594,7 +594,7 @@ public:
      */
     void Init(void)
     {
-        SetType(kNetworkMasterKey);
+        SetType(kNetworkKey);
         SetLength(sizeof(*this) - sizeof(Tlv));
     }
 
@@ -608,23 +608,23 @@ public:
     bool IsValid(void) const { return GetLength() >= sizeof(*this) - sizeof(Tlv); }
 
     /**
-     * This method returns the Network Master Key value.
+     * This method returns the Network Network Key value.
      *
-     * @returns The Network Master Key value.
+     * @returns The Network Network Key value.
      *
      */
-    const MasterKey &GetNetworkMasterKey(void) const { return mNetworkMasterKey; }
+    const NetworkKey &GetNetworkKey(void) const { return mNetworkKey; }
 
     /**
-     * This method sets the Network Master Key value.
+     * This method sets the Network Network Key value.
      *
-     * @param[in]  aMasterKey  The Network Master Key.
+     * @param[in]  aNetworkKey  The Network Network Key.
      *
      */
-    void SetNetworkMasterKey(const MasterKey &aMasterKey) { mNetworkMasterKey = aMasterKey; }
+    void SetNetworkKey(const NetworkKey &aNetworkKey) { mNetworkKey = aNetworkKey; }
 
 private:
-    MasterKey mNetworkMasterKey;
+    NetworkKey mNetworkKey;
 } OT_TOOL_PACKED_END;
 
 /**
@@ -971,52 +971,41 @@ public:
      * @retval FALSE  If the TLV does not appear to be well-formed.
      *
      */
-    bool IsValid(void) const { return GetLength() >= sizeof(*this) - sizeof(Tlv); }
+    bool IsValid(void) const;
 
     /**
-     * This method returns the Rotation Time value.
+     * This method returns the Security Policy.
      *
-     * @returns The Rotation Time value.
+     * @returns  The Security Policy.
      *
      */
-    uint16_t GetRotationTime(void) const { return HostSwap16(mRotationTime); }
+    SecurityPolicy GetSecurityPolicy(void) const;
 
     /**
-     * This method sets the Rotation Time value.
+     * This method sets the Security Policy.
      *
-     * @param[in]  aRotationTime  The Rotation Time value.
-     *
-     */
-    void SetRotationTime(uint16_t aRotationTime) { mRotationTime = HostSwap16(aRotationTime); }
-
-    enum
-    {
-        kObtainMasterKeyFlag      = OT_SECURITY_POLICY_OBTAIN_MASTER_KEY,     ///< Obtaining the Master Key
-        kNativeCommissioningFlag  = OT_SECURITY_POLICY_NATIVE_COMMISSIONING,  ///< Native Commissioning
-        kRoutersFlag              = OT_SECURITY_POLICY_ROUTERS,               ///< Routers enabled
-        kExternalCommissionerFlag = OT_SECURITY_POLICY_EXTERNAL_COMMISSIONER, ///< External Commissioner allowed
-        kBeaconsFlag              = OT_SECURITY_POLICY_BEACONS,               ///< Beacons enabled
-    };
-
-    /**
-     * This method returns the Flags value.
-     *
-     * @returns The Flags value.
+     * @param[in]  aSecurityPolicy  The Security Policy which will be set.
      *
      */
-    uint8_t GetFlags(void) const { return mFlags; }
-
-    /**
-     * This method sets the Flags value.
-     *
-     * @param[in]  aFlags  The Flags value.
-     *
-     */
-    void SetFlags(uint8_t aFlags) { mFlags = aFlags; }
+    void SetSecurityPolicy(const SecurityPolicy &aSecurityPolicy);
 
 private:
+    enum : uint8_t
+    {
+        kThread11FlagsLength = 1, ///< The Thread 1.1 Security Policy Flags length.
+        kThread12FlagsLength = 2, ///< The Thread 1.2 Security Policy Flags length.
+    };
+
+    void     SetRotationTime(uint16_t aRotationTime) { mRotationTime = HostSwap16(aRotationTime); }
+    uint16_t GetRotationTime(void) const { return HostSwap16(mRotationTime); }
+    uint8_t  GetFlagsLength(void) const { return GetLength() - sizeof(mRotationTime); }
+
     uint16_t mRotationTime;
-    uint8_t  mFlags;
+#if OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2
+    uint8_t mFlags[kThread12FlagsLength];
+#else
+    uint8_t mFlags[kThread11FlagsLength];
+#endif
 } OT_TOOL_PACKED_END;
 
 /**

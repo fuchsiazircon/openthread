@@ -124,6 +124,7 @@ SOURCES_COMMON                                  = \
     api/dataset_updater_api.cpp                   \
     api/diags_api.cpp                             \
     api/dns_api.cpp                               \
+    api/dns_server_api.cpp                        \
     api/entropy_api.cpp                           \
     api/error_api.cpp                             \
     api/heap_api.cpp                              \
@@ -147,8 +148,10 @@ SOURCES_COMMON                                  = \
     api/server_api.cpp                            \
     api/sntp_api.cpp                              \
     api/srp_client_api.cpp                        \
+    api/srp_client_buffers_api.cpp                \
     api/srp_server_api.cpp                        \
     api/tasklet_api.cpp                           \
+    api/tcp_api.cpp                               \
     api/thread_api.cpp                            \
     api/thread_ftd_api.cpp                        \
     api/udp_api.cpp                               \
@@ -166,6 +169,7 @@ SOURCES_COMMON                                  = \
     coap/coap_secure.cpp                          \
     common/crc16.cpp                              \
     common/error.cpp                              \
+    common/heap_string.cpp                        \
     common/instance.cpp                           \
     common/logging.cpp                            \
     common/message.cpp                            \
@@ -222,16 +226,19 @@ SOURCES_COMMON                                  = \
     net/dns_types.cpp                             \
     net/dnssd_server.cpp                          \
     net/icmp6.cpp                                 \
+    net/ip4_address.cpp                           \
     net/ip6.cpp                                   \
     net/ip6_address.cpp                           \
     net/ip6_filter.cpp                            \
     net/ip6_headers.cpp                           \
     net/ip6_mpl.cpp                               \
+    net/nd_agent.cpp                              \
     net/netif.cpp                                 \
     net/sntp_client.cpp                           \
     net/socket.cpp                                \
     net/srp_client.cpp                            \
     net/srp_server.cpp                            \
+    net/tcp6.cpp                                  \
     net/udp6.cpp                                  \
     radio/radio.cpp                               \
     radio/radio_callbacks.cpp                     \
@@ -266,6 +273,8 @@ SOURCES_COMMON                                  = \
     thread/network_data_local.cpp                 \
     thread/network_data_notifier.cpp              \
     thread/network_data_service.cpp               \
+    thread/network_data_tlvs.cpp                  \
+    thread/network_data_types.cpp                 \
     thread/network_diagnostic.cpp                 \
     thread/panid_query_server.cpp                 \
     thread/radio_selector.cpp                     \
@@ -287,6 +296,7 @@ SOURCES_COMMON                                  = \
     utils/parse_cmdline.cpp                       \
     utils/ping_sender.cpp                         \
     utils/slaac_address.cpp                       \
+    utils/srp_client_buffers.cpp                  \
     $(NULL)
 
 EXTRA_DIST                                 = \
@@ -377,11 +387,12 @@ HEADERS_COMMON                                  = \
     common/equatable.hpp                          \
     common/error.hpp                              \
     common/extension.hpp                          \
+    common/heap_string.hpp                        \
     common/instance.hpp                           \
     common/iterator_utils.hpp                     \
     common/linked_list.hpp                        \
-    common/locator-getters.hpp                    \
     common/locator.hpp                            \
+    common/locator_getters.hpp                    \
     common/logging.hpp                            \
     common/message.hpp                            \
     common/new.hpp                                \
@@ -392,6 +403,7 @@ HEADERS_COMMON                                  = \
     common/random.hpp                             \
     common/random_manager.hpp                     \
     common/settings.hpp                           \
+    common/settings_driver.hpp                    \
     common/string.hpp                             \
     common/tasklet.hpp                            \
     common/time.hpp                               \
@@ -476,17 +488,19 @@ HEADERS_COMMON                                  = \
     net/dns_types.hpp                             \
     net/dnssd_server.hpp                          \
     net/icmp6.hpp                                 \
+    net/ip4_address.hpp                           \
     net/ip6.hpp                                   \
     net/ip6_address.hpp                           \
     net/ip6_filter.hpp                            \
     net/ip6_headers.hpp                           \
     net/ip6_mpl.hpp                               \
+    net/nd_agent.hpp                              \
     net/netif.hpp                                 \
     net/sntp_client.hpp                           \
     net/socket.hpp                                \
     net/srp_client.hpp                            \
     net/srp_server.hpp                            \
-    net/tcp.hpp                                   \
+    net/tcp6.hpp                                  \
     net/udp6.hpp                                  \
     openthread-core-config.h                      \
     radio/max_power_table.hpp                     \
@@ -525,6 +539,7 @@ HEADERS_COMMON                                  = \
     thread/network_data_notifier.hpp              \
     thread/network_data_service.hpp               \
     thread/network_data_tlvs.hpp                  \
+    thread/network_data_types.hpp                 \
     thread/network_diagnostic.hpp                 \
     thread/network_diagnostic_tlvs.hpp            \
     thread/panid_query_server.hpp                 \
@@ -548,6 +563,7 @@ HEADERS_COMMON                                  = \
     utils/parse_cmdline.hpp                       \
     utils/ping_sender.hpp                         \
     utils/slaac_address.hpp                       \
+    utils/srp_client_buffers.hpp                  \
     $(NULL)
 
 noinst_HEADERS                             = \

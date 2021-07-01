@@ -38,20 +38,13 @@
 #include <string.h>
 
 #include "cli/cli.hpp"
-#include "utils/parse_cmdline.hpp"
-
-using ot::Utils::CmdLineParser::ParseAsBool;
-using ot::Utils::CmdLineParser::ParseAsHexString;
-using ot::Utils::CmdLineParser::ParseAsIp6Address;
-using ot::Utils::CmdLineParser::ParseAsUint16;
-using ot::Utils::CmdLineParser::ParseAsUint32;
 
 namespace ot {
 namespace Cli {
 
 constexpr SrpClient::Command SrpClient::sCommands[];
 
-template <uint16_t kDestSize> static otError CopyString(char (&aDestination)[kDestSize], const char *aSource)
+static otError CopyString(char *aDest, uint16_t aDestSize, const char *aSource)
 {
     // Copies a string from `aSource` to `aDestination` (char array),
     // verifying that the string fits in the destination array.
@@ -59,8 +52,8 @@ template <uint16_t kDestSize> static otError CopyString(char (&aDestination)[kDe
     otError error = OT_ERROR_NONE;
     size_t  len   = strlen(aSource);
 
-    VerifyOrExit(len + 1 <= kDestSize, error = OT_ERROR_INVALID_ARGS);
-    memcpy(aDestination, aSource, len + 1);
+    VerifyOrExit(len + 1 <= aDestSize, error = OT_ERROR_INVALID_ARGS);
+    memcpy(aDest, aSource, len + 1);
 
 exit:
     return error;
@@ -70,27 +63,24 @@ SrpClient::SrpClient(Interpreter &aInterpreter)
     : mInterpreter(aInterpreter)
     , mCallbackEnabled(false)
 {
-    for (Service &service : mServicePool)
-    {
-        service.MarkAsNotInUse();
-    }
-
-    memset(mHostAddresses, 0, sizeof(mHostAddresses));
-
     otSrpClientSetCallback(mInterpreter.mInstance, SrpClient::HandleCallback, this);
 }
 
-otError SrpClient::Process(uint8_t aArgsLength, char *aArgs[])
+otError SrpClient::Process(Arg aArgs[])
 {
     otError        error = OT_ERROR_INVALID_COMMAND;
     const Command *command;
 
-    VerifyOrExit(aArgsLength != 0, IgnoreError(ProcessHelp(0, nullptr)));
+    if (aArgs[0].IsEmpty())
+    {
+        IgnoreError(ProcessHelp(aArgs));
+        ExitNow();
+    }
 
-    command = Utils::LookupTable::Find(aArgs[0], sCommands);
+    command = Utils::LookupTable::Find(aArgs[0].GetCString(), sCommands);
     VerifyOrExit(command != nullptr);
 
-    error = (this->*command->mHandler)(aArgsLength - 1, aArgs + 1);
+    error = (this->*command->mHandler)(aArgs + 1);
 
 exit:
     return error;
@@ -98,29 +88,26 @@ exit:
 
 #if OPENTHREAD_CONFIG_SRP_CLIENT_AUTO_START_API_ENABLE
 
-otError SrpClient::ProcessAutoStart(uint8_t aArgsLength, char *aArgs[])
+otError SrpClient::ProcessAutoStart(Arg aArgs[])
 {
     otError error = OT_ERROR_NONE;
+    bool    enable;
 
-    if (aArgsLength == 0)
+    if (aArgs[0].IsEmpty())
     {
         mInterpreter.OutputEnabledDisabledStatus(otSrpClientIsAutoStartModeEnabled(mInterpreter.mInstance));
         ExitNow();
     }
 
-    VerifyOrExit(aArgsLength == 1, error = OT_ERROR_INVALID_ARGS);
+    SuccessOrExit(error = Interpreter::ParseEnableOrDisable(aArgs[0], enable));
 
-    if (strcmp(aArgs[0], "enable") == 0)
+    if (enable)
     {
         otSrpClientEnableAutoStartMode(mInterpreter.mInstance, /* aCallback */ nullptr, /* aContext */ nullptr);
     }
-    else if (strcmp(aArgs[0], "disable") == 0)
-    {
-        otSrpClientDisableAutoStartMode(mInterpreter.mInstance);
-    }
     else
     {
-        error = OT_ERROR_INVALID_COMMAND;
+        otSrpClientDisableAutoStartMode(mInterpreter.mInstance);
     }
 
 exit:
@@ -129,38 +116,24 @@ exit:
 
 #endif // OPENTHREAD_CONFIG_SRP_CLIENT_AUTO_START_API_ENABLE
 
-otError SrpClient::ProcessCallback(uint8_t aArgsLength, char *aArgs[])
+otError SrpClient::ProcessCallback(Arg aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
-    if (aArgsLength == 0)
+    if (aArgs[0].IsEmpty())
     {
         mInterpreter.OutputEnabledDisabledStatus(mCallbackEnabled);
         ExitNow();
     }
 
-    VerifyOrExit(aArgsLength == 1, error = OT_ERROR_INVALID_ARGS);
-
-    if (strcmp(aArgs[0], "enable") == 0)
-    {
-        mCallbackEnabled = true;
-    }
-    else if (strcmp(aArgs[0], "disable") == 0)
-    {
-        mCallbackEnabled = false;
-    }
-    else
-    {
-        error = OT_ERROR_INVALID_ARGS;
-    }
+    error = Interpreter::ParseEnableOrDisable(aArgs[0], mCallbackEnabled);
 
 exit:
     return error;
 }
 
-otError SrpClient::ProcessHelp(uint8_t aArgsLength, char *aArgs[])
+otError SrpClient::ProcessHelp(Arg aArgs[])
 {
-    OT_UNUSED_VARIABLE(aArgsLength);
     OT_UNUSED_VARIABLE(aArgs);
 
     for (const Command &command : sCommands)
@@ -171,39 +144,56 @@ otError SrpClient::ProcessHelp(uint8_t aArgsLength, char *aArgs[])
     return OT_ERROR_NONE;
 }
 
-otError SrpClient::ProcessHost(uint8_t aArgsLength, char *aArgs[])
+otError SrpClient::ProcessHost(Arg aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
-    if (aArgsLength == 0)
+    if (aArgs[0].IsEmpty())
     {
         OutputHostInfo(0, *otSrpClientGetHostInfo(mInterpreter.mInstance));
         ExitNow();
     }
 
-    if (strcmp(aArgs[0], "name") == 0)
+    if (aArgs[0] == "name")
     {
-        if (aArgsLength == 1)
+        if (aArgs[1].IsEmpty())
         {
             const char *name = otSrpClientGetHostInfo(mInterpreter.mInstance)->mName;
             mInterpreter.OutputLine("%s", (name != nullptr) ? name : "(null)");
         }
         else
         {
-            VerifyOrExit(aArgsLength == 2, error = OT_ERROR_INVALID_ARGS);
-            SuccessOrExit(error = CopyString(mHostName, aArgs[1]));
-            error = otSrpClientSetHostName(mInterpreter.mInstance, mHostName);
+            uint16_t len;
+            uint16_t size;
+            char *   hostName;
+
+            VerifyOrExit(aArgs[2].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
+            hostName = otSrpClientBuffersGetHostNameString(mInterpreter.mInstance, &size);
+
+            len = aArgs[1].GetLength();
+            VerifyOrExit(len + 1 <= size, error = OT_ERROR_INVALID_ARGS);
+
+            // We first make sure we can set the name, and if so
+            // we copy it to the persisted string buffer and set
+            // the host name again now with the persisted buffer.
+            // This ensures that we do not overwrite a previous
+            // buffer with a host name that cannot be set.
+
+            SuccessOrExit(error = otSrpClientSetHostName(mInterpreter.mInstance, aArgs[1].GetCString()));
+            memcpy(hostName, aArgs[1].GetCString(), len + 1);
+
+            IgnoreError(otSrpClientSetHostName(mInterpreter.mInstance, hostName));
         }
     }
-    else if (strcmp(aArgs[0], "state") == 0)
+    else if (aArgs[0] == "state")
     {
-        VerifyOrExit(aArgsLength == 1, error = OT_ERROR_INVALID_ARGS);
+        VerifyOrExit(aArgs[1].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
         mInterpreter.OutputLine("%s",
                                 otSrpClientItemStateToString(otSrpClientGetHostInfo(mInterpreter.mInstance)->mState));
     }
-    else if (strcmp(aArgs[0], "address") == 0)
+    else if (aArgs[0] == "address")
     {
-        if (aArgsLength == 1)
+        if (aArgs[1].IsEmpty())
         {
             const otSrpClientHostInfo *hostInfo = otSrpClientGetHostInfo(mInterpreter.mInstance);
 
@@ -215,47 +205,54 @@ otError SrpClient::ProcessHost(uint8_t aArgsLength, char *aArgs[])
         }
         else
         {
-            uint8_t      numAddresses;
-            otIp6Address addresses[kMaxHostAddresses];
+            uint8_t       numAddresses = 0;
+            otIp6Address  addresses[kMaxHostAddresses];
+            uint8_t       arrayLength;
+            otIp6Address *hostAddressArray;
 
-            numAddresses = 0;
-            memset(addresses, 0, sizeof(addresses));
+            hostAddressArray = otSrpClientBuffersGetHostAddressesArray(mInterpreter.mInstance, &arrayLength);
 
-            while (aArgsLength > 1)
+            // We first make sure we can set the addresses, and if so
+            // we copy the address list into the persisted address array
+            // and set it again. This ensures that we do not overwrite
+            // a previous list before we know it is safe to set/change
+            // the address list.
+
+            if (arrayLength > kMaxHostAddresses)
             {
-                VerifyOrExit(numAddresses < kMaxHostAddresses, error = OT_ERROR_NO_BUFS);
-                aArgsLength--;
-                aArgs++;
-                SuccessOrExit(error = ParseAsIp6Address(aArgs[0], addresses[numAddresses++]));
+                arrayLength = kMaxHostAddresses;
             }
 
-            VerifyOrExit(numAddresses > 0, error = OT_ERROR_INVALID_ARGS);
-            memcpy(mHostAddresses, addresses, sizeof(addresses));
+            for (Arg *arg = &aArgs[1]; !arg->IsEmpty(); arg++)
+            {
+                VerifyOrExit(numAddresses < arrayLength, error = OT_ERROR_NO_BUFS);
+                SuccessOrExit(error = arg->ParseAsIp6Address(addresses[numAddresses]));
+                numAddresses++;
+            }
 
-            error = otSrpClientSetHostAddresses(mInterpreter.mInstance, mHostAddresses, numAddresses);
+            SuccessOrExit(error = otSrpClientSetHostAddresses(mInterpreter.mInstance, addresses, numAddresses));
+
+            memcpy(hostAddressArray, addresses, numAddresses * sizeof(hostAddressArray[0]));
+            IgnoreError(otSrpClientSetHostAddresses(mInterpreter.mInstance, hostAddressArray, numAddresses));
         }
     }
-    else if (strcmp(aArgs[0], "remove") == 0)
+    else if (aArgs[0] == "remove")
     {
         bool removeKeyLease = false;
 
-        if (aArgsLength > 1)
+        if (!aArgs[1].IsEmpty())
         {
-            VerifyOrExit(aArgsLength == 2, error = OT_ERROR_INVALID_ARGS);
-            SuccessOrExit(error = ParseAsBool(aArgs[1], removeKeyLease));
+            SuccessOrExit(error = aArgs[1].ParseAsBool(removeKeyLease));
+            VerifyOrExit(aArgs[2].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
         }
 
         error = otSrpClientRemoveHostAndServices(mInterpreter.mInstance, removeKeyLease);
     }
-    else if (strcmp(aArgs[0], "clear") == 0)
+    else if (aArgs[0] == "clear")
     {
-        VerifyOrExit(aArgsLength == 1, error = OT_ERROR_INVALID_ARGS);
+        VerifyOrExit(aArgs[1].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
         otSrpClientClearHostAndServices(mInterpreter.mInstance);
-
-        for (Service &poolEntry : mServicePool)
-        {
-            poolEntry.MarkAsNotInUse();
-        }
+        otSrpClientBuffersFreeAllServices(mInterpreter.mInstance);
     }
     else
     {
@@ -266,65 +263,38 @@ exit:
     return error;
 }
 
-otError SrpClient::ProcessLeaseInterval(uint8_t aArgsLength, char *aArgs[])
+otError SrpClient::ProcessLeaseInterval(Arg aArgs[])
 {
-    otError  error = OT_ERROR_NONE;
-    uint32_t interval;
-
-    if (aArgsLength == 0)
-    {
-        mInterpreter.OutputLine("%u", otSrpClientGetLeaseInterval(mInterpreter.mInstance));
-        ExitNow();
-    }
-
-    VerifyOrExit(aArgsLength == 1, error = OT_ERROR_INVALID_ARGS);
-    SuccessOrExit(error = ParseAsUint32(aArgs[0], interval));
-    otSrpClientSetLeaseInterval(mInterpreter.mInstance, interval);
-
-exit:
-    return error;
+    return mInterpreter.ProcessGetSet(aArgs, otSrpClientGetLeaseInterval, otSrpClientSetLeaseInterval);
 }
 
-otError SrpClient::ProcessKeyLeaseInterval(uint8_t aArgsLength, char *aArgs[])
+otError SrpClient::ProcessKeyLeaseInterval(Arg aArgs[])
 {
-    otError  error = OT_ERROR_NONE;
-    uint32_t interval;
-
-    if (aArgsLength == 0)
-    {
-        mInterpreter.OutputLine("%u", otSrpClientGetKeyLeaseInterval(mInterpreter.mInstance));
-        ExitNow();
-    }
-
-    VerifyOrExit(aArgsLength == 1, error = OT_ERROR_INVALID_ARGS);
-    SuccessOrExit(error = ParseAsUint32(aArgs[0], interval));
-    otSrpClientSetKeyLeaseInterval(mInterpreter.mInstance, interval);
-
-exit:
-    return error;
+    return mInterpreter.ProcessGetSet(aArgs, otSrpClientGetKeyLeaseInterval, otSrpClientSetKeyLeaseInterval);
 }
 
-otError SrpClient::ProcessServer(uint8_t aArgsLength, char *aArgs[])
+otError SrpClient::ProcessServer(Arg aArgs[])
 {
     otError           error          = OT_ERROR_NONE;
     const otSockAddr *serverSockAddr = otSrpClientGetServerAddress(mInterpreter.mInstance);
 
-    if (aArgsLength == 0)
+    if (aArgs[0].IsEmpty())
     {
-        mInterpreter.OutputFormat("[");
-        mInterpreter.OutputIp6Address(serverSockAddr->mAddress);
-        mInterpreter.OutputLine("]:%u", serverSockAddr->mPort);
+        char string[OT_IP6_SOCK_ADDR_STRING_SIZE];
+
+        otIp6SockAddrToString(serverSockAddr, string, sizeof(string));
+        mInterpreter.OutputLine(string);
         ExitNow();
     }
 
-    VerifyOrExit(aArgsLength == 1, error = OT_ERROR_INVALID_ARGS);
+    VerifyOrExit(aArgs[1].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
 
-    if (strcmp(aArgs[0], "address") == 0)
+    if (aArgs[0] == "address")
     {
         mInterpreter.OutputIp6Address(serverSockAddr->mAddress);
         mInterpreter.OutputLine("");
     }
-    else if (strcmp(aArgs[0], "port") == 0)
+    else if (aArgs[0] == "port")
     {
         mInterpreter.OutputLine("%u", serverSockAddr->mPort);
     }
@@ -337,101 +307,138 @@ exit:
     return error;
 }
 
-otError SrpClient::ProcessService(uint8_t aArgsLength, char *aArgs[])
+otError SrpClient::ProcessService(Arg aArgs[])
 {
     otError error = OT_ERROR_NONE;
+    bool    isRemove;
 
-    if (aArgsLength == 0)
+    if (aArgs[0].IsEmpty())
     {
         OutputServiceList(0, otSrpClientGetServices(mInterpreter.mInstance));
         ExitNow();
     }
 
-    if (strcmp(aArgs[0], "add") == 0)
+    if (aArgs[0] == "add")
     {
-        // `add` <instance-name> <service-name> <port> [priority] [weight] [txt]
+        error = ProcessServiceAdd(aArgs);
+    }
+    else if ((isRemove = (aArgs[0] == "remove")) || (aArgs[0] == "clear"))
+    {
+        // `remove`|`clear` <instance-name> <service-name>
 
-        Service *entry = nullptr;
+        const otSrpClientService *service;
 
-        VerifyOrExit(4 <= aArgsLength && aArgsLength <= 7, error = OT_ERROR_INVALID_ARGS);
+        VerifyOrExit(!aArgs[2].IsEmpty() && aArgs[3].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
 
-        for (Service &poolEntry : mServicePool)
+        for (service = otSrpClientGetServices(mInterpreter.mInstance); service != nullptr; service = service->mNext)
         {
-            if (!poolEntry.IsInUse())
+            if ((aArgs[1] == service->mInstanceName) && (aArgs[2] == service->mName))
             {
-                entry = &poolEntry;
                 break;
             }
         }
 
-        VerifyOrExit(entry != nullptr, error = OT_ERROR_NO_BUFS);
+        VerifyOrExit(service != nullptr, error = OT_ERROR_NOT_FOUND);
 
-        memset(&entry->mService, 0, sizeof(entry->mService));
-
-        SuccessOrExit(error = CopyString(entry->mInstanceName, aArgs[1]));
-        entry->mService.mInstanceName = entry->mInstanceName;
-
-        SuccessOrExit(error = CopyString(entry->mServiceName, aArgs[2]));
-        entry->mService.mName = entry->mServiceName;
-
-        SuccessOrExit(error = ParseAsUint16(aArgs[3], entry->mService.mPort));
-
-        if (aArgsLength >= 5)
+        if (isRemove)
         {
-            SuccessOrExit(error = ParseAsUint16(aArgs[4], entry->mService.mPriority));
+            error = otSrpClientRemoveService(mInterpreter.mInstance, const_cast<otSrpClientService *>(service));
         }
-
-        if (aArgsLength >= 6)
+        else
         {
-            SuccessOrExit(error = ParseAsUint16(aArgs[5], entry->mService.mWeight));
-        }
+            SuccessOrExit(
+                error = otSrpClientClearService(mInterpreter.mInstance, const_cast<otSrpClientService *>(service)));
 
-        if (aArgsLength >= 7)
-        {
-            entry->mService.mNumTxtEntries = 1;
-            entry->mService.mTxtEntries    = &entry->mTxtEntry;
-            entry->mTxtEntry.mKey          = nullptr; // Treat `mValue` as an already encoded TXT-DATA
-            entry->mTxtEntry.mValue        = entry->mTxtBuffer;
-            entry->mTxtEntry.mValueLength  = sizeof(entry->mTxtBuffer);
-
-            SuccessOrExit(error = ParseAsHexString(aArgs[6], entry->mTxtEntry.mValueLength, entry->mTxtBuffer));
-        }
-
-        error = otSrpClientAddService(mInterpreter.mInstance, &entry->mService);
-
-        if (error != OT_ERROR_NONE)
-        {
-            entry->MarkAsNotInUse();
+            otSrpClientBuffersFreeService(mInterpreter.mInstance, reinterpret_cast<otSrpClientBuffersServiceEntry *>(
+                                                                      const_cast<otSrpClientService *>(service)));
         }
     }
-    else if (strcmp(aArgs[0], "remove") == 0)
+#if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
+    else if (aArgs[0] == "key")
     {
-        // `remove` <instance-name> <service-name>
+        // `key [enable/disable]`
 
-        Service *entry = nullptr;
+        bool enable;
 
-        VerifyOrExit(aArgsLength == 3, error = OT_ERROR_INVALID_ARGS);
-
-        for (Service &poolEntry : mServicePool)
+        if (aArgs[1].IsEmpty())
         {
-            if (poolEntry.IsInUse() && (strcmp(aArgs[1], poolEntry.mInstanceName) == 0) &&
-                (strcmp(aArgs[2], poolEntry.mServiceName) == 0))
-            {
-                entry = &poolEntry;
-                break;
-            }
+            mInterpreter.OutputEnabledDisabledStatus(otSrpClientIsServiceKeyRecordEnabled(mInterpreter.mInstance));
+            ExitNow();
         }
 
-        VerifyOrExit(entry != nullptr, error = OT_ERROR_NOT_FOUND);
-
-        error = otSrpClientRemoveService(mInterpreter.mInstance, &entry->mService);
+        SuccessOrExit(error = Interpreter::ParseEnableOrDisable(aArgs[1], enable));
+        VerifyOrExit(aArgs[2].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
+        otSrpClientSetServiceKeyRecordEnabled(mInterpreter.mInstance, enable);
     }
+#endif // OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
     else
     {
         error = OT_ERROR_INVALID_COMMAND;
     }
 
 exit:
+    return error;
+}
+
+otError SrpClient::ProcessServiceAdd(Arg aArgs[])
+{
+    // `add` <instance-name> <service-name> <port> [priority] [weight] [txt]
+
+    otSrpClientBuffersServiceEntry *entry = nullptr;
+    uint16_t                        size;
+    char *                          string;
+    otError                         error;
+
+    entry = otSrpClientBuffersAllocateService(mInterpreter.mInstance);
+
+    VerifyOrExit(entry != nullptr, error = OT_ERROR_NO_BUFS);
+
+    SuccessOrExit(error = aArgs[3].ParseAsUint16(entry->mService.mPort));
+
+    // Successfully parsing aArgs[3] indicates that aArgs[1] and
+    // aArgs[2] are also non-empty.
+
+    string = otSrpClientBuffersGetServiceEntryInstanceNameString(entry, &size);
+    SuccessOrExit(error = CopyString(string, size, aArgs[1].GetCString()));
+
+    string = otSrpClientBuffersGetServiceEntryServiceNameString(entry, &size);
+    SuccessOrExit(error = CopyString(string, size, aArgs[2].GetCString()));
+
+    if (!aArgs[4].IsEmpty())
+    {
+        SuccessOrExit(error = aArgs[4].ParseAsUint16(entry->mService.mPriority));
+    }
+
+    if (!aArgs[5].IsEmpty())
+    {
+        SuccessOrExit(error = aArgs[5].ParseAsUint16(entry->mService.mWeight));
+    }
+
+    if (!aArgs[6].IsEmpty())
+    {
+        uint8_t *txtBuffer;
+
+        txtBuffer                     = otSrpClientBuffersGetServiceEntryTxtBuffer(entry, &size);
+        entry->mTxtEntry.mValueLength = size;
+
+        SuccessOrExit(error = aArgs[6].ParseAsHexString(entry->mTxtEntry.mValueLength, txtBuffer));
+        VerifyOrExit(aArgs[7].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
+    }
+    else
+    {
+        entry->mService.mNumTxtEntries = 0;
+    }
+
+    SuccessOrExit(error = otSrpClientAddService(mInterpreter.mInstance, &entry->mService));
+
+    entry = nullptr;
+
+exit:
+    if (entry != nullptr)
+    {
+        otSrpClientBuffersFreeService(mInterpreter.mInstance, entry);
+    }
+
     return error;
 }
 
@@ -479,15 +486,14 @@ void SrpClient::OutputService(uint8_t aIndentSize, const otSrpClientService &aSe
                             aService.mPort, aService.mPriority, aService.mWeight);
 }
 
-otError SrpClient::ProcessStart(uint8_t aArgsLength, char *aArgs[])
+otError SrpClient::ProcessStart(Arg aArgs[])
 {
     otError    error = OT_ERROR_NONE;
     otSockAddr serverSockAddr;
 
-    VerifyOrExit(aArgsLength == 2, error = OT_ERROR_INVALID_ARGS);
-
-    SuccessOrExit(error = ParseAsIp6Address(aArgs[0], serverSockAddr.mAddress));
-    SuccessOrExit(error = ParseAsUint16(aArgs[1], serverSockAddr.mPort));
+    SuccessOrExit(error = aArgs[0].ParseAsIp6Address(serverSockAddr.mAddress));
+    SuccessOrExit(error = aArgs[1].ParseAsUint16(serverSockAddr.mPort));
+    VerifyOrExit(aArgs[2].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
 
     error = otSrpClientStart(mInterpreter.mInstance, &serverSockAddr);
 
@@ -495,13 +501,11 @@ exit:
     return error;
 }
 
-otError SrpClient::ProcessState(uint8_t aArgsLength, char *aArgs[])
+otError SrpClient::ProcessState(Arg aArgs[])
 {
-    OT_UNUSED_VARIABLE(aArgs);
-
     otError error = OT_ERROR_NONE;
 
-    VerifyOrExit(aArgsLength == 0, error = OT_ERROR_INVALID_ARGS);
+    VerifyOrExit(aArgs[0].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
 
     mInterpreter.OutputEnabledDisabledStatus(otSrpClientIsRunning(mInterpreter.mInstance));
 
@@ -509,13 +513,11 @@ exit:
     return error;
 }
 
-otError SrpClient::ProcessStop(uint8_t aArgsLength, char *aArgs[])
+otError SrpClient::ProcessStop(Arg aArgs[])
 {
-    OT_UNUSED_VARIABLE(aArgs);
-
     otError error = OT_ERROR_NONE;
 
-    VerifyOrExit(aArgsLength == 0, error = OT_ERROR_INVALID_ARGS);
+    VerifyOrExit(aArgs[0].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
     otSrpClientStop(mInterpreter.mInstance);
 
 exit:
@@ -554,21 +556,14 @@ void SrpClient::HandleCallback(otError                    aError,
         }
     }
 
-    // Go through removed services and mark the corresponding entry in
-    // `mServicePool` as "not in use".
+    // Go through removed services and free all removed services
 
     for (const otSrpClientService *service = aRemovedServices; service != nullptr; service = next)
     {
         next = service->mNext;
 
-        for (Service &poolEntry : mServicePool)
-        {
-            if (service == &poolEntry.mService)
-            {
-                poolEntry.MarkAsNotInUse();
-                break;
-            }
-        }
+        otSrpClientBuffersFreeService(mInterpreter.mInstance, reinterpret_cast<otSrpClientBuffersServiceEntry *>(
+                                                                  const_cast<otSrpClientService *>(service)));
     }
 }
 

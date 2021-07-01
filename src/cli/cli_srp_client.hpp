@@ -37,9 +37,11 @@
 #include "openthread-core-config.h"
 
 #include <openthread/srp_client.h>
+#include <openthread/srp_client_buffers.h>
 
 #include "cli/cli_config.h"
 #include "utils/lookup_table.hpp"
+#include "utils/parse_cmdline.hpp"
 
 #if OPENTHREAD_CONFIG_SRP_CLIENT_ENABLE
 
@@ -55,6 +57,8 @@ class Interpreter;
 class SrpClient
 {
 public:
+    typedef Utils::CmdLineParser::Arg Arg;
+
     /**
      * Constructor
      *
@@ -66,51 +70,36 @@ public:
     /**
      * This method interprets a list of CLI arguments.
      *
-     * @param[in]  aArgsLength  The number of elements in @p aArgs.
-     * @param[in]  aArgs        A pointer to an array of command line arguments.
+     * @param[in]  aArgs        A pointer an array of command line arguments.
      *
      */
-    otError Process(uint8_t aArgsLength, char *aArgs[]);
+    otError Process(Arg aArgs[]);
 
 private:
     enum : uint8_t
     {
-        kMaxServices      = OPENTHREAD_CONFIG_CLI_SRP_CLIENT_MAX_SERVICES,
-        kMaxHostAddresses = OPENTHREAD_CONFIG_CLI_SRP_CLIENT_MAX_HOST_ADDRESSES,
-        kNameSize         = 64,
-        kTxtSize          = 255,
+        kMaxHostAddresses = OPENTHREAD_CONFIG_SRP_CLIENT_BUFFERS_MAX_HOST_ADDRESSES,
         kIndentSize       = 4,
-    };
-
-    struct Service
-    {
-        void MarkAsNotInUse(void) { mService.mNext = &mService; }
-        bool IsInUse(void) const { return (mService.mNext != &mService); }
-
-        otSrpClientService mService;
-        otDnsTxtEntry      mTxtEntry;
-        char               mInstanceName[kNameSize];
-        char               mServiceName[kNameSize];
-        uint8_t            mTxtBuffer[kTxtSize];
     };
 
     struct Command
     {
         const char *mName;
-        otError (SrpClient::*mHandler)(uint8_t aArgsLength, char *aArgs[]);
+        otError (SrpClient::*mHandler)(Arg aArgs[]);
     };
 
-    otError ProcessAutoStart(uint8_t aArgsLength, char *aArgs[]);
-    otError ProcessCallback(uint8_t aArgsLength, char *aArgs[]);
-    otError ProcessHelp(uint8_t aArgsLength, char *aArgs[]);
-    otError ProcessHost(uint8_t aArgsLength, char *aArgs[]);
-    otError ProcessLeaseInterval(uint8_t aArgsLength, char *aArgs[]);
-    otError ProcessKeyLeaseInterval(uint8_t aArgsLength, char *aArgs[]);
-    otError ProcessServer(uint8_t aArgsLength, char *aArgs[]);
-    otError ProcessService(uint8_t aArgsLength, char *aArgs[]);
-    otError ProcessStart(uint8_t aArgsLength, char *aArgs[]);
-    otError ProcessState(uint8_t aArgsLength, char *aArgs[]);
-    otError ProcessStop(uint8_t aArgsLength, char *aArgs[]);
+    otError ProcessAutoStart(Arg aArgs[]);
+    otError ProcessCallback(Arg aArgs[]);
+    otError ProcessHelp(Arg aArgs[]);
+    otError ProcessHost(Arg aArgs[]);
+    otError ProcessLeaseInterval(Arg aArgs[]);
+    otError ProcessKeyLeaseInterval(Arg aArgs[]);
+    otError ProcessServer(Arg aArgs[]);
+    otError ProcessService(Arg aArgs[]);
+    otError ProcessServiceAdd(Arg aArgs[]);
+    otError ProcessStart(Arg aArgs[]);
+    otError ProcessState(Arg aArgs[]);
+    otError ProcessStop(Arg aArgs[]);
 
     void OutputHostInfo(uint8_t aIndentSize, const otSrpClientHostInfo &aHostInfo);
     void OutputServiceList(uint8_t aIndentSize, const otSrpClientService *aServices);
@@ -144,9 +133,6 @@ private:
 
     Interpreter &mInterpreter;
     bool         mCallbackEnabled;
-    char         mHostName[kNameSize];
-    otIp6Address mHostAddresses[kMaxHostAddresses];
-    Service      mServicePool[kMaxServices];
 };
 
 } // namespace Cli

@@ -36,7 +36,7 @@
 #include <openthread/udp.h>
 
 #include "common/instance.hpp"
-#include "common/locator-getters.hpp"
+#include "common/locator_getters.hpp"
 #include "common/new.hpp"
 #include "net/udp6.hpp"
 
@@ -54,6 +54,13 @@ otError otUdpOpen(otInstance *aInstance, otUdpSocket *aSocket, otUdpReceive aCal
     Instance &instance = *static_cast<Instance *>(aInstance);
 
     return instance.Get<Ip6::Udp>().Open(*static_cast<Ip6::Udp::SocketHandle *>(aSocket), aCallback, aContext);
+}
+
+bool otUdpIsOpen(otInstance *aInstance, const otUdpSocket *aSocket)
+{
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Ip6::Udp>().IsOpen(*static_cast<const Ip6::Udp::SocketHandle *>(aSocket));
 }
 
 otError otUdpClose(otInstance *aInstance, otUdpSocket *aSocket)
@@ -146,4 +153,11 @@ otError otUdpSendDatagram(otInstance *aInstance, otMessage *aMessage, otMessageI
 
     return instance.Get<Ip6::Udp>().SendDatagram(*static_cast<ot::Message *>(aMessage),
                                                  *static_cast<Ip6::MessageInfo *>(aMessageInfo), Ip6::kProtoUdp);
+}
+
+bool otUdpIsPortInUse(otInstance *aInstance, uint16_t port)
+{
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Ip6::Udp>().IsPortInUse(port);
 }

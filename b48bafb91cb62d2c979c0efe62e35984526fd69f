@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "500316fe_a8650351",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2021-07-01T05:02:41Z",
+      "side": 1,
+      "message": "Adding a version file to support soft transition across other petals.",
+      "revId": "b48bafb91cb62d2c979c0efe62e35984526fd69f",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

@@ -36,7 +36,7 @@
 #include "common/code_utils.hpp"
 #include "common/encoding.hpp"
 #include "common/instance.hpp"
-#include "common/locator-getters.hpp"
+#include "common/locator_getters.hpp"
 #include "common/timer.hpp"
 #include "crypto/hkdf_sha256.hpp"
 #include "thread/mle_router.hpp"
@@ -56,6 +56,116 @@ const uint8_t KeyManager::kTrelInfoString[] = {'T', 'h', 'r', 'e', 'a', 'd', 'O'
                                                'r', 'I', 'n', 'f', 'r', 'a', 'K', 'e', 'y'};
 #endif
 
+void SecurityPolicy::SetToDefault(void)
+{
+    mRotationTime = kDefaultKeyRotationTime;
+    SetToDefaultFlags();
+}
+
+void SecurityPolicy::SetToDefaultFlags(void)
+{
+    mObtainNetworkKeyEnabled        = true;
+    mNativeCommissioningEnabled     = true;
+    mRoutersEnabled                 = true;
+    mExternalCommissioningEnabled   = true;
+    mBeaconsEnabled                 = true;
+    mCommercialCommissioningEnabled = false;
+    mAutonomousEnrollmentEnabled    = false;
+    mNetworkKeyProvisioningEnabled  = false;
+    mTobleLinkEnabled               = true;
+    mNonCcmRoutersEnabled           = false;
+    mVersionThresholdForRouting     = 0;
+}
+
+void SecurityPolicy::SetFlags(const uint8_t *aFlags, uint8_t aFlagsLength)
+{
+    OT_ASSERT(aFlagsLength > 0);
+
+    SetToDefaultFlags();
+
+    mObtainNetworkKeyEnabled        = aFlags[0] & kObtainNetworkKeyMask;
+    mNativeCommissioningEnabled     = aFlags[0] & kNativeCommissioningMask;
+    mRoutersEnabled                 = aFlags[0] & kRoutersMask;
+    mExternalCommissioningEnabled   = aFlags[0] & kExternalCommissioningMask;
+    mBeaconsEnabled                 = aFlags[0] & kBeaconsMask;
+    mCommercialCommissioningEnabled = (aFlags[0] & kCommercialCommissioningMask) == 0;
+    mAutonomousEnrollmentEnabled    = (aFlags[0] & kAutonomousEnrollmentMask) == 0;
+    mNetworkKeyProvisioningEnabled  = (aFlags[0] & kNetworkKeyProvisioningMask) == 0;
+
+    VerifyOrExit(aFlagsLength > sizeof(aFlags[0]));
+    mTobleLinkEnabled           = aFlags[1] & kTobleLinkMask;
+    mNonCcmRoutersEnabled       = (aFlags[1] & kNonCcmRoutersMask) == 0;
+    mVersionThresholdForRouting = aFlags[1] & kVersionThresholdForRoutingMask;
+
+exit:
+    return;
+}
+
+void SecurityPolicy::GetFlags(uint8_t *aFlags, uint8_t aFlagsLength) const
+{
+    OT_ASSERT(aFlagsLength > 0);
+
+    memset(aFlags, 0, aFlagsLength);
+
+    if (mObtainNetworkKeyEnabled)
+    {
+        aFlags[0] |= kObtainNetworkKeyMask;
+    }
+
+    if (mNativeCommissioningEnabled)
+    {
+        aFlags[0] |= kNativeCommissioningMask;
+    }
+
+    if (mRoutersEnabled)
+    {
+        aFlags[0] |= kRoutersMask;
+    }
+
+    if (mExternalCommissioningEnabled)
+    {
+        aFlags[0] |= kExternalCommissioningMask;
+    }
+
+    if (mBeaconsEnabled)
+    {
+        aFlags[0] |= kBeaconsMask;
+    }
+
+    if (!mCommercialCommissioningEnabled)
+    {
+        aFlags[0] |= kCommercialCommissioningMask;
+    }
+
+    if (!mAutonomousEnrollmentEnabled)
+    {
+        aFlags[0] |= kAutonomousEnrollmentMask;
+    }
+
+    if (!mNetworkKeyProvisioningEnabled)
+    {
+        aFlags[0] |= kNetworkKeyProvisioningMask;
+    }
+
+    VerifyOrExit(aFlagsLength > sizeof(aFlags[0]));
+
+    if (mTobleLinkEnabled)
+    {
+        aFlags[1] |= kTobleLinkMask;
+    }
+
+    if (!mNonCcmRoutersEnabled)
+    {
+        aFlags[1] |= kNonCcmRoutersMask;
+    }
+
+    aFlags[1] |= kReservedMask;
+    aFlags[1] |= mVersionThresholdForRouting;
+
+exit:
+    return;
+}
+
 KeyManager::KeyManager(Instance &aInstance)
     : InstanceLocator(aInstance)
     , mKeySequence(0)
@@ -63,15 +173,13 @@ KeyManager::KeyManager(Instance &aInstance)
     , mStoredMacFrameCounter(0)
     , mStoredMleFrameCounter(0)
     , mHoursSinceKeyRotation(0)
-    , mKeyRotationTime(kDefaultKeyRotationTime)
     , mKeySwitchGuardTime(kDefaultKeySwitchGuardTime)
     , mKeySwitchGuardEnabled(false)
     , mKeyRotationTimer(aInstance, KeyManager::HandleKeyRotationTimer)
     , mKekFrameCounter(0)
-    , mSecurityPolicyFlags(kDefaultSecurityPolicyFlags)
     , mIsPskcSet(false)
 {
-    Error error = mMasterKey.GenerateRandom();
+    Error error = mNetworkKey.GenerateRandom();
 
     OT_ASSERT(error == kErrorNone);
     OT_UNUSED_VARIABLE(error);
@@ -99,12 +207,12 @@ void KeyManager::SetPskc(const Pskc &aPskc)
 }
 #endif // OPENTHREAD_MTD || OPENTHREAD_FTD
 
-Error KeyManager::SetMasterKey(const MasterKey &aKey)
+Error KeyManager::SetNetworkKey(const NetworkKey &aKey)
 {
     Error   error = kErrorNone;
     Router *parent;
 
-    SuccessOrExit(Get<Notifier>().Update(mMasterKey, aKey, kEventMasterKeyChanged));
+    SuccessOrExit(Get<Notifier>().Update(mNetworkKey, aKey, kEventNetworkKeyChanged));
     Get<Notifier>().Signal(kEventThreadKeySeqCounterChanged);
     mKeySequence = 0;
     UpdateKeyMaterial();
@@ -145,7 +253,7 @@ void KeyManager::ComputeKeys(uint32_t aKeySequence, HashKeys &aHashKeys)
     Crypto::HmacSha256 hmac;
     uint8_t            keySequenceBytes[sizeof(uint32_t)];
 
-    hmac.Start(mMasterKey.m8, sizeof(mMasterKey.m8));
+    hmac.Start(mNetworkKey.m8, sizeof(mNetworkKey.m8));
 
     Encoding::BigEndian::WriteUint32(aKeySequence, keySequenceBytes);
     hmac.Update(keySequenceBytes);
@@ -163,7 +271,7 @@ void KeyManager::ComputeTrelKey(uint32_t aKeySequence, Mac::Key &aTrelKey)
     Encoding::BigEndian::WriteUint32(aKeySequence, salt);
     memcpy(salt + sizeof(uint32_t), kHkdfExtractSaltString, sizeof(kHkdfExtractSaltString));
 
-    hkdf.Extract(salt, sizeof(salt), mMasterKey.m8, sizeof(MasterKey));
+    hkdf.Extract(salt, sizeof(salt), mNetworkKey.m8, sizeof(NetworkKey));
     hkdf.Expand(kTrelInfoString, sizeof(kTrelInfoString), aTrelKey.m8, sizeof(Mac::Key));
 }
 #endif
@@ -298,21 +406,11 @@ void KeyManager::SetKek(const uint8_t *aKek)
     mKekFrameCounter = 0;
 }
 
-Error KeyManager::SetKeyRotation(uint32_t aKeyRotation)
+void KeyManager::SetSecurityPolicy(const SecurityPolicy &aSecurityPolicy)
 {
-    Error result = kErrorNone;
+    OT_ASSERT(aSecurityPolicy.mRotationTime >= SecurityPolicy::kMinKeyRotationTime);
 
-    VerifyOrExit(aKeyRotation >= static_cast<uint32_t>(kMinKeyRotationTime), result = kErrorInvalidArgs);
-
-    mKeyRotationTime = aKeyRotation;
-
-exit:
-    return result;
-}
-
-void KeyManager::SetSecurityPolicyFlags(uint8_t aSecurityPolicyFlags)
-{
-    IgnoreError(Get<Notifier>().Update(mSecurityPolicyFlags, aSecurityPolicyFlags, kEventSecurityPolicyChanged));
+    IgnoreError(Get<Notifier>().Update(mSecurityPolicy, aSecurityPolicy, kEventSecurityPolicyChanged));
 }
 
 void KeyManager::StartKeyRotationTimer(void)
@@ -339,7 +437,7 @@ void KeyManager::HandleKeyRotationTimer(void)
 
     mKeyRotationTimer.StartAt(mKeyRotationTimer.GetFireTime(), kOneHourIntervalInMsec);
 
-    if (mHoursSinceKeyRotation >= mKeyRotationTime)
+    if (mHoursSinceKeyRotation >= mSecurityPolicy.mRotationTime)
     {
         SetCurrentKeySequence(mKeySequence + 1);
     }

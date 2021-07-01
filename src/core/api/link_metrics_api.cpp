@@ -33,14 +33,14 @@
 
 #include "openthread-core-config.h"
 
+#if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE || OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
+
 #include <openthread/link_metrics.h>
 
 #include "common/instance.hpp"
 #include "net/ip6_address.hpp"
 
 using namespace ot;
-
-#if OPENTHREAD_CONFIG_MLE_LINK_METRICS_ENABLE
 
 otError otLinkMetricsQuery(otInstance *                aInstance,
                            const otIp6Address *        aDestination,
@@ -74,6 +74,7 @@ otError otLinkMetricsConfigForwardTrackingSeries(otInstance *                   
         static_cast<const Ip6::Address &>(*aDestination), aSeriesId, aSeriesFlags, aLinkMetricsFlags);
 }
 
+#if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE
 otError otLinkMetricsConfigEnhAckProbing(otInstance *                               aInstance,
                                          const otIp6Address *                       aDestination,
                                          const otLinkMetricsEnhAckFlags             aEnhAckFlags,
@@ -104,5 +105,6 @@ otError otLinkMetricsSendLinkProbe(otInstance *        aInstance,
     return static_cast<Instance *>(aInstance)->Get<LinkMetrics>().SendLinkProbe(
         static_cast<const Ip6::Address &>(*aDestination), aSeriesId, aLength);
 }
+#endif
 
-#endif // OPENTHREAD_CONFIG_MLE_LINK_METRICS_ENABLE
+#endif // OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE || OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE

@@ -128,7 +128,7 @@ proc switch_node {id} {
 proc setup_leader {} {
     send "dataset init new\n"
     expect_line "Done"
-    send "dataset masterkey 00112233445566778899aabbccddeeff\n"
+    send "dataset networkkey 00112233445566778899aabbccddeeff\n"
     expect_line "Done"
     send "dataset commit active\n"
     expect_line "Done"
@@ -172,6 +172,15 @@ proc get_extaddr {} {
     return $rval
 }
 
+proc get_meshlocal_prefix {} {
+    send "prefix meshlocal\n"
+    expect -re {[\r\n ](([0-9a-fA-F]{1,4}:){3}[0-9a-fA-f]{1,4})::/64(?=[\r\n>])}
+    set rval $expect_out(1,string)
+    expect_line "Done"
+
+    return $rval
+}
+
 proc get_rloc16 {} {
     send "rloc16\n"
     expect "rloc16"
@@ -186,7 +195,7 @@ proc setup_default_network {} {
     expect_line "Done"
     send "panid 0xface\n"
     expect_line "Done"
-    send "masterkey 00112233445566778899aabbccddeeff\n"
+    send "networkkey 00112233445566778899aabbccddeeff\n"
     expect_line "Done"
 }
 

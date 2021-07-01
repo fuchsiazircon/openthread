@@ -54,10 +54,12 @@
  * @{
  *
  * @defgroup api-dns                  DNSv6
+ * @defgroup api-dnssd-server         DNS-SD Server
  * @defgroup api-icmp6                ICMPv6
  * @defgroup api-ip6                  IPv6
  * @defgroup api-srp                  SRP
  * @defgroup api-ping-sender          Ping Sender
+ * @defgroup api-tcp                  TCP
  * @defgroup api-udp-group            UDP
  *
  * @{
@@ -164,7 +166,6 @@
  * @defgroup plat-time                Time Service
  * @defgroup plat-toolchain           Toolchain
  * @defgroup plat-trel                TREL
- * @defgroup plat-uart                UART
  *
  * @}
  *

@@ -33,6 +33,23 @@
       "message": "LGTM",
       "revId": "9ac8f89ef5eef4cee04afd14008cb83ce7ed2e48",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "dbc75e64_d253802a",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2021-07-12T19:18:43Z",
+      "side": 1,
+      "message": "I don\u0027t seem to be able to access fxbug.dev/79599",
+      "revId": "9ac8f89ef5eef4cee04afd14008cb83ce7ed2e48",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

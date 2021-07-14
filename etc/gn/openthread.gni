@@ -69,8 +69,10 @@ declare_args() {
 
 if (openthread_enable_core_config_args) {
   declare_args() {
+    # TODO(fxbug.dev/80521): Change to version 1.2
+    # after figuring out issue with latest RCP firmware.
     # Thread version: 1.1, 1.2
-    openthread_config_thread_version = "1.2"
+    openthread_config_thread_version = "1.1"
 
     # Log output: none, debug_uart, app, platform
     openthread_config_log_output = ""

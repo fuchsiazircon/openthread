@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "17cae4db_f5d0ac5b",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2021-08-05T01:57:42Z",
+      "side": 1,
+      "message": "This is a cherry-pick of commit #6837 (68e3b049b) from the upstream repository: https://github.com/openthread/openthread/pull/6837\n\nThis addresses the issue described in \u003cb/194146126\u003e.\n",
+      "revId": "dab290438ac3396a0267bb568f8d79214c2561ac",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

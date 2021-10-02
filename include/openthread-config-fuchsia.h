@@ -82,6 +82,9 @@
 /* The settings storage path on android. */
 #define OPENTHREAD_CONFIG_POSIX_SETTINGS_PATH "/data/thread"
 
+/* Enable radio coex capability */
+#define OPENTHREAD_CONFIG_PLATFORM_RADIO_COEX_ENABLE 1
+
 /**
  * @def OPENTHREAD_CONFIG_MAC_JOIN_BEACON_VERSION
  *

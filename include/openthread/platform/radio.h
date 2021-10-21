@@ -40,6 +40,7 @@
 
 #include <openthread/error.h>
 #include <openthread/instance.h>
+#include <openthread/platform/crypto.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -200,6 +201,37 @@ struct otMacKey
 typedef struct otMacKey otMacKey;
 
 /**
+ * This type represents a MAC Key Ref used by PSA.
+ *
+ */
+typedef otCryptoKeyRef otMacKeyRef;
+
+/**
+ * @struct otMacKeyMaterial
+ *
+ * This structure represents a MAC Key.
+ *
+ */
+typedef struct otMacKeyMaterial
+{
+    union
+    {
+        otMacKeyRef mKeyRef; ///< Reference to the key stored.
+        otMacKey    mKey;    ///< Key stored as literal.
+    } mKeyMaterial;
+} otMacKeyMaterial;
+
+/**
+ * This enumeration defines constants about key types.
+ *
+ */
+typedef enum
+{
+    OT_KEY_TYPE_LITERAL_KEY = 0, ///< Use Literal Keys.
+    OT_KEY_TYPE_KEY_REF     = 1, ///< Use Reference to Key.
+} otRadioKeyType;
+
+/**
  * This structure represents the IEEE 802.15.4 Header IE (Information Element) related information of a radio frame.
  */
 typedef struct otRadioIeInfo
@@ -231,32 +263,36 @@ typedef struct otRadioFrame
          */
         struct
         {
-            const otMacKey *mAesKey;          ///< The key used for AES-CCM frame security.
-            otRadioIeInfo * mIeInfo;          ///< The pointer to the Header IE(s) related information.
-            uint32_t        mTxDelay;         ///< The delay time for this transmission (based on `mTxDelayBaseTime`).
-            uint32_t        mTxDelayBaseTime; ///< The base time for the transmission delay.
-            uint8_t         mMaxCsmaBackoffs; ///< Maximum number of backoffs attempts before declaring CCA failure.
-            uint8_t         mMaxFrameRetries; ///< Maximum number of retries allowed after a transmission failure.
+            const otMacKeyMaterial *mAesKey;  ///< The key material used for AES-CCM frame security.
+            otRadioIeInfo *         mIeInfo;  ///< The pointer to the Header IE(s) related information.
+            uint32_t                mTxDelay; ///< The delay time for this transmission (based on `mTxDelayBaseTime`).
+            uint32_t                mTxDelayBaseTime; ///< The base time for the transmission delay.
+            uint8_t mMaxCsmaBackoffs; ///< Maximum number of backoffs attempts before declaring CCA failure.
+            uint8_t mMaxFrameRetries; ///< Maximum number of retries allowed after a transmission failure.
 
             /**
-             * Indicates whether the frame is a retransmission or not.
+             * Indicates whether frame counter and CSL IEs are properly updated in the header.
              *
              * If the platform layer does not provide `OT_RADIO_CAPS_TRANSMIT_SEC` capability, it can ignore this flag.
              *
              * If the platform provides `OT_RADIO_CAPS_TRANSMIT_SEC` capability, then platform is expected to handle tx
              * security processing and assignment of frame counter. In this case the following behavior is expected:
              *
-             * When `mIsARetx` is set, it indicates that OpenThread core has already set the frame counter and key id
-             * (if security is enabled) in the prepared frame. The counter is ensured to match the counter value from
-             * the previous attempts of the same frame. The platform should not assign or change the frame counter (but
-             * may still need to perform security processing depending on `mIsSecurityProcessed` flag).
+             * When `mIsHeaderUpdated` is set, it indicates that OpenThread core has already set the frame counter and
+             * CSL IEs (if security is enabled) in the prepared frame. The counter is ensured to match the counter value
+             * from the previous attempts of the same frame. The platform should not assign or change the frame counter
+             * (but may still need to perform security processing depending on `mIsSecurityProcessed` flag).
              *
-             * If `mIsARetx` is not set, then the frame counter and key id are not set in the frame by OpenThread core
-             * and it is the responsibility of the radio platform to assign them. The platform should update the frame
-             * (assign counter and key id) even if the transmission gets aborted or fails (e.g., channel access error).
+             * If `mIsHeaderUpdated` is not set, then the frame counter and key CSL IE not set in the frame by
+             * OpenThread core and it is the responsibility of the radio platform to assign them. The platform
+             * must update the frame header (assign counter and CSL IE values) before sending the frame over the air,
+             * however if the the transmission gets aborted and the frame is never sent over the air (e.g., channel
+             * access error) the platform may choose to not update the header. If the platform updates the header,
+             * it must also set this flag before passing the frame back from the `otPlatRadioTxDone()` callback.
              *
              */
-            bool mIsARetx : 1;
+            bool mIsHeaderUpdated : 1;
+            bool mIsARetx : 1;             ///< Indicates whether the frame is a retransmission or not.
             bool mCsmaCaEnabled : 1;       ///< Set to true to enable CSMA-CA for this packet, false otherwise.
             bool mCslPresent : 1;          ///< Set to true if CSL header IE is present.
             bool mIsSecurityProcessed : 1; ///< True if SubMac should skip the AES processing of this frame.
@@ -555,14 +591,16 @@ void otPlatRadioSetPromiscuous(otInstance *aInstance, bool aEnable);
  * @param[in]   aPrevKey     A pointer to the previous MAC key.
  * @param[in]   aCurrKey     A pointer to the current MAC key.
  * @param[in]   aNextKey     A pointer to the next MAC key.
+ * @param[in]   aKeyType     Key Type used.
  *
  */
-void otPlatRadioSetMacKey(otInstance *    aInstance,
-                          uint8_t         aKeyIdMode,
-                          uint8_t         aKeyId,
-                          const otMacKey *aPrevKey,
-                          const otMacKey *aCurrKey,
-                          const otMacKey *aNextKey);
+void otPlatRadioSetMacKey(otInstance *            aInstance,
+                          uint8_t                 aKeyIdMode,
+                          uint8_t                 aKeyId,
+                          const otMacKeyMaterial *aPrevKey,
+                          const otMacKeyMaterial *aCurrKey,
+                          const otMacKeyMaterial *aNextKey,
+                          otRadioKeyType          aKeyType);
 
 /**
  * This method sets the current MAC frame counter value.
@@ -1019,6 +1057,16 @@ void otPlatRadioUpdateCslSampleTime(otInstance *aInstance, uint32_t aCslSampleTi
 uint8_t otPlatRadioGetCslAccuracy(otInstance *aInstance);
 
 /**
+ * Get the current uncertainty, in units of 10 us, of the clock used for scheduling CSL operations.
+ *
+ * @param[in]   aInstance    A pointer to an OpenThread instance.
+ *
+ * @returns The current CSL Clock Uncertainty in units of 10 us.
+ *
+ */
+uint8_t otPlatRadioGetCslClockUncertainty(otInstance *aInstance);
+
+/**
  * Set the max transmit power for a specific channel.
  *
  * @param[in]  aInstance    The OpenThread instance structure.
@@ -1028,7 +1076,7 @@ uint8_t otPlatRadioGetCslAccuracy(otInstance *aInstance);
  * @retval  OT_ERROR_NOT_IMPLEMENTED  The feature is not implemented
  * @retval  OT_ERROR_INVALID_ARGS     The specified channel is not valid.
  * @retval  OT_ERROR_FAILED           Other platform specific errors.
- * @retval  OT_ERROR_NONE             Successfully set max transmit poewr.
+ * @retval  OT_ERROR_NONE             Successfully set max transmit power.
  *
  */
 otError otPlatRadioSetChannelMaxTransmitPower(otInstance *aInstance, uint8_t aChannel, int8_t aMaxPower);

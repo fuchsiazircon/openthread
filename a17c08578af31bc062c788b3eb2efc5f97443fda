@@ -1,0 +1,72 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "9c9c44d1_a3a19768",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2021-10-28T21:37:45Z",
+      "side": 1,
+      "message": "Added some comments worth summarizing here: \n\nHere are some of the additional steps to be taken when updating openthread: \n1) Remove examples folder.\n2) Remove any additional files apart from mbedtls and build_gn under third_party folder. \n3) Remove the script/test for the reason described in the bug fxbug.dev/74609",
+      "revId": "a17c08578af31bc062c788b3eb2efc5f97443fda",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "5ca83076_8a8c53bb",
+        "filename": "examples/apps/cli/cli_uart.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2021-10-28T21:37:45Z",
+      "side": 1,
+      "message": "Please remove all files under examples/ folder.",
+      "revId": "a17c08578af31bc062c788b3eb2efc5f97443fda",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "733aae93_2b2f6578",
+        "filename": "script/test",
+        "patchSetId": 2
+      },
+      "lineNbr": 1,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2021-10-28T21:37:45Z",
+      "side": 1,
+      "message": "Please remove this file. Context: fxbug.dev/74609",
+      "revId": "a17c08578af31bc062c788b3eb2efc5f97443fda",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "2dbc5b0a_fb6c7aee",
+        "filename": "third_party/jlink/CMakeLists.txt",
+        "patchSetId": 2
+      },
+      "lineNbr": 1,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2021-10-28T21:37:45Z",
+      "side": 1,
+      "message": "Please remove any additional folders under third_party apart from mbedtls and build_gn.",
+      "revId": "a17c08578af31bc062c788b3eb2efc5f97443fda",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

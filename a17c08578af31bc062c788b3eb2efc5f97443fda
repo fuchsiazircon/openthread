@@ -35,6 +35,24 @@
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "cb59c3e7_35dcc8d8",
+        "filename": "examples/apps/cli/cli_uart.cpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 1,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2021-11-05T23:07:01Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "5ca83076_8a8c53bb",
+      "revId": "a17c08578af31bc062c788b3eb2efc5f97443fda",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "733aae93_2b2f6578",
@@ -52,6 +70,24 @@
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "0f0608e6_f15f8919",
+        "filename": "script/test",
+        "patchSetId": 2
+      },
+      "lineNbr": 1,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2021-11-05T23:07:01Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "733aae93_2b2f6578",
+      "revId": "a17c08578af31bc062c788b3eb2efc5f97443fda",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "2dbc5b0a_fb6c7aee",
@@ -65,6 +101,24 @@
       "writtenOn": "2021-10-28T21:37:45Z",
       "side": 1,
       "message": "Please remove any additional folders under third_party apart from mbedtls and build_gn.",
+      "revId": "a17c08578af31bc062c788b3eb2efc5f97443fda",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "8b5621ec_d972bfc6",
+        "filename": "third_party/jlink/CMakeLists.txt",
+        "patchSetId": 2
+      },
+      "lineNbr": 1,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2021-11-05T23:07:01Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "2dbc5b0a_fb6c7aee",
       "revId": "a17c08578af31bc062c788b3eb2efc5f97443fda",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }

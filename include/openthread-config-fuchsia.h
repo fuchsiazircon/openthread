@@ -67,6 +67,9 @@
 /* Define to 1 if you want to enable mac filter */
 #define OPENTHREAD_CONFIG_MAC_FILTER_ENABLE 1
 
+/* Define to 1 if you want to enable SLAAC address management */
+#define OPENTHREAD_CONFIG_IP6_SLAAC_ENABLE 1
+
 /* OpenThread examples */
 #define OPENTHREAD_EXAMPLES none
 

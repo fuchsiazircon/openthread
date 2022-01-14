@@ -88,6 +88,12 @@
 /* Enable radio coex capability */
 #define OPENTHREAD_CONFIG_PLATFORM_RADIO_COEX_ENABLE 1
 
+/* Allow the log level to be adjusted dynamicly */
+#define OPENTHREAD_CONFIG_LOG_LEVEL_DYNAMIC_ENABLE 1
+
+/* Set the default log level to be "note" */
+#define OPENTHREAD_CONFIG_LOG_LEVEL OT_LOG_LEVEL_NOTE
+
 /**
  * @def OPENTHREAD_CONFIG_MAC_JOIN_BEACON_VERSION
  *

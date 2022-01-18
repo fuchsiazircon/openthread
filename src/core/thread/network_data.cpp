@@ -47,30 +47,26 @@
 namespace ot {
 namespace NetworkData {
 
-Error NetworkData::CopyNetworkData(bool aStable, uint8_t *aData, uint8_t &aDataLength) const
+NetworkData::NetworkData(Instance &aInstance, Type aType)
+    : InstanceLocator(aInstance)
+    , mType(aType)
 {
-    Error              error;
-    MutableNetworkData netDataCopy(GetInstance(), aData, 0, aDataLength);
-
-    SuccessOrExit(error = CopyNetworkData(aStable, netDataCopy));
-    aDataLength = netDataCopy.GetLength();
-
-exit:
-    return error;
+    mLength = 0;
 }
 
-Error NetworkData::CopyNetworkData(bool aStable, MutableNetworkData &aNetworkData) const
+Error NetworkData::GetNetworkData(bool aStable, uint8_t *aData, uint8_t &aDataLength) const
 {
     Error error = kErrorNone;
 
-    VerifyOrExit(aNetworkData.GetSize() >= mLength, error = kErrorNoBufs);
+    OT_ASSERT(aData != nullptr);
+    VerifyOrExit(aDataLength >= mLength, error = kErrorNoBufs);
 
-    memcpy(aNetworkData.GetBytes(), mTlvs, mLength);
-    aNetworkData.SetLength(mLength);
+    memcpy(aData, mTlvs, mLength);
+    aDataLength = mLength;
 
     if (aStable)
     {
-        aNetworkData.RemoveTemporaryData();
+        RemoveTemporaryData(aData, aDataLength);
     }
 
 exit:
@@ -392,11 +388,11 @@ exit:
     return rval;
 }
 
-void MutableNetworkData::RemoveTemporaryData(void)
+void NetworkData::RemoveTemporaryData(uint8_t *aData, uint8_t &aDataLength)
 {
-    NetworkDataTlv *cur = GetTlvsStart();
+    NetworkDataTlv *cur = reinterpret_cast<NetworkDataTlv *>(aData);
 
-    while (cur < GetTlvsEnd())
+    while (cur < reinterpret_cast<NetworkDataTlv *>(aData + aDataLength))
     {
         switch (cur->GetType())
         {
@@ -404,28 +400,30 @@ void MutableNetworkData::RemoveTemporaryData(void)
         {
             PrefixTlv *prefix = static_cast<PrefixTlv *>(cur);
 
-            RemoveTemporaryDataIn(*prefix);
+            RemoveTemporaryData(aData, aDataLength, *prefix);
 
             if (prefix->GetSubTlvsLength() == 0)
             {
-                RemoveTlv(cur);
+                RemoveTlv(aData, aDataLength, cur);
                 continue;
             }
 
+            otDumpDebgNetData("remove prefix done", aData, aDataLength);
             break;
         }
 
         case NetworkDataTlv::kTypeService:
         {
             ServiceTlv *service = static_cast<ServiceTlv *>(cur);
-            RemoveTemporaryDataIn(*service);
+            RemoveTemporaryData(aData, aDataLength, *service);
 
             if (service->GetSubTlvsLength() == 0)
             {
-                RemoveTlv(cur);
+                RemoveTlv(aData, aDataLength, cur);
                 continue;
             }
 
+            otDumpDebgNetData("remove service done", aData, aDataLength);
             break;
         }
 
@@ -433,7 +431,7 @@ void MutableNetworkData::RemoveTemporaryData(void)
             // remove temporary tlv
             if (!cur->IsStable())
             {
-                RemoveTlv(cur);
+                RemoveTlv(aData, aDataLength, cur);
                 continue;
             }
 
@@ -442,9 +440,11 @@ void MutableNetworkData::RemoveTemporaryData(void)
 
         cur = cur->GetNext();
     }
+
+    otDumpDebgNetData("remove done", aData, aDataLength);
 }
 
-void MutableNetworkData::RemoveTemporaryDataIn(PrefixTlv &aPrefix)
+void NetworkData::RemoveTemporaryData(uint8_t *aData, uint8_t &aDataLength, PrefixTlv &aPrefix)
 {
     NetworkDataTlv *cur = aPrefix.GetSubTlvs();
 
@@ -501,13 +501,13 @@ void MutableNetworkData::RemoveTemporaryDataIn(PrefixTlv &aPrefix)
         {
             // remove temporary tlv
             uint8_t subTlvSize = cur->GetSize();
-            RemoveTlv(cur);
+            RemoveTlv(aData, aDataLength, cur);
             aPrefix.SetSubTlvsLength(aPrefix.GetSubTlvsLength() - subTlvSize);
         }
     }
 }
 
-void MutableNetworkData::RemoveTemporaryDataIn(ServiceTlv &aService)
+void NetworkData::RemoveTemporaryData(uint8_t *aData, uint8_t &aDataLength, ServiceTlv &aService)
 {
     NetworkDataTlv *cur = aService.GetSubTlvs();
 
@@ -535,7 +535,7 @@ void MutableNetworkData::RemoveTemporaryDataIn(ServiceTlv &aService)
         {
             // remove temporary tlv
             uint8_t subTlvSize = cur->GetSize();
-            RemoveTlv(cur);
+            RemoveTlv(aData, aDataLength, cur);
             aService.SetSubTlvsLength(aService.GetSubTlvsLength() - subTlvSize);
         }
     }
@@ -543,7 +543,15 @@ void MutableNetworkData::RemoveTemporaryDataIn(ServiceTlv &aService)
 
 const PrefixTlv *NetworkData::FindPrefix(const uint8_t *aPrefix, uint8_t aPrefixLength) const
 {
-    TlvIterator      tlvIterator(mTlvs, mLength);
+    return FindPrefix(aPrefix, aPrefixLength, mTlvs, mLength);
+}
+
+const PrefixTlv *NetworkData::FindPrefix(const uint8_t *aPrefix,
+                                         uint8_t        aPrefixLength,
+                                         const uint8_t *aTlvs,
+                                         uint8_t        aTlvsLength)
+{
+    TlvIterator      tlvIterator(aTlvs, aTlvsLength);
     const PrefixTlv *prefixTlv;
 
     while ((prefixTlv = tlvIterator.Iterate<PrefixTlv>()) != nullptr)
@@ -557,16 +565,39 @@ const PrefixTlv *NetworkData::FindPrefix(const uint8_t *aPrefix, uint8_t aPrefix
     return prefixTlv;
 }
 
-const ServiceTlv *NetworkData::FindService(uint32_t           aEnterpriseNumber,
-                                           const ServiceData &aServiceData,
-                                           ServiceMatchMode   aServiceMatchMode) const
+const ServiceTlv *NetworkData::FindService(uint32_t       aEnterpriseNumber,
+                                           const uint8_t *aServiceData,
+                                           uint8_t        aServiceDataLength) const
 {
-    TlvIterator       tlvIterator(mTlvs, mLength);
+    return FindService(aEnterpriseNumber, aServiceData, aServiceDataLength, mTlvs, mLength);
+}
+
+const ServiceTlv *NetworkData::FindService(uint32_t       aEnterpriseNumber,
+                                           const uint8_t *aServiceData,
+                                           uint8_t        aServiceDataLength,
+                                           const uint8_t *aTlvs,
+                                           uint8_t        aTlvsLength)
+{
+    return FindService(aEnterpriseNumber, aServiceData, aServiceDataLength, /* aExactServiceDataMatch */ true, aTlvs,
+                       aTlvsLength);
+}
+
+const ServiceTlv *NetworkData::FindService(uint32_t       aEnterpriseNumber,
+                                           const uint8_t *aServiceData,
+                                           uint8_t        aServiceDataLength,
+                                           bool           aExactServiceDataMatch,
+                                           const uint8_t *aTlvs,
+                                           uint8_t        aTlvsLength)
+{
+    TlvIterator       tlvIterator(aTlvs, aTlvsLength);
     const ServiceTlv *serviceTlv;
 
     while ((serviceTlv = tlvIterator.Iterate<ServiceTlv>()) != nullptr)
     {
-        if (MatchService(*serviceTlv, aEnterpriseNumber, aServiceData, aServiceMatchMode))
+        if ((serviceTlv->GetEnterpriseNumber() == aEnterpriseNumber) &&
+            (serviceTlv->GetServiceDataLength() >= aServiceDataLength) &&
+            (!aExactServiceDataMatch || (serviceTlv->GetServiceDataLength() == aServiceDataLength)) &&
+            (memcmp(serviceTlv->GetServiceData(), aServiceData, aServiceDataLength) == 0))
         {
             break;
         }
@@ -575,10 +606,10 @@ const ServiceTlv *NetworkData::FindService(uint32_t           aEnterpriseNumber,
     return serviceTlv;
 }
 
-const ServiceTlv *NetworkData::FindNextService(const ServiceTlv * aPrevServiceTlv,
-                                               uint32_t           aEnterpriseNumber,
-                                               const ServiceData &aServiceData,
-                                               ServiceMatchMode   aServiceMatchMode) const
+const ServiceTlv *NetworkData::FindNextMatchingService(const ServiceTlv *aPrevServiceTlv,
+                                                       uint32_t          aEnterpriseNumber,
+                                                       const uint8_t *   aServiceData,
+                                                       uint8_t           aServiceDataLength) const
 {
     const uint8_t *tlvs;
     uint8_t        length;
@@ -594,44 +625,11 @@ const ServiceTlv *NetworkData::FindNextService(const ServiceTlv * aPrevServiceTl
         length = static_cast<uint8_t>((mTlvs + mLength) - tlvs);
     }
 
-    return NetworkData(GetInstance(), tlvs, length).FindService(aEnterpriseNumber, aServiceData, aServiceMatchMode);
+    return FindService(aEnterpriseNumber, aServiceData, aServiceDataLength, /* aExactServiceDataMatch */ false, tlvs,
+                       length);
 }
 
-const ServiceTlv *NetworkData::FindNextThreadService(const ServiceTlv * aPrevServiceTlv,
-                                                     const ServiceData &aServiceData,
-                                                     ServiceMatchMode   aServiceMatchMode) const
-{
-    return FindNextService(aPrevServiceTlv, ServiceTlv::kThreadEnterpriseNumber, aServiceData, aServiceMatchMode);
-}
-
-bool NetworkData::MatchService(const ServiceTlv & aServiceTlv,
-                               uint32_t           aEnterpriseNumber,
-                               const ServiceData &aServiceData,
-                               ServiceMatchMode   aServiceMatchMode)
-{
-    bool        match = false;
-    ServiceData serviceData;
-
-    VerifyOrExit(aServiceTlv.GetEnterpriseNumber() == aEnterpriseNumber);
-
-    aServiceTlv.GetServiceData(serviceData);
-
-    switch (aServiceMatchMode)
-    {
-    case kServiceExactMatch:
-        match = (serviceData == aServiceData);
-        break;
-
-    case kServicePrefixMatch:
-        match = serviceData.StartsWith(aServiceData);
-        break;
-    }
-
-exit:
-    return match;
-}
-
-NetworkDataTlv *MutableNetworkData::AppendTlv(uint16_t aTlvSize)
+NetworkDataTlv *NetworkData::AppendTlv(uint16_t aTlvSize)
 {
     NetworkDataTlv *tlv;
 
@@ -644,7 +642,7 @@ exit:
     return tlv;
 }
 
-void MutableNetworkData::Insert(void *aStart, uint8_t aLength)
+void NetworkData::Insert(void *aStart, uint8_t aLength)
 {
     uint8_t *start = reinterpret_cast<uint8_t *>(aStart);
 
@@ -653,27 +651,33 @@ void MutableNetworkData::Insert(void *aStart, uint8_t aLength)
     mLength += aLength;
 }
 
-void MutableNetworkData::Remove(void *aRemoveStart, uint8_t aRemoveLength)
+void NetworkData::Remove(uint8_t *aData, uint8_t &aDataLength, uint8_t *aRemoveStart, uint8_t aRemoveLength)
 {
-    uint8_t *end         = GetBytes() + mLength;
-    uint8_t *removeStart = reinterpret_cast<uint8_t *>(aRemoveStart);
-    uint8_t *removeEnd   = removeStart + aRemoveLength;
+    uint8_t *dataEnd   = aData + aDataLength;
+    uint8_t *removeEnd = aRemoveStart + aRemoveLength;
 
-    OT_ASSERT((aRemoveLength <= mLength) && (GetBytes() <= removeStart) && (removeEnd <= end));
+    OT_ASSERT((aRemoveLength <= aDataLength) && (aData <= aRemoveStart) && (removeEnd <= dataEnd));
 
-    memmove(removeStart, removeEnd, static_cast<uint8_t>(end - removeEnd));
-    mLength -= aRemoveLength;
+    memmove(aRemoveStart, removeEnd, static_cast<uint8_t>(dataEnd - removeEnd));
+    aDataLength -= aRemoveLength;
 }
 
-void MutableNetworkData::RemoveTlv(NetworkDataTlv *aTlv)
+void NetworkData::RemoveTlv(uint8_t *aData, uint8_t &aDataLength, NetworkDataTlv *aTlv)
 {
-    Remove(aTlv, aTlv->GetSize());
+    Remove(aData, aDataLength, reinterpret_cast<uint8_t *>(aTlv), aTlv->GetSize());
 }
 
-Error NetworkData::SendServerDataNotification(uint16_t              aRloc16,
-                                              bool                  aAppendNetDataTlv,
-                                              Coap::ResponseHandler aHandler,
-                                              void *                aContext) const
+void NetworkData::Remove(void *aRemoveStart, uint8_t aRemoveLength)
+{
+    NetworkData::Remove(mTlvs, mLength, reinterpret_cast<uint8_t *>(aRemoveStart), aRemoveLength);
+}
+
+void NetworkData::RemoveTlv(NetworkDataTlv *aTlv)
+{
+    NetworkData::RemoveTlv(mTlvs, mLength, aTlv);
+}
+
+Error NetworkData::SendServerDataNotification(uint16_t aRloc16, Coap::ResponseHandler aHandler, void *aContext)
 {
     Error            error   = kErrorNone;
     Coap::Message *  message = nullptr;
@@ -684,7 +688,7 @@ Error NetworkData::SendServerDataNotification(uint16_t              aRloc16,
     SuccessOrExit(error = message->InitAsConfirmablePost(UriPath::kServerData));
     SuccessOrExit(error = message->SetPayloadMarker());
 
-    if (aAppendNetDataTlv)
+    if (mType == kTypeLocal)
     {
         ThreadTlv tlv;
         tlv.SetType(ThreadTlv::kThreadNetworkData);

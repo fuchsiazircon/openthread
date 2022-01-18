@@ -37,163 +37,131 @@
 
 #include <openthread/srp_server.h>
 
-#include "common/as_core_type.hpp"
+#include "common/instance.hpp"
 #include "common/locator_getters.hpp"
 
 using namespace ot;
 
 const char *otSrpServerGetDomain(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Srp::Server>().GetDomain();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Srp::Server>().GetDomain();
 }
 
 otError otSrpServerSetDomain(otInstance *aInstance, const char *aDomain)
 {
-    return AsCoreType(aInstance).Get<Srp::Server>().SetDomain(aDomain);
-}
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
-otSrpServerState otSrpServerGetState(otInstance *aInstance)
-{
-    return MapEnum(AsCoreType(aInstance).Get<Srp::Server>().GetState());
-}
-
-otSrpServerAddressMode otSrpServerGetAddressMode(otInstance *aInstance)
-{
-    return MapEnum(AsCoreType(aInstance).Get<Srp::Server>().GetAddressMode());
-}
-
-otError otSrpServerSetAddressMode(otInstance *aInstance, otSrpServerAddressMode aMode)
-{
-    return AsCoreType(aInstance).Get<Srp::Server>().SetAddressMode(MapEnum(aMode));
-}
-
-uint8_t otSrpServerGetAnycastModeSequenceNumber(otInstance *aInstance)
-{
-    return AsCoreType(aInstance).Get<Srp::Server>().GetAnycastModeSequenceNumber();
-}
-
-otError otSrpServerSetAnycastModeSequenceNumber(otInstance *aInstance, uint8_t aSequenceNumber)
-{
-    return AsCoreType(aInstance).Get<Srp::Server>().SetAnycastModeSequenceNumber(aSequenceNumber);
+    return instance.Get<Srp::Server>().SetDomain(aDomain);
 }
 
 void otSrpServerSetEnabled(otInstance *aInstance, bool aEnabled)
 {
-    AsCoreType(aInstance).Get<Srp::Server>().SetEnabled(aEnabled);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Srp::Server>().SetEnabled(aEnabled);
 }
 
 void otSrpServerGetLeaseConfig(otInstance *aInstance, otSrpServerLeaseConfig *aLeaseConfig)
 {
-    AsCoreType(aInstance).Get<Srp::Server>().GetLeaseConfig(AsCoreType(aLeaseConfig));
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Srp::Server>().GetLeaseConfig(static_cast<Srp::Server::LeaseConfig &>(*aLeaseConfig));
 }
 
 otError otSrpServerSetLeaseConfig(otInstance *aInstance, const otSrpServerLeaseConfig *aLeaseConfig)
 {
-    return AsCoreType(aInstance).Get<Srp::Server>().SetLeaseConfig(AsCoreType(aLeaseConfig));
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Srp::Server>().SetLeaseConfig(static_cast<const Srp::Server::LeaseConfig &>(*aLeaseConfig));
 }
 
 void otSrpServerSetServiceUpdateHandler(otInstance *                    aInstance,
                                         otSrpServerServiceUpdateHandler aServiceHandler,
                                         void *                          aContext)
 {
-    AsCoreType(aInstance).Get<Srp::Server>().SetServiceHandler(aServiceHandler, aContext);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Srp::Server>().SetServiceHandler(aServiceHandler, aContext);
 }
 
 void otSrpServerHandleServiceUpdateResult(otInstance *aInstance, otSrpServerServiceUpdateId aId, otError aError)
 {
-    AsCoreType(aInstance).Get<Srp::Server>().HandleServiceUpdateResult(aId, aError);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Srp::Server>().HandleServiceUpdateResult(aId, aError);
 }
 
 const otSrpServerHost *otSrpServerGetNextHost(otInstance *aInstance, const otSrpServerHost *aHost)
 {
-    return AsCoreType(aInstance).Get<Srp::Server>().GetNextHost(AsCoreTypePtr(aHost));
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Srp::Server>().GetNextHost(static_cast<const Srp::Server::Host *>(aHost));
 }
 
 bool otSrpServerHostIsDeleted(const otSrpServerHost *aHost)
 {
-    return AsCoreType(aHost).IsDeleted();
+    return static_cast<const Srp::Server::Host *>(aHost)->IsDeleted();
 }
 
 const char *otSrpServerHostGetFullName(const otSrpServerHost *aHost)
 {
-    return AsCoreType(aHost).GetFullName();
+    return static_cast<const Srp::Server::Host *>(aHost)->GetFullName();
 }
 
 const otIp6Address *otSrpServerHostGetAddresses(const otSrpServerHost *aHost, uint8_t *aAddressesNum)
 {
-    return AsCoreType(aHost).GetAddresses(*aAddressesNum);
+    auto host = static_cast<const Srp::Server::Host *>(aHost);
+
+    return host->GetAddresses(*aAddressesNum);
 }
 
 const otSrpServerService *otSrpServerHostGetNextService(const otSrpServerHost *   aHost,
                                                         const otSrpServerService *aService)
 {
-    return AsCoreType(aHost).FindNextService(AsCoreTypePtr(aService), Srp::Server::kFlagsBaseTypeServiceOnly);
-}
+    auto host = static_cast<const Srp::Server::Host *>(aHost);
 
-const otSrpServerService *otSrpServerHostFindNextService(const otSrpServerHost *   aHost,
-                                                         const otSrpServerService *aPrevService,
-                                                         otSrpServerServiceFlags   aFlags,
-                                                         const char *              aServiceName,
-                                                         const char *              aInstanceName)
-{
-    return AsCoreType(aHost).FindNextService(AsCoreTypePtr(aPrevService), aFlags, aServiceName, aInstanceName);
+    return host->GetNextService(static_cast<const Srp::Server::Service *>(aService));
 }
 
 bool otSrpServerServiceIsDeleted(const otSrpServerService *aService)
 {
-    return AsCoreType(aService).IsDeleted();
-}
-
-bool otSrpServerServiceIsSubType(const otSrpServerService *aService)
-{
-    return AsCoreType(aService).IsSubType();
+    return static_cast<const Srp::Server::Service *>(aService)->IsDeleted();
 }
 
 const char *otSrpServerServiceGetFullName(const otSrpServerService *aService)
 {
-    return AsCoreType(aService).GetInstanceName();
-}
-
-const char *otSrpServerServiceGetInstanceName(const otSrpServerService *aService)
-{
-    return AsCoreType(aService).GetInstanceName();
-}
-
-const char *otSrpServerServiceGetServiceName(const otSrpServerService *aService)
-{
-    return AsCoreType(aService).GetServiceName();
-}
-
-otError otSrpServerServiceGetServiceSubTypeLabel(const otSrpServerService *aService, char *aLabel, uint8_t aMaxSize)
-{
-    return AsCoreType(aService).GetServiceSubTypeLabel(aLabel, aMaxSize);
+    return static_cast<const Srp::Server::Service *>(aService)->GetFullName();
 }
 
 uint16_t otSrpServerServiceGetPort(const otSrpServerService *aService)
 {
-    return AsCoreType(aService).GetPort();
+    return static_cast<const Srp::Server::Service *>(aService)->GetPort();
 }
 
 uint16_t otSrpServerServiceGetWeight(const otSrpServerService *aService)
 {
-    return AsCoreType(aService).GetWeight();
+    return static_cast<const Srp::Server::Service *>(aService)->GetWeight();
 }
 
 uint16_t otSrpServerServiceGetPriority(const otSrpServerService *aService)
 {
-    return AsCoreType(aService).GetPriority();
+    return static_cast<const Srp::Server::Service *>(aService)->GetPriority();
 }
 
 const uint8_t *otSrpServerServiceGetTxtData(const otSrpServerService *aService, uint16_t *aDataLength)
 {
-    *aDataLength = AsCoreType(aService).GetTxtDataLength();
+    const Srp::Server::Service &service = *static_cast<const Srp::Server::Service *>(aService);
 
-    return AsCoreType(aService).GetTxtData();
+    *aDataLength = service.GetTxtDataLength();
+
+    return service.GetTxtData();
 }
 
 const otSrpServerHost *otSrpServerServiceGetHost(const otSrpServerService *aService)
 {
-    return &AsCoreType(aService).GetHost();
+    return &static_cast<const Srp::Server::Service *>(aService)->GetHost();
 }
 
 #endif // OPENTHREAD_CONFIG_SRP_SERVER_ENABLE

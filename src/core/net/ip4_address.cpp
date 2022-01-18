@@ -41,8 +41,11 @@ namespace Ip4 {
 
 Error Address::FromString(const char *aString)
 {
-    constexpr char kSeperatorChar = '.';
-    constexpr char kNullChar      = '\0';
+    enum : char
+    {
+        kSeperatorChar = '.',
+        kNullChar      = '\0',
+    };
 
     Error error = kErrorParse;
 

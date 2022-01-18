@@ -46,8 +46,8 @@ namespace Cli {
 
 constexpr Coap::Command Coap::sCommands[];
 
-Coap::Coap(Output &aOutput)
-    : OutputWrapper(aOutput)
+Coap::Coap(Interpreter &aInterpreter)
+    : mInterpreter(aInterpreter)
     , mUseDefaultRequestTxParameters(true)
     , mUseDefaultResponseTxParameters(true)
 #if OPENTHREAD_CONFIG_COAP_OBSERVE_API_ENABLE
@@ -86,7 +86,7 @@ otError Coap::CancelResourceSubscription(void)
 
     VerifyOrExit(mRequestTokenLength != 0, error = OT_ERROR_INVALID_STATE);
 
-    message = otCoapNewMessage(GetInstancePtr(), nullptr);
+    message = otCoapNewMessage(mInterpreter.mInstance, nullptr);
     VerifyOrExit(message != nullptr, error = OT_ERROR_NO_BUFS);
 
     otCoapMessageInit(message, OT_COAP_TYPE_CONFIRMABLE, OT_COAP_CODE_GET);
@@ -94,7 +94,8 @@ otError Coap::CancelResourceSubscription(void)
     SuccessOrExit(error = otCoapMessageSetToken(message, mRequestToken, mRequestTokenLength));
     SuccessOrExit(error = otCoapMessageAppendObserveOption(message, 1));
     SuccessOrExit(error = otCoapMessageAppendUriPathOptions(message, mRequestUri));
-    SuccessOrExit(error = otCoapSendRequest(GetInstancePtr(), message, &messageInfo, &Coap::HandleResponse, this));
+    SuccessOrExit(error =
+                      otCoapSendRequest(mInterpreter.mInstance, message, &messageInfo, &Coap::HandleResponse, this));
 
     memset(&mRequestAddr, 0, sizeof(mRequestAddr));
     memset(&mRequestUri, 0, sizeof(mRequestUri));
@@ -117,7 +118,7 @@ void Coap::CancelSubscriber(void)
 }
 #endif // OPENTHREAD_CONFIG_COAP_OBSERVE_API_ENABLE
 
-void Coap::PrintPayload(otMessage *aMessage)
+void Coap::PrintPayload(otMessage *aMessage) const
 {
     uint8_t  buf[kMaxBufferSize];
     uint16_t bytesToPrint;
@@ -126,21 +127,21 @@ void Coap::PrintPayload(otMessage *aMessage)
 
     if (length > 0)
     {
-        OutputFormat(" with payload: ");
+        mInterpreter.OutputFormat(" with payload: ");
 
         while (length > 0)
         {
             bytesToPrint = (length < sizeof(buf)) ? length : sizeof(buf);
             otMessageRead(aMessage, otMessageGetOffset(aMessage) + bytesPrinted, buf, bytesToPrint);
 
-            OutputBytes(buf, static_cast<uint8_t>(bytesToPrint));
+            mInterpreter.OutputBytes(buf, static_cast<uint8_t>(bytesToPrint));
 
             length -= bytesToPrint;
             bytesPrinted += bytesToPrint;
         }
     }
 
-    OutputLine("");
+    mInterpreter.OutputLine("");
 }
 
 #if OPENTHREAD_CONFIG_COAP_OBSERVE_API_ENABLE
@@ -158,7 +159,7 @@ otError Coap::ProcessHelp(Arg aArgs[])
 
     for (const Command &command : sCommands)
     {
-        OutputLine(command.mName);
+        mInterpreter.OutputLine(command.mName);
     }
 
     return OT_ERROR_NONE;
@@ -189,14 +190,14 @@ otError Coap::ProcessResource(Arg aArgs[])
         strncpy(mUriPath, aArgs[0].GetCString(), sizeof(mUriPath) - 1);
 
 #if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
-        otCoapAddBlockWiseResource(GetInstancePtr(), &mResource);
+        otCoapAddBlockWiseResource(mInterpreter.mInstance, &mResource);
 #else
-        otCoapAddResource(GetInstancePtr(), &mResource);
+        otCoapAddResource(mInterpreter.mInstance, &mResource);
 #endif
     }
     else
     {
-        OutputLine("%s", mResource.mUriPath != nullptr ? mResource.mUriPath : "");
+        mInterpreter.OutputLine("%s", mResource.mUriPath != nullptr ? mResource.mUriPath : "");
     }
 
 exit:
@@ -225,10 +226,11 @@ otError Coap::ProcessSet(Arg aArgs[])
             messageInfo.mPeerAddr = mSubscriberSock.mAddress;
             messageInfo.mPeerPort = mSubscriberSock.mPort;
 
-            OutputFormat("sending coap notification to ");
-            OutputIp6AddressLine(mSubscriberSock.mAddress);
+            mInterpreter.OutputFormat("sending coap notification to ");
+            mInterpreter.OutputIp6Address(mSubscriberSock.mAddress);
+            mInterpreter.OutputLine("");
 
-            notificationMessage = otCoapNewMessage(GetInstancePtr(), nullptr);
+            notificationMessage = otCoapNewMessage(mInterpreter.mInstance, nullptr);
             VerifyOrExit(notificationMessage != nullptr, error = OT_ERROR_NO_BUFS);
 
             otCoapMessageInit(
@@ -242,14 +244,14 @@ otError Coap::ProcessSet(Arg aArgs[])
             SuccessOrExit(error = otMessageAppend(notificationMessage, mResourceContent,
                                                   static_cast<uint16_t>(strlen(mResourceContent))));
 
-            SuccessOrExit(error = otCoapSendRequest(GetInstancePtr(), notificationMessage, &messageInfo,
+            SuccessOrExit(error = otCoapSendRequest(mInterpreter.mInstance, notificationMessage, &messageInfo,
                                                     &Coap::HandleNotificationResponse, this));
         }
 #endif // OPENTHREAD_CONFIG_COAP_OBSERVE_API_ENABLE
     }
     else
     {
-        OutputLine("%s", mResourceContent);
+        mInterpreter.OutputLine("%s", mResourceContent);
     }
 
 exit:
@@ -268,7 +270,7 @@ otError Coap::ProcessStart(Arg aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgs);
 
-    return otCoapStart(GetInstancePtr(), OT_DEFAULT_COAP_PORT);
+    return otCoapStart(mInterpreter.mInstance, OT_DEFAULT_COAP_PORT);
 }
 
 otError Coap::ProcessStop(Arg aArgs[])
@@ -276,12 +278,12 @@ otError Coap::ProcessStop(Arg aArgs[])
     OT_UNUSED_VARIABLE(aArgs);
 
 #if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
-    otCoapRemoveBlockWiseResource(GetInstancePtr(), &mResource);
+    otCoapRemoveBlockWiseResource(mInterpreter.mInstance, &mResource);
 #else
-    otCoapRemoveResource(GetInstancePtr(), &mResource);
+    otCoapRemoveResource(mInterpreter.mInstance, &mResource);
 #endif
 
-    return otCoapStop(GetInstancePtr());
+    return otCoapStop(mInterpreter.mInstance);
 }
 
 otError Coap::ProcessParameters(Arg aArgs[])
@@ -325,17 +327,17 @@ otError Coap::ProcessParameters(Arg aArgs[])
         }
     }
 
-    OutputLine("Transmission parameters for %s:", aArgs[0].GetCString());
+    mInterpreter.OutputLine("Transmission parameters for %s:", aArgs[0].GetCString());
 
     if (*defaultTxParameters)
     {
-        OutputLine("default");
+        mInterpreter.OutputLine("default");
     }
     else
     {
-        OutputLine("ACK_TIMEOUT=%u ms, ACK_RANDOM_FACTOR=%u/%u, MAX_RETRANSMIT=%u", txParameters->mAckTimeout,
-                   txParameters->mAckRandomFactorNumerator, txParameters->mAckRandomFactorDenominator,
-                   txParameters->mMaxRetransmit);
+        mInterpreter.OutputLine("ACK_TIMEOUT=%u ms, ACK_RANDOM_FACTOR=%u/%u, MAX_RETRANSMIT=%u",
+                                txParameters->mAckTimeout, txParameters->mAckRandomFactorNumerator,
+                                txParameters->mAckRandomFactorDenominator, txParameters->mMaxRetransmit);
     }
 
 exit:
@@ -400,8 +402,8 @@ otError Coap::ProcessRequest(Arg aArgs[], otCoapCode aCoapCode)
     SuccessOrExit(error = aArgs[0].ParseAsIp6Address(coapDestinationIp));
 
     VerifyOrExit(!aArgs[1].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
-    VerifyOrExit(aArgs[1].GetLength() < sizeof(coapUri), error = OT_ERROR_INVALID_ARGS);
-    strcpy(coapUri, aArgs[1].GetCString());
+    VerifyOrExit(aArgs[1].GetLength() < kMaxUriLength, error = OT_ERROR_INVALID_ARGS);
+    strncpy(coapUri, aArgs[1].GetCString(), sizeof(coapUri) - 1);
 
     // CoAP-Type
     if (!aArgs[2].IsEmpty())
@@ -464,7 +466,7 @@ otError Coap::ProcessRequest(Arg aArgs[], otCoapCode aCoapCode)
     }
 #endif
 
-    message = otCoapNewMessage(GetInstancePtr(), nullptr);
+    message = otCoapNewMessage(mInterpreter.mInstance, nullptr);
     VerifyOrExit(message != nullptr, error = OT_ERROR_NO_BUFS);
 
     otCoapMessageInit(message, coapType, aCoapCode);
@@ -531,9 +533,8 @@ otError Coap::ProcessRequest(Arg aArgs[], otCoapCode aCoapCode)
         memcpy(&mRequestAddr, &coapDestinationIp, sizeof(mRequestAddr));
         mRequestTokenLength = otCoapMessageGetTokenLength(message);
         memcpy(mRequestToken, otCoapMessageGetToken(message), mRequestTokenLength);
-        // Use `memcpy` instead of `strncpy` here because GCC will give warnings for `strncpy` when the dest's length is
-        // not bigger than the src's length.
-        memcpy(mRequestUri, coapUri, sizeof(mRequestUri) - 1);
+        strncpy(mRequestUri, coapUri, sizeof(mRequestUri) - 1);
+        mRequestUri[sizeof(mRequestUri) - 1] = '\0'; // Fix gcc-9.2 warning
     }
 #endif
 
@@ -546,22 +547,22 @@ otError Coap::ProcessRequest(Arg aArgs[], otCoapCode aCoapCode)
             {
                 SuccessOrExit(error = otCoapMessageSetPayloadMarker(message));
             }
-            error = otCoapSendRequestBlockWiseWithParameters(GetInstancePtr(), message, &messageInfo,
+            error = otCoapSendRequestBlockWiseWithParameters(mInterpreter.mInstance, message, &messageInfo,
                                                              &Coap::HandleResponse, this, GetRequestTxParameters(),
                                                              Coap::BlockwiseTransmitHook, Coap::BlockwiseReceiveHook);
         }
         else
         {
 #endif
-            error = otCoapSendRequestWithParameters(GetInstancePtr(), message, &messageInfo, &Coap::HandleResponse,
-                                                    this, GetRequestTxParameters());
+            error = otCoapSendRequestWithParameters(mInterpreter.mInstance, message, &messageInfo,
+                                                    &Coap::HandleResponse, this, GetRequestTxParameters());
 #if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
         }
 #endif
     }
     else
     {
-        error = otCoapSendRequestWithParameters(GetInstancePtr(), message, &messageInfo, nullptr, nullptr,
+        error = otCoapSendRequestWithParameters(mInterpreter.mInstance, message, &messageInfo, nullptr, nullptr,
                                                 GetResponseTxParameters());
     }
 
@@ -617,14 +618,14 @@ void Coap::HandleRequest(otMessage *aMessage, const otMessageInfo *aMessageInfo)
     otCoapOptionIterator iterator;
 #endif
 
-    OutputFormat("coap request from ");
-    OutputIp6Address(aMessageInfo->mPeerAddr);
-    OutputFormat(" ");
+    mInterpreter.OutputFormat("coap request from ");
+    mInterpreter.OutputIp6Address(aMessageInfo->mPeerAddr);
+    mInterpreter.OutputFormat(" ");
 
     switch (otCoapMessageGetCode(aMessage))
     {
     case OT_COAP_CODE_GET:
-        OutputFormat("GET");
+        mInterpreter.OutputFormat("GET");
 #if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE || OPENTHREAD_CONFIG_COAP_OBSERVE_API_ENABLE
         SuccessOrExit(error = otCoapOptionIteratorInit(&iterator, aMessage));
 #endif
@@ -634,7 +635,7 @@ void Coap::HandleRequest(otMessage *aMessage, const otMessageInfo *aMessageInfo)
             SuccessOrExit(error = otCoapOptionIteratorGetOptionUintValue(&iterator, &observe));
             observePresent = true;
 
-            OutputFormat(" OBS=%lu", static_cast<uint32_t>(observe));
+            mInterpreter.OutputFormat(" OBS=%lu", static_cast<uint32_t>(observe));
         }
 #endif
 #if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
@@ -647,19 +648,19 @@ void Coap::HandleRequest(otMessage *aMessage, const otMessageInfo *aMessageInfo)
         break;
 
     case OT_COAP_CODE_DELETE:
-        OutputFormat("DELETE");
+        mInterpreter.OutputFormat("DELETE");
         break;
 
     case OT_COAP_CODE_PUT:
-        OutputFormat("PUT");
+        mInterpreter.OutputFormat("PUT");
         break;
 
     case OT_COAP_CODE_POST:
-        OutputFormat("POST");
+        mInterpreter.OutputFormat("POST");
         break;
 
     default:
-        OutputLine("Undefined");
+        mInterpreter.OutputLine("Undefined");
         ExitNow(error = OT_ERROR_PARSE);
     }
 
@@ -685,7 +686,7 @@ void Coap::HandleRequest(otMessage *aMessage, const otMessageInfo *aMessageInfo)
                 if (observe == 0)
                 {
                     // New subscriber
-                    OutputLine("Subscribing client");
+                    mInterpreter.OutputLine("Subscribing client");
                     mSubscriberSock.mAddress = aMessageInfo->mPeerAddr;
                     mSubscriberSock.mPort    = aMessageInfo->mPeerPort;
                     mSubscriberTokenLength   = otCoapMessageGetTokenLength(aMessage);
@@ -719,7 +720,7 @@ void Coap::HandleRequest(otMessage *aMessage, const otMessageInfo *aMessageInfo)
             responseCode = OT_COAP_CODE_VALID;
         }
 
-        responseMessage = otCoapNewMessage(GetInstancePtr(), nullptr);
+        responseMessage = otCoapNewMessage(mInterpreter.mInstance, nullptr);
         VerifyOrExit(responseMessage != nullptr, error = OT_ERROR_NO_BUFS);
 
         SuccessOrExit(
@@ -755,15 +756,15 @@ void Coap::HandleRequest(otMessage *aMessage, const otMessageInfo *aMessageInfo)
 #if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
         if (blockPresent)
         {
-            SuccessOrExit(error = otCoapSendResponseBlockWiseWithParameters(GetInstancePtr(), responseMessage,
+            SuccessOrExit(error = otCoapSendResponseBlockWiseWithParameters(mInterpreter.mInstance, responseMessage,
                                                                             aMessageInfo, GetResponseTxParameters(),
                                                                             this, mResource.mTransmitHook));
         }
         else
         {
 #endif
-            SuccessOrExit(error = otCoapSendResponseWithParameters(GetInstancePtr(), responseMessage, aMessageInfo,
-                                                                   GetResponseTxParameters()));
+            SuccessOrExit(error = otCoapSendResponseWithParameters(mInterpreter.mInstance, responseMessage,
+                                                                   aMessageInfo, GetResponseTxParameters()));
 #if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
         }
 #endif
@@ -775,13 +776,13 @@ exit:
     {
         if (responseMessage != nullptr)
         {
-            OutputLine("coap send response error %d: %s", error, otThreadErrorToString(error));
+            mInterpreter.OutputLine("coap send response error %d: %s", error, otThreadErrorToString(error));
             otMessageFree(responseMessage);
         }
     }
     else if (responseCode >= OT_COAP_CODE_RESPONSE_MIN)
     {
-        OutputLine("coap response sent");
+        mInterpreter.OutputLine("coap response sent");
     }
 }
 
@@ -803,13 +804,15 @@ void Coap::HandleNotificationResponse(otMessage *aMessage, const otMessageInfo *
     case OT_ERROR_NONE:
         if (aMessageInfo != nullptr)
         {
-            OutputFormat("Received ACK in reply to notification from ");
-            OutputIp6AddressLine(aMessageInfo->mPeerAddr);
+            mInterpreter.OutputFormat("Received ACK in reply to notification from ");
+            mInterpreter.OutputIp6Address(aMessageInfo->mPeerAddr);
+            mInterpreter.OutputLine("");
         }
         break;
 
     default:
-        OutputLine("coap receive notification response error %d: %s", aError, otThreadErrorToString(aError));
+        mInterpreter.OutputLine("coap receive notification response error %d: %s", aError,
+                                otThreadErrorToString(aError));
         CancelSubscriber();
         break;
     }
@@ -825,7 +828,7 @@ void Coap::HandleResponse(otMessage *aMessage, const otMessageInfo *aMessageInfo
 {
     if (aError != OT_ERROR_NONE)
     {
-        OutputLine("coap receive response error %d: %s", aError, otThreadErrorToString(aError));
+        mInterpreter.OutputLine("coap receive response error %d: %s", aError, otThreadErrorToString(aError));
     }
     else if ((aMessageInfo != nullptr) && (aMessage != nullptr))
     {
@@ -833,8 +836,8 @@ void Coap::HandleResponse(otMessage *aMessage, const otMessageInfo *aMessageInfo
         otCoapOptionIterator iterator;
 #endif
 
-        OutputFormat("coap response from ");
-        OutputIp6Address(aMessageInfo->mPeerAddr);
+        mInterpreter.OutputFormat("coap response from ");
+        mInterpreter.OutputIp6Address(aMessageInfo->mPeerAddr);
 
 #if OPENTHREAD_CONFIG_COAP_OBSERVE_API_ENABLE
         if (otCoapOptionIteratorInit(&iterator, aMessage) == OT_ERROR_NONE)
@@ -849,7 +852,7 @@ void Coap::HandleResponse(otMessage *aMessage, const otMessageInfo *aMessageInfo
 
                 if (error == OT_ERROR_NONE)
                 {
-                    OutputFormat(" OBS=%u", observeVal);
+                    mInterpreter.OutputFormat(" OBS=%u", observeVal);
                 }
             }
         }
@@ -878,11 +881,12 @@ otError Coap::BlockwiseReceiveHook(const uint8_t *aBlock,
     OT_UNUSED_VARIABLE(aMore);
     OT_UNUSED_VARIABLE(aTotalLength);
 
-    OutputLine("received block: Num %i Len %i", aPosition / aBlockLength, aBlockLength);
+    mInterpreter.OutputLine("received block: Num %i Len %i", aPosition / aBlockLength, aBlockLength);
 
     for (uint16_t i = 0; i < aBlockLength / 16; i++)
     {
-        OutputBytesLine(&aBlock[i * 16], 16);
+        mInterpreter.OutputBytes(&aBlock[i * 16], 16);
+        mInterpreter.OutputLine("");
     }
 
     return OT_ERROR_NONE;
@@ -905,11 +909,12 @@ otError Coap::BlockwiseTransmitHook(uint8_t *aBlock, uint32_t aPosition, uint16_
     // Send a random payload
     otRandomNonCryptoFillBuffer(aBlock, *aBlockLength);
 
-    OutputLine("send block: Num %i Len %i", blockCount, *aBlockLength);
+    mInterpreter.OutputLine("send block: Num %i Len %i", blockCount, *aBlockLength);
 
     for (uint16_t i = 0; i < *aBlockLength / 16; i++)
     {
-        OutputBytesLine(&aBlock[i * 16], 16);
+        mInterpreter.OutputBytes(&aBlock[i * 16], 16);
+        mInterpreter.OutputLine("");
     }
 
     if (blockCount == mBlockCount - 1)

@@ -38,7 +38,6 @@
 
 #include <openthread/joiner.h>
 
-#include "cli/cli_output.hpp"
 #include "utils/lookup_table.hpp"
 #include "utils/parse_cmdline.hpp"
 
@@ -47,11 +46,13 @@
 namespace ot {
 namespace Cli {
 
+class Interpreter;
+
 /**
  * This class implements the Joiner CLI interpreter.
  *
  */
-class Joiner : private OutputWrapper
+class Joiner
 {
 public:
     typedef Utils::CmdLineParser::Arg Arg;
@@ -59,11 +60,11 @@ public:
     /**
      * Constructor
      *
-     * @param[in]  aOutput The CLI console output context
+     * @param[in]  aInterpreter  The CLI interpreter.
      *
      */
-    explicit Joiner(Output &aOutput)
-        : OutputWrapper(aOutput)
+    explicit Joiner(Interpreter &aInterpreter)
+        : mInterpreter(aInterpreter)
     {
     }
 
@@ -97,6 +98,8 @@ private:
     };
 
     static_assert(Utils::LookupTable::IsSorted(sCommands), "Command Table is not sorted");
+
+    Interpreter &mInterpreter;
 };
 
 } // namespace Cli

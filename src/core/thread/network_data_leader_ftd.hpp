@@ -72,7 +72,7 @@ public:
      * This enumeration defines the match mode constants to compare two RLOC16 values.
      *
      */
-    enum MatchMode : uint8_t
+    enum MatchMode
     {
         kMatchModeRloc16,   ///< Perform exact RLOC16 match.
         kMatchModeRouterId, ///< Perform Router ID match (match the router and any of its children).
@@ -197,7 +197,7 @@ private:
         bool mStableChanged; // Stable network data change (add/remove).
     };
 
-    enum UpdateStatus : uint8_t
+    enum UpdateStatus
     {
         kTlvRemoved, // TLV contained no sub TLVs and therefore is removed.
         kTlvUpdated, // TLV stable flag is updated based on its sub TLVs.
@@ -209,7 +209,7 @@ private:
     static void HandleTimer(Timer &aTimer);
     void        HandleTimer(void);
 
-    void RegisterNetworkData(uint16_t aRloc16, const NetworkData &aNetworkData);
+    void RegisterNetworkData(uint16_t aRloc16, const uint8_t *aTlvs, uint8_t aTlvsLength);
 
     Error AddPrefix(const PrefixTlv &aPrefix, ChangedFlags &aChangedFlags);
     Error AddHasRoute(const HasRouteTlv &aHasRoute, PrefixTlv &aDstPrefix, ChangedFlags &aChangedFlags);
@@ -230,10 +230,11 @@ private:
     void RemoveCommissioningData(void);
 
     void RemoveRloc(uint16_t aRloc16, MatchMode aMatchMode, ChangedFlags &aChangedFlags);
-    void RemoveRloc(uint16_t           aRloc16,
-                    MatchMode          aMatchMode,
-                    const NetworkData &aExcludeNetworkData,
-                    ChangedFlags &     aChangedFlags);
+    void RemoveRloc(uint16_t       aRloc16,
+                    MatchMode      aMatchMode,
+                    const uint8_t *aExcludeTlvs,
+                    uint8_t        aExcludeTlvsLength,
+                    ChangedFlags & aChangedFlags);
     void RemoveRlocInPrefix(PrefixTlv &      aPrefix,
                             uint16_t         aRloc16,
                             MatchMode        aMatchMode,
@@ -259,7 +260,7 @@ private:
 
     static bool RlocMatch(uint16_t aFirstRloc16, uint16_t aSecondRloc16, MatchMode aMatchMode);
 
-    static Error Validate(const NetworkData &aNetworkData, uint16_t aRloc16);
+    static Error Validate(const uint8_t *aTlvs, uint8_t aTlvsLength, uint16_t aRloc16);
     static Error ValidatePrefix(const PrefixTlv &aPrefix, uint16_t aRloc16);
     static Error ValidateService(const ServiceTlv &aService, uint16_t aRloc16);
 
@@ -288,10 +289,17 @@ private:
     void IncrementVersions(bool aIncludeStable);
     void IncrementVersions(const ChangedFlags &aFlags);
 
-    static constexpr uint8_t  kMinContextId        = 1;            // Minimum Context ID (0 is used for Mesh Local)
-    static constexpr uint8_t  kNumContextIds       = 15;           // Maximum Context ID
-    static constexpr uint32_t kContextIdReuseDelay = 48 * 60 * 60; // in seconds
-    static constexpr uint32_t kStateUpdatePeriod   = 60 * 1000;    // State update period in milliseconds
+    /**
+     * Thread Specification Constants.
+     *
+     */
+    enum
+    {
+        kMinContextId        = 1,            ///< Minimum Context ID (0 is used for Mesh Local)
+        kNumContextIds       = 15,           ///< Maximum Context ID
+        kContextIdReuseDelay = 48 * 60 * 60, ///< CONTEXT_ID_REUSE_DELAY (seconds)
+        kStateUpdatePeriod   = 60 * 1000,    ///< State update period in milliseconds
+    };
 
     uint16_t   mContextUsed;
     TimeMilli  mContextLastUsed[kNumContextIds];

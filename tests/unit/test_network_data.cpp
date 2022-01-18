@@ -64,6 +64,17 @@ bool CompareExternalRouteConfig(const otExternalRouteConfig &aConfig1, const otE
 
 void TestNetworkDataIterator(void)
 {
+    class TestNetworkData : public NetworkData
+    {
+    public:
+        TestNetworkData(ot::Instance *aInstance, const uint8_t *aTlvs, uint8_t aTlvsLength)
+            : NetworkData(*aInstance, kTypeLeader)
+        {
+            memcpy(mTlvs, aTlvs, aTlvsLength);
+            mLength = aTlvsLength;
+        }
+    };
+
     ot::Instance *      instance;
     Iterator            iter = kIteratorInit;
     ExternalRouteConfig config;
@@ -104,7 +115,7 @@ void TestNetworkDataIterator(void)
             },
         };
 
-        NetworkData netData(*instance, kNetworkData, sizeof(kNetworkData));
+        TestNetworkData netData(instance, kNetworkData, sizeof(kNetworkData));
 
         iter = OT_NETWORK_DATA_ITERATOR_INIT;
 
@@ -190,7 +201,7 @@ void TestNetworkDataIterator(void)
             },
         };
 
-        NetworkData netData(*instance, kNetworkData, sizeof(kNetworkData));
+        TestNetworkData netData(instance, kNetworkData, sizeof(kNetworkData));
 
         iter = OT_NETWORK_DATA_ITERATOR_INIT;
 
@@ -218,24 +229,20 @@ public:
     {
     }
 
-    Error AddService(const ServiceData &aServiceData)
+    template <uint8_t kSize> Error AddService(const uint8_t (&aServiceData)[kSize])
     {
-        return Local::AddService(ServiceTlv::kThreadEnterpriseNumber, aServiceData, true, ServerData());
+        return Local::AddService(ServiceTlv::kThreadEnterpriseNumber, aServiceData, kSize, true, nullptr, 0);
     }
 
-    Error ValidateServiceData(const ServiceTlv *aServiceTlv, const ServiceData &aServiceData) const
+    template <uint8_t kSize>
+    Error ValidateServiceData(const ServiceTlv *aServiceTlv, const uint8_t (&aServiceData)[kSize]) const
     {
-        Error       error = kErrorFailed;
-        ServiceData serviceData;
+        return
 
-        VerifyOrExit(aServiceTlv != nullptr);
-        aServiceTlv->GetServiceData(serviceData);
-
-        VerifyOrExit(aServiceData == serviceData);
-        error = kErrorNone;
-
-    exit:
-        return error;
+            ((aServiceTlv != nullptr) && (aServiceTlv->GetServiceDataLength() == kSize) &&
+             (memcmp(aServiceTlv->GetServiceData(), aServiceData, kSize) == 0))
+                ? kErrorNone
+                : kErrorFailed;
     }
 
     void Test(void)
@@ -247,54 +254,43 @@ public:
         const uint8_t kServiceData5[] = {0x02, 0xab, 0xcd};
 
         const ServiceTlv *tlv;
-        ServiceData       serviceData1;
-        ServiceData       serviceData2;
-        ServiceData       serviceData3;
-        ServiceData       serviceData4;
-        ServiceData       serviceData5;
 
-        serviceData1.InitFrom(kServiceData1);
-        serviceData2.InitFrom(kServiceData2);
-        serviceData3.InitFrom(kServiceData3);
-        serviceData4.InitFrom(kServiceData4);
-        serviceData5.InitFrom(kServiceData5);
+        SuccessOrQuit(AddService(kServiceData1));
+        SuccessOrQuit(AddService(kServiceData2));
+        SuccessOrQuit(AddService(kServiceData3));
+        SuccessOrQuit(AddService(kServiceData4));
+        SuccessOrQuit(AddService(kServiceData5));
 
-        SuccessOrQuit(AddService(serviceData1));
-        SuccessOrQuit(AddService(serviceData2));
-        SuccessOrQuit(AddService(serviceData3));
-        SuccessOrQuit(AddService(serviceData4));
-        SuccessOrQuit(AddService(serviceData5));
-
-        DumpBuffer("netdata", GetBytes(), GetLength());
+        DumpBuffer("netdata", mTlvs, mLength);
 
         // Iterate through all entries that start with { 0x02 } (kServiceData1)
         tlv = nullptr;
-        tlv = FindNextService(tlv, ServiceTlv::kThreadEnterpriseNumber, serviceData1, kServicePrefixMatch);
-        SuccessOrQuit(ValidateServiceData(tlv, serviceData1));
-        tlv = FindNextService(tlv, ServiceTlv::kThreadEnterpriseNumber, serviceData1, kServicePrefixMatch);
-        SuccessOrQuit(ValidateServiceData(tlv, serviceData4));
-        tlv = FindNextService(tlv, ServiceTlv::kThreadEnterpriseNumber, serviceData1, kServicePrefixMatch);
-        SuccessOrQuit(ValidateServiceData(tlv, serviceData5));
-        tlv = FindNextService(tlv, ServiceTlv::kThreadEnterpriseNumber, serviceData1, kServicePrefixMatch);
-        VerifyOrQuit(tlv == nullptr, "FindNextService() returned extra TLV");
+        tlv = FindNextMatchingService(tlv, ServiceTlv::kThreadEnterpriseNumber, kServiceData1, sizeof(kServiceData1));
+        SuccessOrQuit(ValidateServiceData(tlv, kServiceData1));
+        tlv = FindNextMatchingService(tlv, ServiceTlv::kThreadEnterpriseNumber, kServiceData1, sizeof(kServiceData1));
+        SuccessOrQuit(ValidateServiceData(tlv, kServiceData4));
+        tlv = FindNextMatchingService(tlv, ServiceTlv::kThreadEnterpriseNumber, kServiceData1, sizeof(kServiceData1));
+        SuccessOrQuit(ValidateServiceData(tlv, kServiceData5));
+        tlv = FindNextMatchingService(tlv, ServiceTlv::kThreadEnterpriseNumber, kServiceData1, sizeof(kServiceData1));
+        VerifyOrQuit(tlv == nullptr, "FindNextMatchingService() returned extra TLV");
 
-        // Iterate through all entries that start with { 0xab } (serviceData2)
+        // Iterate through all entries that start with { 0xab } (kServiceData2)
         tlv = nullptr;
-        tlv = FindNextService(tlv, ServiceTlv::kThreadEnterpriseNumber, serviceData2, kServicePrefixMatch);
-        SuccessOrQuit(ValidateServiceData(tlv, serviceData2));
-        tlv = FindNextService(tlv, ServiceTlv::kThreadEnterpriseNumber, serviceData2, kServicePrefixMatch);
-        SuccessOrQuit(ValidateServiceData(tlv, serviceData3));
-        tlv = FindNextService(tlv, ServiceTlv::kThreadEnterpriseNumber, serviceData2, kServicePrefixMatch);
-        VerifyOrQuit(tlv == nullptr, "FindNextService() returned extra TLV");
+        tlv = FindNextMatchingService(tlv, ServiceTlv::kThreadEnterpriseNumber, kServiceData2, sizeof(kServiceData2));
+        SuccessOrQuit(ValidateServiceData(tlv, kServiceData2));
+        tlv = FindNextMatchingService(tlv, ServiceTlv::kThreadEnterpriseNumber, kServiceData2, sizeof(kServiceData2));
+        SuccessOrQuit(ValidateServiceData(tlv, kServiceData3));
+        tlv = FindNextMatchingService(tlv, ServiceTlv::kThreadEnterpriseNumber, kServiceData2, sizeof(kServiceData2));
+        VerifyOrQuit(tlv == nullptr, "FindNextMatchingService() returned extra TLV");
 
-        // Iterate through all entries that start with serviceData5
+        // Iterate through all entries that start with kServiceData5
         tlv = nullptr;
-        tlv = FindNextService(tlv, ServiceTlv::kThreadEnterpriseNumber, serviceData5, kServicePrefixMatch);
-        SuccessOrQuit(ValidateServiceData(tlv, serviceData4));
-        tlv = FindNextService(tlv, ServiceTlv::kThreadEnterpriseNumber, serviceData5, kServicePrefixMatch);
-        SuccessOrQuit(ValidateServiceData(tlv, serviceData5));
-        tlv = FindNextService(tlv, ServiceTlv::kThreadEnterpriseNumber, serviceData5, kServicePrefixMatch);
-        VerifyOrQuit(tlv == nullptr, "FindNextService() returned extra TLV");
+        tlv = FindNextMatchingService(tlv, ServiceTlv::kThreadEnterpriseNumber, kServiceData5, sizeof(kServiceData5));
+        SuccessOrQuit(ValidateServiceData(tlv, kServiceData4));
+        tlv = FindNextMatchingService(tlv, ServiceTlv::kThreadEnterpriseNumber, kServiceData5, sizeof(kServiceData5));
+        SuccessOrQuit(ValidateServiceData(tlv, kServiceData5));
+        tlv = FindNextMatchingService(tlv, ServiceTlv::kThreadEnterpriseNumber, kServiceData5, sizeof(kServiceData5));
+        VerifyOrQuit(tlv == nullptr, "FindNextMatchingService() returned extra TLV");
     }
 };
 
@@ -323,8 +319,8 @@ void TestNetworkDataDsnSrpServices(void)
     public:
         void Populate(const uint8_t *aTlvs, uint8_t aTlvsLength)
         {
-            memcpy(GetBytes(), aTlvs, aTlvsLength);
-            SetLength(aTlvsLength);
+            memcpy(mTlvs, aTlvs, aTlvsLength);
+            mLength = aTlvsLength;
         }
     };
 

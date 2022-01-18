@@ -49,7 +49,6 @@ namespace ServiceDiscovery {
 
 const char Server::kDnssdProtocolUdp[4] = {'_', 'u', 'd', 'p'};
 const char Server::kDnssdProtocolTcp[4] = {'_', 't', 'c', 'p'};
-const char Server::kDnssdSubTypeLabel[] = "._sub.";
 const char Server::kDefaultDomainName[] = "default.service.arpa.";
 
 Server::Server(Instance &aInstance)
@@ -69,11 +68,7 @@ Error Server::Start(void)
     VerifyOrExit(!IsRunning());
 
     SuccessOrExit(error = mSocket.Open(&Server::HandleUdpReceive, this));
-    SuccessOrExit(error = mSocket.Bind(kPort, kBindUnspecifiedNetif ? OT_NETIF_UNSPECIFIED : OT_NETIF_THREAD));
-
-#if OPENTHREAD_CONFIG_SRP_SERVER_ENABLE
-    Get<Srp::Server>().HandleDnssdServerStateChange();
-#endif
+    SuccessOrExit(error = mSocket.Bind(kPort, OT_NETIF_UNSPECIFIED));
 
 exit:
     otLogInfoDns("[server] started: %s", ErrorToString(error));
@@ -82,7 +77,6 @@ exit:
     {
         IgnoreError(mSocket.Close());
     }
-
     return error;
 }
 
@@ -96,15 +90,10 @@ void Server::Stop(void)
             FinalizeQuery(query, Header::kResponseServerFailure);
         }
     }
-
     mTimer.Stop();
 
     IgnoreError(mSocket.Close());
     otLogInfoDns("[server] stopped");
-
-#if OPENTHREAD_CONFIG_SRP_SERVER_ENABLE
-    Get<Srp::Server>().HandleDnssdServerStateChange();
-#endif
 }
 
 void Server::HandleUdpReceive(void *aContext, otMessage *aMessage, const otMessageInfo *aMessageInfo)
@@ -115,21 +104,13 @@ void Server::HandleUdpReceive(void *aContext, otMessage *aMessage, const otMessa
 
 void Server::HandleUdpReceive(Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
+    Error  error = kErrorNone;
     Header requestHeader;
 
-#if OPENTHREAD_CONFIG_SRP_SERVER_ENABLE
-    // We first let the `Srp::Server` process the received message.
-    // It returns `kErrorNone` to indicate that it successfully
-    // processed the message.
-
-    VerifyOrExit(Get<Srp::Server>().HandleDnssdServerUdpReceive(aMessage, aMessageInfo) != kErrorNone);
-#endif
-
-    SuccessOrExit(aMessage.Read(aMessage.GetOffset(), requestHeader));
-    VerifyOrExit(requestHeader.GetType() == Header::kTypeQuery);
+    SuccessOrExit(error = aMessage.Read(aMessage.GetOffset(), requestHeader));
+    VerifyOrExit(requestHeader.GetType() == Header::kTypeQuery, error = kErrorDrop);
 
     ProcessQuery(requestHeader, aMessage, aMessageInfo);
-
 exit:
     return;
 }
@@ -235,14 +216,13 @@ Header::Response Server::AddQuestions(const Header &    aRequestHeader,
     for (uint16_t i = 0; i < aRequestHeader.GetQuestionCount(); i++)
     {
         NameComponentsOffsetInfo nameComponentsOffsetInfo;
-        uint16_t                 qtype;
 
         VerifyOrExit(kErrorNone == Name::ReadName(aRequestMessage, readOffset, name, sizeof(name)),
                      response = Header::kResponseFormatError);
         VerifyOrExit(kErrorNone == aRequestMessage.Read(readOffset, question), response = Header::kResponseFormatError);
         readOffset += sizeof(question);
 
-        qtype = question.GetType();
+        uint16_t qtype = question.GetType();
 
         VerifyOrExit(qtype == ResourceRecord::kTypePtr || qtype == ResourceRecord::kTypeSrv ||
                          qtype == ResourceRecord::kTypeTxt || qtype == ResourceRecord::kTypeAaaa,
@@ -390,26 +370,8 @@ exit:
 
 Error Server::AppendServiceName(Message &aMessage, const char *aName, NameCompressInfo &aCompressInfo)
 {
-    Error       error;
-    uint16_t    serviceCompressOffset = aCompressInfo.GetServiceNameOffset(aMessage, aName);
-    const char *serviceName;
-
-    // Check whether `aName` is a sub-type service name.
-    serviceName = StringFind(aName, kDnssdSubTypeLabel);
-
-    if (serviceName != nullptr)
-    {
-        uint8_t subTypeLabelLength = static_cast<uint8_t>(serviceName - aName) + sizeof(kDnssdSubTypeLabel) - 1;
-
-        SuccessOrExit(error = Name::AppendMultipleLabels(aName, subTypeLabelLength, aMessage));
-
-        // Skip over the "._sub." label to get to the root service name.
-        serviceName += sizeof(kDnssdSubTypeLabel) - 1;
-    }
-    else
-    {
-        serviceName = aName;
-    }
+    Error    error;
+    uint16_t serviceCompressOffset = aCompressInfo.GetServiceNameOffset(aMessage, aName);
 
     if (serviceCompressOffset != NameCompressInfo::kUnknownOffset)
     {
@@ -417,7 +379,7 @@ Error Server::AppendServiceName(Message &aMessage, const char *aName, NameCompre
     }
     else
     {
-        uint8_t  domainStart          = static_cast<uint8_t>(StringLength(serviceName, Name::kMaxNameSize - 1) -
+        uint8_t  domainStart          = static_cast<uint8_t>(StringLength(aName, Name::kMaxNameSize - 1) -
                                                    StringLength(aCompressInfo.GetDomainName(), Name::kMaxNameSize - 1));
         uint16_t domainCompressOffset = aCompressInfo.GetDomainNameOffset();
 
@@ -427,11 +389,11 @@ Error Server::AppendServiceName(Message &aMessage, const char *aName, NameCompre
         if (domainCompressOffset == NameCompressInfo::kUnknownOffset)
         {
             aCompressInfo.SetDomainNameOffset(serviceCompressOffset + domainStart);
-            error = Name::AppendName(serviceName, aMessage);
+            error = Name::AppendName(aName, aMessage);
         }
         else
         {
-            SuccessOrExit(error = Name::AppendMultipleLabels(serviceName, domainStart, aMessage));
+            SuccessOrExit(error = Name::AppendMultipleLabels(aName, domainStart, aMessage));
             error = Name::AppendPointerLabel(domainCompressOffset, aMessage);
         }
     }
@@ -442,7 +404,8 @@ exit:
 
 Error Server::AppendInstanceName(Message &aMessage, const char *aName, NameCompressInfo &aCompressInfo)
 {
-    Error    error;
+    Error error;
+
     uint16_t instanceCompressOffset = aCompressInfo.GetInstanceNameOffset(aMessage, aName);
 
     if (instanceCompressOffset != NameCompressInfo::kUnknownOffset)
@@ -584,22 +547,10 @@ Error Server::FindNameComponents(const char *aName, const char *aDomain, NameCom
 
     aInfo.mServiceOffset = labelBegin;
 
-    // Check for service subtype
+    // Treat everything before <Service> as <Instance> label
     error = FindPreviousLabel(aName, labelBegin, labelEnd);
     VerifyOrExit(error == kErrorNone, error = (error == kErrorNotFound ? kErrorNone : error));
 
-    // Note that `kDnssdSubTypeLabel` is "._sub.". Here we get the
-    // label only so we want to compare it with "_sub".
-    if ((labelEnd == labelBegin + kSubTypeLabelLength) &&
-        (memcmp(&aName[labelBegin], kDnssdSubTypeLabel + 1, kSubTypeLabelLength) == 0))
-    {
-        SuccessOrExit(error = FindPreviousLabel(aName, labelBegin, labelEnd));
-        VerifyOrExit(labelBegin == 0, error = kErrorInvalidArgs);
-        aInfo.mSubTypeOffset = labelBegin;
-        ExitNow();
-    }
-
-    // Treat everything before <Service> as <Instance> label
     aInfo.mInstanceOffset = 0;
 
 exit:
@@ -706,9 +657,9 @@ Header::Response Server::ResolveQuestionBySrp(const char *      aName,
             while ((service = GetNextSrpService(*host, service)) != nullptr)
             {
                 uint32_t    instanceTtl         = TimeMilli::MsecToSec(service->GetExpireTime() - TimerMilli::GetNow());
-                const char *instanceName        = service->GetInstanceName();
+                const char *instanceName        = service->GetFullName();
                 bool        serviceNameMatched  = service->MatchesServiceName(aName);
-                bool        instanceNameMatched = service->MatchesInstanceName(aName);
+                bool        instanceNameMatched = service->Matches(aName);
                 bool        ptrQueryMatched     = qtype == ResourceRecord::kTypePtr && serviceNameMatched;
                 bool        srvQueryMatched     = qtype == ResourceRecord::kTypeSrv && instanceNameMatched;
                 bool        txtQueryMatched     = qtype == ResourceRecord::kTypeTxt && instanceNameMatched;
@@ -787,7 +738,14 @@ const Srp::Server::Host *Server::GetNextSrpHost(const Srp::Server::Host *aHost)
 const Srp::Server::Service *Server::GetNextSrpService(const Srp::Server::Host &   aHost,
                                                       const Srp::Server::Service *aService)
 {
-    return aHost.FindNextService(aService, Srp::Server::kFlagsAnyTypeActiveService);
+    const Srp::Server::Service *service = aHost.GetNextService(aService);
+
+    while (service != nullptr && service->IsDeleted())
+    {
+        service = aHost.GetNextService(service);
+    }
+
+    return service;
 }
 #endif // OPENTHREAD_CONFIG_SRP_SERVER_ENABLE
 
@@ -835,11 +793,11 @@ Server::QueryTransaction *Server::NewQuery(const Header &          aResponseHead
     }
 
 exit:
+
     if (newQuery != nullptr)
     {
         ResetTimer();
     }
-
     return newQuery;
 }
 
@@ -1004,24 +962,22 @@ void Server::HandleDiscoveredHost(const char *aHostFullName, const otDnssdHostIn
 
 const otDnssdQuery *Server::GetNextQuery(const otDnssdQuery *aQuery) const
 {
-    const QueryTransaction *cur   = &mQueryTransactions[0];
+    const QueryTransaction *now   = &mQueryTransactions[0];
     const QueryTransaction *found = nullptr;
     const QueryTransaction *query = static_cast<const QueryTransaction *>(aQuery);
 
     if (aQuery != nullptr)
     {
-        cur = query + 1;
+        now = query + 1;
     }
-
-    for (; cur < OT_ARRAY_END(mQueryTransactions); cur++)
+    for (; now < &mQueryTransactions[OT_ARRAY_LENGTH(mQueryTransactions)]; now++)
     {
-        if (cur->IsValid())
+        if (now->IsValid())
         {
-            found = cur;
+            found = now;
             break;
         }
     }
-
     return static_cast<const otDnssdQuery *>(found);
 }
 

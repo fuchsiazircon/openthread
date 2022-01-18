@@ -38,12 +38,9 @@
 
 #include <stdint.h>
 
-#include <openthread/platform/crypto.h>
+#include <mbedtls/md.h>
 
-#include "common/code_utils.hpp"
-#include "crypto/context_size.hpp"
 #include "crypto/sha256.hpp"
-#include "crypto/storage.hpp"
 
 namespace ot {
 
@@ -86,10 +83,11 @@ public:
     /**
      * This method sets the key and starts the HMAC computation.
      *
-     * @param[in]  aKey      The key to use.
+     * @param[in]  aKey        A pointer to the key.
+     * @param[in]  aKeyLength  The key length in bytes.
      *
      */
-    void Start(const Key &aKey);
+    void Start(const uint8_t *aKey, uint16_t aKeyLength);
 
     /**
      * This method inputs bytes into the HMAC computation.
@@ -133,8 +131,7 @@ public:
     void Finish(Hash &aHash);
 
 private:
-    otCryptoContext mContext;
-    OT_DEFINE_ALIGNED_VAR(mContextStorage, kHmacSha256ContextSize, uint64_t);
+    mbedtls_md_context_t mContext;
 };
 
 /**

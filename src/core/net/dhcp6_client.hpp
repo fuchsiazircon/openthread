@@ -86,8 +86,11 @@ public:
     void UpdateAddresses(void);
 
 private:
-    static constexpr uint32_t kTrickleTimerImin = 1;
-    static constexpr uint32_t kTrickleTimerImax = 120;
+    enum
+    {
+        kTrickleTimerImin = 1,
+        kTrickleTimerImax = 120,
+    };
 
     enum IaStatus : uint8_t
     {
@@ -99,18 +102,18 @@ private:
 
     struct IdentityAssociation
     {
-        Ip6::Netif::UnicastAddress mNetifAddress;
-        uint32_t                   mPreferredLifetime;
-        uint32_t                   mValidLifetime;
-        uint16_t                   mPrefixAgentRloc;
-        IaStatus                   mStatus;
+        Ip6::NetifUnicastAddress mNetifAddress;
+        uint32_t                 mPreferredLifetime;
+        uint32_t                 mValidLifetime;
+        uint16_t                 mPrefixAgentRloc;
+        IaStatus                 mStatus;
     };
 
     void Start(void);
     void Stop(void);
 
-    static bool MatchNetifAddressWithPrefix(const Ip6::Netif::UnicastAddress &aNetifAddress,
-                                            const Ip6::Prefix &               aIp6Prefix);
+    static bool MatchNetifAddressWithPrefix(const Ip6::NetifUnicastAddress &aNetifAddress,
+                                            const Ip6::Prefix &             aIp6Prefix);
 
     void Solicit(uint16_t aRloc16);
 

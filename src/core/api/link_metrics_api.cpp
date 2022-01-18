@@ -37,7 +37,8 @@
 
 #include <openthread/link_metrics.h>
 
-#include "common/as_core_type.hpp"
+#include "common/instance.hpp"
+#include "net/ip6_address.hpp"
 
 using namespace ot;
 
@@ -50,10 +51,10 @@ otError otLinkMetricsQuery(otInstance *                aInstance,
 {
     OT_ASSERT(aDestination != nullptr);
 
-    AsCoreType(aInstance).Get<LinkMetrics::LinkMetrics>().SetReportCallback(aCallback, aCallbackContext);
+    static_cast<Instance *>(aInstance)->Get<LinkMetrics>().SetLinkMetricsReportCallback(aCallback, aCallbackContext);
 
-    return AsCoreType(aInstance).Get<LinkMetrics::LinkMetrics>().Query(AsCoreType(aDestination), aSeriesId,
-                                                                       AsCoreTypePtr(aLinkMetricsFlags));
+    return static_cast<Instance *>(aInstance)->Get<LinkMetrics>().LinkMetricsQuery(
+        static_cast<const Ip6::Address &>(*aDestination), aSeriesId, aLinkMetricsFlags);
 }
 
 otError otLinkMetricsConfigForwardTrackingSeries(otInstance *                      aInstance,
@@ -66,18 +67,17 @@ otError otLinkMetricsConfigForwardTrackingSeries(otInstance *                   
 {
     OT_ASSERT(aDestination != nullptr);
 
-    LinkMetrics::LinkMetrics &linkMetrics = AsCoreType(aInstance).Get<LinkMetrics::LinkMetrics>();
+    static_cast<Instance *>(aInstance)->Get<LinkMetrics>().SetLinkMetricsMgmtResponseCallback(aCallback,
+                                                                                              aCallbackContext);
 
-    linkMetrics.SetMgmtResponseCallback(aCallback, aCallbackContext);
-
-    return linkMetrics.SendMgmtRequestForwardTrackingSeries(AsCoreType(aDestination), aSeriesId, aSeriesFlags,
-                                                            AsCoreTypePtr(aLinkMetricsFlags));
+    return static_cast<Instance *>(aInstance)->Get<LinkMetrics>().SendMgmtRequestForwardTrackingSeries(
+        static_cast<const Ip6::Address &>(*aDestination), aSeriesId, aSeriesFlags, aLinkMetricsFlags);
 }
 
 #if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE
 otError otLinkMetricsConfigEnhAckProbing(otInstance *                               aInstance,
                                          const otIp6Address *                       aDestination,
-                                         otLinkMetricsEnhAckFlags                   aEnhAckFlags,
+                                         const otLinkMetricsEnhAckFlags             aEnhAckFlags,
                                          const otLinkMetrics *                      aLinkMetricsFlags,
                                          otLinkMetricsMgmtResponseCallback          aCallback,
                                          void *                                     aCallbackContext,
@@ -86,13 +86,13 @@ otError otLinkMetricsConfigEnhAckProbing(otInstance *                           
 {
     OT_ASSERT(aDestination != nullptr);
 
-    LinkMetrics::LinkMetrics &linkMetrics = AsCoreType(aInstance).Get<LinkMetrics::LinkMetrics>();
+    static_cast<Instance *>(aInstance)->Get<LinkMetrics>().SetLinkMetricsMgmtResponseCallback(aCallback,
+                                                                                              aCallbackContext);
+    static_cast<Instance *>(aInstance)->Get<LinkMetrics>().SetLinkMetricsEnhAckProbingCallback(aEnhAckCallback,
+                                                                                               aEnhAckCallbackContext);
 
-    linkMetrics.SetMgmtResponseCallback(aCallback, aCallbackContext);
-    linkMetrics.SetEnhAckProbingCallback(aEnhAckCallback, aEnhAckCallbackContext);
-
-    return linkMetrics.SendMgmtRequestEnhAckProbing(AsCoreType(aDestination), MapEnum(aEnhAckFlags),
-                                                    AsCoreTypePtr(aLinkMetricsFlags));
+    return static_cast<Instance *>(aInstance)->Get<LinkMetrics>().SendMgmtRequestEnhAckProbing(
+        static_cast<const Ip6::Address &>(*aDestination), aEnhAckFlags, aLinkMetricsFlags);
 }
 
 otError otLinkMetricsSendLinkProbe(otInstance *        aInstance,
@@ -101,9 +101,9 @@ otError otLinkMetricsSendLinkProbe(otInstance *        aInstance,
                                    uint8_t             aLength)
 {
     OT_ASSERT(aDestination != nullptr);
-    LinkMetrics::LinkMetrics &linkMetrics = AsCoreType(aInstance).Get<LinkMetrics::LinkMetrics>();
 
-    return linkMetrics.SendLinkProbe(AsCoreType(aDestination), aSeriesId, aLength);
+    return static_cast<Instance *>(aInstance)->Get<LinkMetrics>().SendLinkProbe(
+        static_cast<const Ip6::Address &>(*aDestination), aSeriesId, aLength);
 }
 #endif
 

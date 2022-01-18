@@ -108,7 +108,10 @@ public:
     void HandleReceived(uint8_t *aBuffer, uint16_t aLength);
 
 private:
-    static constexpr uint16_t kUdpPort = 19788; // UDP port (same as MLE port).
+    enum
+    {
+        kUdpPort = 19788, // UDP port (same as MLE port).
+    };
 
     void CreateMulticastIp6Address(Ip6::Address &aIp6Address);
 

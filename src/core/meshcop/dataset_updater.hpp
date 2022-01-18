@@ -119,11 +119,12 @@ public:
     bool IsUpdateOngoing(void) const { return mDataset != nullptr; }
 
 private:
-    // Default delay (in ms) in Pending Dataset.
-    static constexpr uint32_t kDefaultDelay = OPENTHREAD_CONFIG_DATASET_UPDATER_DEFAULT_DELAY;
+    enum : uint32_t
+    {
+        kDefaultDelay = OPENTHREAD_CONFIG_DATASET_UPDATER_DEFAULT_DELAY, // Default delay (in ms) in Pending Dataset.
 
-    // Retry interval (in ms) when preparing and/or sending Pending Dataset fails.
-    static constexpr uint32_t kRetryInterval = 1000;
+        kRetryInterval = 1000, // In ms. Retry interval when preparing and/or sending Pending Dataset fails.
+    };
 
     static void HandleTimer(Timer &aTimer);
     void        HandleTimer(void);

@@ -139,7 +139,7 @@ void Leader::HandleServerData(void *aContext, otMessage *aMessage, const otMessa
 
 void Leader::HandleServerData(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
-    ThreadNetworkDataTlv networkDataTlv;
+    ThreadNetworkDataTlv networkData;
     uint16_t             rloc16;
 
     otLogInfoNetData("Received network data registration");
@@ -157,15 +157,11 @@ void Leader::HandleServerData(Coap::Message &aMessage, const Ip6::MessageInfo &a
         ExitNow();
     }
 
-    if (Tlv::FindTlv(aMessage, networkDataTlv) == kErrorNone)
+    if (Tlv::FindTlv(aMessage, networkData) == kErrorNone)
     {
-        VerifyOrExit(networkDataTlv.IsValid());
-
-        {
-            NetworkData networkData(GetInstance(), networkDataTlv.GetTlvs(), networkDataTlv.GetLength());
-
-            RegisterNetworkData(aMessageInfo.GetPeerAddr().GetIid().GetLocator(), networkData);
-        }
+        VerifyOrExit(networkData.IsValid());
+        RegisterNetworkData(aMessageInfo.GetPeerAddr().GetIid().GetLocator(), networkData.GetTlvs(),
+                            networkData.GetLength());
     }
 
     SuccessOrExit(Get<Tmf::Agent>().SendEmptyAck(aMessage, aMessageInfo));
@@ -395,20 +391,22 @@ bool Leader::RlocMatch(uint16_t aFirstRloc16, uint16_t aSecondRloc16, MatchMode 
     return matched;
 }
 
-Error Leader::Validate(const NetworkData &aNetworkData, uint16_t aRloc16)
+Error Leader::Validate(const uint8_t *aTlvs, uint8_t aTlvsLength, uint16_t aRloc16)
 {
     // Validate that the `aTlvs` contains well-formed TLVs, sub-TLVs,
     // and entries all matching `aRloc16` (no other entry for other
     // RLOCs and no duplicates TLVs).
 
     Error                 error = kErrorNone;
-    const NetworkDataTlv *end   = aNetworkData.GetTlvsEnd();
+    const NetworkDataTlv *end   = reinterpret_cast<const NetworkDataTlv *>(aTlvs + aTlvsLength);
 
-    for (const NetworkDataTlv *cur = aNetworkData.GetTlvsStart(); cur < end; cur = cur->GetNext())
+    for (const NetworkDataTlv *cur = reinterpret_cast<const NetworkDataTlv *>(aTlvs); cur < end; cur = cur->GetNext())
     {
-        NetworkData validatedSegment(aNetworkData.GetInstance(), aNetworkData.GetTlvsStart(), cur);
+        uint8_t offset;
 
         VerifyOrExit((cur + 1) <= end && cur->GetNext() <= end, error = kErrorParse);
+
+        offset = static_cast<uint8_t>(reinterpret_cast<const uint8_t *>(cur) - aTlvs);
 
         switch (cur->GetType())
         {
@@ -419,7 +417,7 @@ Error Leader::Validate(const NetworkData &aNetworkData, uint16_t aRloc16)
             VerifyOrExit(prefix->IsValid(), error = kErrorParse);
 
             // Ensure there is no duplicate Prefix TLVs with same prefix.
-            VerifyOrExit(validatedSegment.FindPrefix(prefix->GetPrefix(), prefix->GetPrefixLength()) == nullptr,
+            VerifyOrExit(FindPrefix(prefix->GetPrefix(), prefix->GetPrefixLength(), aTlvs, offset) == nullptr,
                          error = kErrorParse);
 
             SuccessOrExit(error = ValidatePrefix(*prefix, aRloc16));
@@ -429,16 +427,13 @@ Error Leader::Validate(const NetworkData &aNetworkData, uint16_t aRloc16)
         case NetworkDataTlv::kTypeService:
         {
             const ServiceTlv *service = static_cast<const ServiceTlv *>(cur);
-            ServiceData       serviceData;
 
             VerifyOrExit(service->IsValid(), error = kErrorParse);
 
-            service->GetServiceData(serviceData);
-
             // Ensure there is no duplicate Service TLV with same
             // Enterprise Number and Service Data.
-            VerifyOrExit(validatedSegment.FindService(service->GetEnterpriseNumber(), serviceData,
-                                                      kServiceExactMatch) == nullptr,
+            VerifyOrExit(FindService(service->GetEnterpriseNumber(), service->GetServiceData(),
+                                     service->GetServiceDataLength(), aTlvs, offset) == nullptr,
                          error = kErrorParse);
 
             SuccessOrExit(error = ValidateService(*service, aRloc16));
@@ -697,23 +692,24 @@ exit:
     return status;
 }
 
-void Leader::RegisterNetworkData(uint16_t aRloc16, const NetworkData &aNetworkData)
+void Leader::RegisterNetworkData(uint16_t aRloc16, const uint8_t *aTlvs, uint8_t aTlvsLength)
 {
-    Error        error = kErrorNone;
-    ChangedFlags flags;
+    Error                 error = kErrorNone;
+    const NetworkDataTlv *end   = reinterpret_cast<const NetworkDataTlv *>(aTlvs + aTlvsLength);
+    ChangedFlags          flags;
 
     VerifyOrExit(Get<RouterTable>().IsAllocated(Mle::Mle::RouterIdFromRloc16(aRloc16)), error = kErrorNoRoute);
 
-    // Validate that the `aNetworkData` contains well-formed TLVs, sub-TLVs,
+    // Validate that the `aTlvs` contains well-formed TLVs, sub-TLVs,
     // and entries all matching `aRloc16` (no other RLOCs).
-    SuccessOrExit(error = Validate(aNetworkData, aRloc16));
+    SuccessOrExit(error = Validate(aTlvs, aTlvsLength, aRloc16));
 
     // Remove all entries matching `aRloc16` excluding entries that are
-    // present in `aNetworkData`
-    RemoveRloc(aRloc16, kMatchModeRloc16, aNetworkData, flags);
+    // present in `aTlvs`
+    RemoveRloc(aRloc16, kMatchModeRloc16, aTlvs, aTlvsLength, flags);
 
     // Now add all new entries in `aTlvs` to Network Data.
-    for (const NetworkDataTlv *cur = aNetworkData.GetTlvsStart(); cur < aNetworkData.GetTlvsEnd(); cur = cur->GetNext())
+    for (const NetworkDataTlv *cur = reinterpret_cast<const NetworkDataTlv *>(aTlvs); cur < end; cur = cur->GetNext())
     {
         switch (cur->GetType())
         {
@@ -732,7 +728,7 @@ void Leader::RegisterNetworkData(uint16_t aRloc16, const NetworkData &aNetworkDa
 
     IncrementVersions(flags);
 
-    otDumpDebgNetData("Register", GetBytes(), GetLength());
+    otDumpDebgNetData("add done", mTlvs, mLength);
 
 exit:
 
@@ -790,13 +786,10 @@ exit:
 
 Error Leader::AddService(const ServiceTlv &aService, ChangedFlags &aChangedFlags)
 {
-    Error            error = kErrorNone;
-    ServiceTlv *     dstService;
-    ServiceData      serviceData;
+    Error       error = kErrorNone;
+    ServiceTlv *dstService =
+        FindService(aService.GetEnterpriseNumber(), aService.GetServiceData(), aService.GetServiceDataLength());
     const ServerTlv *server;
-
-    aService.GetServiceData(serviceData);
-    dstService = FindService(aService.GetEnterpriseNumber(), serviceData, kServiceExactMatch);
 
     if (dstService == nullptr)
     {
@@ -805,10 +798,11 @@ Error Leader::AddService(const ServiceTlv &aService, ChangedFlags &aChangedFlags
         SuccessOrExit(error = AllocateServiceId(serviceId));
 
         dstService = static_cast<ServiceTlv *>(
-            AppendTlv(ServiceTlv::CalculateSize(aService.GetEnterpriseNumber(), serviceData.GetLength())));
+            AppendTlv(ServiceTlv::CalculateSize(aService.GetEnterpriseNumber(), aService.GetServiceDataLength())));
         VerifyOrExit(dstService != nullptr, error = kErrorNoBufs);
 
-        dstService->Init(serviceId, aService.GetEnterpriseNumber(), serviceData);
+        dstService->Init(serviceId, aService.GetEnterpriseNumber(), aService.GetServiceData(),
+                         aService.GetServiceDataLength());
     }
 
     server = NetworkDataTlv::Find<ServerTlv>(aService.GetSubTlvs(), aService.GetNext());
@@ -940,18 +934,15 @@ Error Leader::AddServer(const ServerTlv &aServer, ServiceTlv &aDstService, Chang
 {
     Error      error = kErrorNone;
     ServerTlv *dstServer;
-    ServerData serverData;
     uint8_t    tlvSize = aServer.GetSize();
 
     VerifyOrExit(!ContainsMatchingServer(&aDstService, aServer));
 
     VerifyOrExit(CanInsert(tlvSize), error = kErrorNoBufs);
 
-    aServer.GetServerData(serverData);
-
     dstServer = static_cast<ServerTlv *>(aDstService.GetNext());
     Insert(dstServer, tlvSize);
-    dstServer->Init(aServer.GetServer16(), serverData);
+    dstServer->Init(aServer.GetServer16(), aServer.GetServerData(), aServer.GetServerDataLength());
 
     if (aServer.IsStable())
     {
@@ -1046,21 +1037,20 @@ void Leader::StopContextReuseTimer(uint8_t aContextId)
 
 void Leader::RemoveRloc(uint16_t aRloc16, MatchMode aMatchMode, ChangedFlags &aChangedFlags)
 {
-    NetworkData excludeNetworkData(GetInstance()); // Empty network data.
-
-    RemoveRloc(aRloc16, aMatchMode, excludeNetworkData, aChangedFlags);
+    RemoveRloc(aRloc16, aMatchMode, nullptr, 0, aChangedFlags);
 }
 
-void Leader::RemoveRloc(uint16_t           aRloc16,
-                        MatchMode          aMatchMode,
-                        const NetworkData &aExcludeNetworkData,
-                        ChangedFlags &     aChangedFlags)
+void Leader::RemoveRloc(uint16_t       aRloc16,
+                        MatchMode      aMatchMode,
+                        const uint8_t *aExcludeTlvs,
+                        uint8_t        aExcludeTlvsLength,
+                        ChangedFlags & aChangedFlags)
 {
     // Remove entries from Network Data matching `aRloc16` (using
     // `aMatchMode` to determine the match) but exclude any entries
-    // that are present in `aExcludeNetworkData`. As entries are
-    // removed update `aChangedFlags` to indicate if Network Data
-    // (stable or not) got changed.
+    // that are present in `aExcludeTlvs`. As entries are removed
+    // update `aChangedFlags` to indicate if Network Data (stable or
+    // not) got changed.
 
     NetworkDataTlv *cur = GetTlvsStart();
 
@@ -1072,7 +1062,7 @@ void Leader::RemoveRloc(uint16_t           aRloc16,
         {
             PrefixTlv *      prefix = static_cast<PrefixTlv *>(cur);
             const PrefixTlv *excludePrefix =
-                aExcludeNetworkData.FindPrefix(prefix->GetPrefix(), prefix->GetPrefixLength());
+                FindPrefix(prefix->GetPrefix(), prefix->GetPrefixLength(), aExcludeTlvs, aExcludeTlvsLength);
 
             RemoveRlocInPrefix(*prefix, aRloc16, aMatchMode, excludePrefix, aChangedFlags);
 
@@ -1088,13 +1078,9 @@ void Leader::RemoveRloc(uint16_t           aRloc16,
         case NetworkDataTlv::kTypeService:
         {
             ServiceTlv *      service = static_cast<ServiceTlv *>(cur);
-            ServiceData       serviceData;
-            const ServiceTlv *excludeService;
-
-            service->GetServiceData(serviceData);
-
-            excludeService =
-                aExcludeNetworkData.FindService(service->GetEnterpriseNumber(), serviceData, kServiceExactMatch);
+            const ServiceTlv *excludeService =
+                FindService(service->GetEnterpriseNumber(), service->GetServiceData(), service->GetServiceDataLength(),
+                            aExcludeTlvs, aExcludeTlvsLength);
 
             RemoveRlocInService(*service, aRloc16, aMatchMode, excludeService, aChangedFlags);
 
@@ -1113,6 +1099,8 @@ void Leader::RemoveRloc(uint16_t           aRloc16,
 
         cur = cur->GetNext();
     }
+
+    otDumpDebgNetData("remove done", mTlvs, mLength);
 }
 
 void Leader::RemoveRlocInPrefix(PrefixTlv &      aPrefix,
@@ -1376,7 +1364,7 @@ Error Leader::RemoveStaleChildEntries(Coap::ResponseHandler aHandler, void *aCon
             Get<ChildTable>().FindChild(rloc16, Child::kInStateValid) == nullptr)
         {
             // In Thread 1.1 Specification 5.15.6.1, only one RLOC16 TLV entry may appear in SRV_DATA.ntf.
-            error = SendServerDataNotification(rloc16, /* aAppendNetDataTlv */ false, aHandler, aContext);
+            error = SendServerDataNotification(rloc16, aHandler, aContext);
             ExitNow();
         }
     }

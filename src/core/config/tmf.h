@@ -99,11 +99,11 @@
  *
  * Maximum retry delay for address query (in seconds).
  *
- * Default: 120 seconds
+ * Default: 28800 seconds (480 minutes or 8 hours)
  *
  */
 #ifndef OPENTHREAD_CONFIG_TMF_ADDRESS_QUERY_MAX_RETRY_DELAY
-#define OPENTHREAD_CONFIG_TMF_ADDRESS_QUERY_MAX_RETRY_DELAY 120
+#define OPENTHREAD_CONFIG_TMF_ADDRESS_QUERY_MAX_RETRY_DELAY 28800
 #endif
 
 /**
@@ -170,31 +170,6 @@
  */
 #ifndef OPENTHREAD_CONFIG_TMF_NETWORK_DIAG_MTD_ENABLE
 #define OPENTHREAD_CONFIG_TMF_NETWORK_DIAG_MTD_ENABLE 0
-#endif
-
-/**
- * @def OPENTHREAD_CONFIG_TMF_ANYCAST_LOCATOR_ENABLE
- *
- * Define to 1 to enable TMF anycast locator functionality.
- *
- * This feature allows a device to determine the mesh local EID and RLOC16 of the closest destination of an anycast
- * address (if any) through sending `TMF_ANYCAST_LOCATE` requests.
- *
- */
-#ifndef OPENTHREAD_CONFIG_TMF_ANYCAST_LOCATOR_ENABLE
-#define OPENTHREAD_CONFIG_TMF_ANYCAST_LOCATOR_ENABLE 0
-#endif
-
-/**
- * @def OPENTHREAD_CONFIG_TMF_ANYCAST_LOCATOR_SEND_RESPONSE
- *
- * Define to 1 to require the device to listen and respond to `TMF_ANYCAST_LOCATE` requests.
- *
- * This config is used only when `OPENTHREAD_CONFIG_TMF_ANYCAST_LOCATOR_ENABLE` is enabled. It is enabled by default.
- *
- */
-#ifndef OPENTHREAD_CONFIG_TMF_ANYCAST_LOCATOR_SEND_RESPONSE
-#define OPENTHREAD_CONFIG_TMF_ANYCAST_LOCATOR_SEND_RESPONSE 1
 #endif
 
 /**

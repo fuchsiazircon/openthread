@@ -40,7 +40,6 @@
 
 #include "common/clearable.hpp"
 #include "common/code_utils.hpp"
-#include "common/const_cast.hpp"
 #include "common/encoding.hpp"
 #include "common/message.hpp"
 #include "net/ip6.hpp"
@@ -135,7 +134,7 @@ enum Code : uint8_t
  * CoAP Option Numbers.
  *
  */
-enum OptionNumber : uint16_t
+enum : uint16_t
 {
     kOptionIfMatch       = OT_COAP_OPTION_IF_MATCH,       ///< If-Match
     kOptionUriHost       = OT_COAP_OPTION_URI_HOST,       ///< Uri-Host
@@ -167,9 +166,12 @@ class Message : public ot::Message
     friend class Option;
 
 public:
-    static constexpr uint8_t kDefaultTokenLength = OT_COAP_DEFAULT_TOKEN_LENGTH; ///< Default token length.
-    static constexpr uint8_t kMaxReceivedUriPath = 32;                           ///< Max URI path length on rx msgs.
-    static constexpr uint8_t kMaxTokenLength     = OT_COAP_MAX_TOKEN_LENGTH;     ///< Maximum token length.
+    enum : uint8_t
+    {
+        kDefaultTokenLength = OT_COAP_DEFAULT_TOKEN_LENGTH, ///< Default token length
+        kMaxReceivedUriPath = 32,                           ///< Maximum supported URI path on received messages.
+        kMaxTokenLength     = OT_COAP_MAX_TOKEN_LENGTH,     ///< Maximum token length.
+    };
 
     typedef ot::Coap::Type Type; ///< CoAP Type.
     typedef ot::Coap::Code Code; ///< CoAP Code.
@@ -178,13 +180,16 @@ public:
      * CoAP Block1/Block2 Types
      *
      */
-    enum BlockType : uint8_t
+    enum BlockType
     {
         kBlockType1 = 1,
         kBlockType2 = 2,
     };
 
-    static constexpr uint8_t kBlockSzxBase = 4;
+    enum
+    {
+        kBlockSzxBase = 4,
+    };
 
     /**
      * This method initializes the CoAP header.
@@ -855,67 +860,79 @@ public:
     const Message *GetNextCoapMessage(void) const { return static_cast<const Message *>(GetNext()); }
 
 private:
-    /*
-     * Header field first byte (RFC 7252).
-     *
-     *    7 6 5 4 3 2 1 0
-     *   +-+-+-+-+-+-+-+-+
-     *   |Ver| T |  TKL  |  (Version, Type and Token Length).
-     *   +-+-+-+-+-+-+-+-+
-     */
-    static constexpr uint8_t kVersionOffset     = 6;
-    static constexpr uint8_t kVersionMask       = 0x3 << kVersionOffset;
-    static constexpr uint8_t kVersion1          = 1;
-    static constexpr uint8_t kTypeOffset        = 4;
-    static constexpr uint8_t kTypeMask          = 0x3 << kTypeOffset;
-    static constexpr uint8_t kTokenLengthOffset = 0;
-    static constexpr uint8_t kTokenLengthMask   = 0xf << kTokenLengthOffset;
+    enum : uint8_t
+    {
+        /*
+         * Header field first byte (RFC 7252).
+         *
+         *    7 6 5 4 3 2 1 0
+         *   +-+-+-+-+-+-+-+-+
+         *   |Ver| T |  TKL  |  (Version, Type and Token Length).
+         *   +-+-+-+-+-+-+-+-+
+         */
+        kVersionOffset     = 6,
+        kVersionMask       = 0x3 << kVersionOffset,
+        kVersion1          = 1,
+        kTypeOffset        = 4,
+        kTypeMask          = 0x3 << kTypeOffset,
+        kTokenLengthOffset = 0,
+        kTokenLengthMask   = 0xf << kTokenLengthOffset,
 
-    /*
-     *
-     * Option Format (RFC 7252).
-     *
-     *      7   6   5   4   3   2   1   0
-     *    +---------------+---------------+
-     *    |  Option Delta | Option Length |   1 byte
-     *    +---------------+---------------+
-     *    /         Option Delta          /   0-2 bytes
-     *    \          (extended)           \
-     *    +-------------------------------+
-     *    /         Option Length         /   0-2 bytes
-     *    \          (extended)           \
-     *    +-------------------------------+
-     *    /         Option Value          /   0 or more bytes
-     *    +-------------------------------+
-     *
-     */
+        /*
+         *
+         * Option Format (RFC 7252).
+         *
+         *      7   6   5   4   3   2   1   0
+         *    +---------------+---------------+
+         *    |  Option Delta | Option Length |   1 byte
+         *    +---------------+---------------+
+         *    /         Option Delta          /   0-2 bytes
+         *    \          (extended)           \
+         *    +-------------------------------+
+         *    /         Option Length         /   0-2 bytes
+         *    \          (extended)           \
+         *    +-------------------------------+
+         *    /         Option Value          /   0 or more bytes
+         *    +-------------------------------+
+         *
+         */
 
-    static constexpr uint8_t kOptionDeltaOffset  = 4;
-    static constexpr uint8_t kOptionDeltaMask    = 0xf << kOptionDeltaOffset;
-    static constexpr uint8_t kOptionLengthOffset = 0;
-    static constexpr uint8_t kOptionLengthMask   = 0xf << kOptionLengthOffset;
+        kOptionDeltaOffset  = 4,
+        kOptionDeltaMask    = 0xf << kOptionDeltaOffset,
+        kOptionLengthOffset = 0,
+        kOptionLengthMask   = 0xf << kOptionLengthOffset,
 
-    static constexpr uint8_t kMaxOptionHeaderSize = 5;
+        kMaxOptionHeaderSize = 5,
 
-    static constexpr uint8_t kOption1ByteExtension = 13; // Indicates a one-byte extension.
-    static constexpr uint8_t kOption2ByteExtension = 14; // Indicates a two-byte extension.
+        kOption1ByteExtension = 13, // Indicates a one-byte extension.
+        kOption2ByteExtension = 14, // Indicates a two-byte extension.
 
-    static constexpr uint8_t kPayloadMarker = 0xff;
+        kPayloadMarker = 0xff,
 
-    static constexpr uint8_t kHelpDataAlignment = sizeof(uint16_t); // Alignment of help data.
+        kHelpDataAlignment = sizeof(uint16_t), ///< Alignment of help data.
+    };
 
-    static constexpr uint16_t kMinHeaderLength = 4;
-    static constexpr uint16_t kMaxHeaderLength = 512;
+    enum : uint16_t
+    {
+        kMinHeaderLength = 4,
+        kMaxHeaderLength = 512,
 
-    static constexpr uint16_t kOption1ByteExtensionOffset = 13;  // Delta/Length offset as specified (RFC 7252).
-    static constexpr uint16_t kOption2ByteExtensionOffset = 269; // Delta/Length offset as specified (RFC 7252).
+        kOption1ByteExtensionOffset = 13,  ///< Delta/Length offset as specified (RFC 7252).
+        kOption2ByteExtensionOffset = 269, ///< Delta/Length offset as specified (RFC 7252).
+    };
 
-    static constexpr uint8_t kBlockSzxOffset = 0;
-    static constexpr uint8_t kBlockMOffset   = 3;
-    static constexpr uint8_t kBlockNumOffset = 4;
+    enum
+    {
+        kBlockSzxOffset = 0,
+        kBlockMOffset   = 3,
+        kBlockNumOffset = 4,
+    };
 
-    static constexpr uint32_t kObserveMask = 0xffffff;
-    static constexpr uint32_t kBlockNumMax = 0xffff;
+    enum : uint32_t
+    {
+        kObserveMask = 0xffffff,
+        kBlockNumMax = 0xffff,
+    };
 
 #if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
     struct BlockWiseData
@@ -961,13 +978,13 @@ private:
 
     const HelpData &GetHelpData(void) const
     {
-        static_assert(sizeof(HelpData) + kHelpDataAlignment <= kHeadBufferDataSize,
+        static_assert(sizeof(mBuffer.mHead.mMetadata) + sizeof(HelpData) + kHelpDataAlignment <= sizeof(mBuffer),
                       "Insufficient buffer size for CoAP processing!");
 
-        return *static_cast<const HelpData *>(OT_ALIGN(GetFirstData(), kHelpDataAlignment));
+        return *static_cast<const HelpData *>(OT_ALIGN(mBuffer.mHead.mData, kHelpDataAlignment));
     }
 
-    HelpData &GetHelpData(void) { return AsNonConst(AsConst(this)->GetHelpData()); }
+    HelpData &GetHelpData(void) { return const_cast<HelpData &>(static_cast<const Message *>(this)->GetHelpData()); }
 
     uint8_t *GetToken(void) { return GetHelpData().mHeader.mToken; }
 
@@ -1025,14 +1042,6 @@ public:
      *
      */
     void Dequeue(Message &aMessage) { ot::MessageQueue::Dequeue(aMessage); }
-
-    /**
-     * This method removes a message from the queue and frees it.
-     *
-     * @param[in]  aMessage  The message to remove and free.
-     *
-     */
-    void DequeueAndFree(Message &aMessage) { ot::MessageQueue::DequeueAndFree(aMessage); }
 };
 
 /**
@@ -1181,11 +1190,11 @@ public:
         uint16_t GetPayloadMessageOffset(void) const { return mNextOptionOffset; }
 
     private:
-        // `mOption.mLength` value to indicate iterator is done.
-        static constexpr uint16_t kIteratorDoneLength = 0xffff;
-
-        // Special `mNextOptionOffset` value to indicate a parse error.
-        static constexpr uint16_t kNextOptionOffsetParseError = 0;
+        enum : uint16_t
+        {
+            kIteratorDoneLength         = 0xffff, // `mOption.mLength` value to indicate iterator is done.
+            kNextOptionOffsetParseError = 0,      // Special `mNextOptionOffset` value to indicate a parse error.
+        };
 
         void MarkAsDone(void) { mOption.mLength = kIteratorDoneLength; }
         void MarkAsParseErrored(void) { MarkAsDone(), mNextOptionOffset = kNextOptionOffsetParseError; }

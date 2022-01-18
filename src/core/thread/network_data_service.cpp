@@ -49,7 +49,6 @@ namespace Service {
 #if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2)
 const uint8_t BackboneRouter::kServiceData;
 #endif
-const uint8_t DnsSrpAnycast::kServiceData;
 const uint8_t DnsSrpUnicast::kServiceData;
 
 #if OPENTHREAD_CONFIG_TMF_NETDATA_SERVICE_ENABLE
@@ -60,22 +59,28 @@ Error Manager::AddService(const void *aServiceData,
                           const void *aServerData,
                           uint8_t     aServerDataLength)
 {
-    ServiceData serviceData;
-    ServerData  serverData;
+    Error error;
 
-    serviceData.Init(aServiceData, aServiceDataLength);
-    serverData.Init(aServerData, aServerDataLength);
+    SuccessOrExit(error = Get<Local>().AddService(
+                      kThreadEnterpriseNumber, reinterpret_cast<const uint8_t *>(aServiceData), aServiceDataLength,
+                      aServerStable, reinterpret_cast<const uint8_t *>(aServerData), aServerDataLength));
 
-    return Get<Local>().AddService(kThreadEnterpriseNumber, serviceData, aServerStable, serverData);
+    Get<Notifier>().HandleServerDataUpdated();
+
+exit:
+    return error;
 }
 
 Error Manager::RemoveService(const void *aServiceData, uint8_t aServiceDataLength)
 {
-    ServiceData serviceData;
+    Error error;
 
-    serviceData.Init(aServiceData, aServiceDataLength);
+    SuccessOrExit(error = Get<Local>().RemoveService(
+                      kThreadEnterpriseNumber, reinterpret_cast<const uint8_t *>(aServiceData), aServiceDataLength));
+    Get<Notifier>().HandleServerDataUpdated();
 
-    return Get<Local>().RemoveService(kThreadEnterpriseNumber, serviceData);
+exit:
+    return error;
 }
 
 #endif // OPENTHREAD_CONFIG_TMF_NETDATA_SERVICE_ENABLE
@@ -85,11 +90,8 @@ Error Manager::GetServiceId(const void *aServiceData,
                             bool        aServerStable,
                             uint8_t &   aServiceId) const
 {
-    ServiceData serviceData;
-
-    serviceData.Init(aServiceData, aServiceDataLength);
-
-    return Get<Leader>().GetServiceId(kThreadEnterpriseNumber, serviceData, aServerStable, aServiceId);
+    return Get<Leader>().GetServiceId(kThreadEnterpriseNumber, reinterpret_cast<const uint8_t *>(aServiceData),
+                                      aServiceDataLength, aServerStable, aServiceId);
 }
 
 #if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2)
@@ -98,40 +100,29 @@ void Manager::GetBackboneRouterPrimary(ot::BackboneRouter::BackboneRouterConfig 
 {
     const ServerTlv *                 rvalServerTlv  = nullptr;
     const BackboneRouter::ServerData *rvalServerData = nullptr;
-    const ServiceTlv *                serviceTlv     = nullptr;
-    ServiceData                       serviceData;
-
-    serviceData.Init(&BackboneRouter::kServiceData, BackboneRouter::kServiceDataMinSize);
+    Iterator                          iterator;
 
     aConfig.mServer16 = Mac::kShortAddrInvalid;
 
-    while ((serviceTlv = Get<Leader>().FindNextThreadService(serviceTlv, serviceData,
-                                                             NetworkData::kServicePrefixMatch)) != nullptr)
+    iterator.mServiceTlv = Get<Leader>().FindService(kThreadEnterpriseNumber, &BackboneRouter::kServiceData,
+                                                     sizeof(BackboneRouter::kServiceData));
+
+    while (IterateToNextServer(iterator) == kErrorNone)
     {
-        Iterator iterator;
+        const BackboneRouter::ServerData *serverData;
 
-        iterator.mServiceTlv = serviceTlv;
-
-        while (IterateToNextServer(iterator) == kErrorNone)
+        if (iterator.mServerSubTlv->GetServerDataLength() < sizeof(BackboneRouter::ServerData))
         {
-            ServerData                        data;
-            const BackboneRouter::ServerData *serverData;
+            continue;
+        }
 
-            iterator.mServerSubTlv->GetServerData(data);
+        serverData = reinterpret_cast<const BackboneRouter::ServerData *>(iterator.mServerSubTlv->GetServerData());
 
-            if (data.GetLength() < sizeof(BackboneRouter::ServerData))
-            {
-                continue;
-            }
-
-            serverData = reinterpret_cast<const BackboneRouter::ServerData *>(data.GetBytes());
-
-            if (rvalServerTlv == nullptr ||
-                IsBackboneRouterPreferredTo(*iterator.mServerSubTlv, *serverData, *rvalServerTlv, *rvalServerData))
-            {
-                rvalServerTlv  = iterator.mServerSubTlv;
-                rvalServerData = serverData;
-            }
+        if (rvalServerTlv == nullptr ||
+            IsBackboneRouterPreferredTo(*iterator.mServerSubTlv, *serverData, *rvalServerTlv, *rvalServerData))
+        {
+            rvalServerTlv  = iterator.mServerSubTlv;
+            rvalServerData = serverData;
         }
     }
 
@@ -168,24 +159,21 @@ exit:
 
 Error Manager::GetNextDnsSrpAnycastInfo(Iterator &aIterator, DnsSrpAnycast::Info &aInfo) const
 {
-    Error             error = kErrorNone;
-    ServiceData       serviceData;
-    const ServiceTlv *tlv = aIterator.mServiceTlv;
-
-    serviceData.InitFrom(DnsSrpAnycast::kServiceData);
+    Error             error       = kErrorNone;
+    uint8_t           serviceData = DnsSrpAnycast::kServiceNumber;
+    const ServiceTlv *tlv         = aIterator.mServiceTlv;
 
     do
     {
-        tlv = Get<Leader>().FindNextThreadService(tlv, serviceData, NetworkData::kServicePrefixMatch);
+        tlv = Get<Leader>().FindNextMatchingService(tlv, kThreadEnterpriseNumber, &serviceData, sizeof(serviceData));
         VerifyOrExit(tlv != nullptr, error = kErrorNotFound);
 
     } while (tlv->GetServiceDataLength() < sizeof(DnsSrpAnycast::ServiceData));
 
-    tlv->GetServiceData(serviceData);
     aInfo.mAnycastAddress.SetToAnycastLocator(Get<Mle::Mle>().GetMeshLocalPrefix(),
                                               Mle::Mle::ServiceAlocFromId(tlv->GetServiceId()));
     aInfo.mSequenceNumber =
-        reinterpret_cast<const DnsSrpAnycast::ServiceData *>(serviceData.GetBytes())->GetSequenceNumber();
+        reinterpret_cast<const DnsSrpAnycast::ServiceData *>(tlv->GetServiceData())->GetSequenceNumber();
 
     aIterator.mServiceTlv = tlv;
 
@@ -213,10 +201,7 @@ Error Manager::FindPreferredDnsSrpAnycastInfo(DnsSrpAnycast::Info &aInfo) const
 
 Error Manager::GetNextDnsSrpUnicastInfo(Iterator &aIterator, DnsSrpUnicast::Info &aInfo) const
 {
-    Error       error = kErrorNone;
-    ServiceData serviceData;
-
-    serviceData.InitFrom(DnsSrpUnicast::kServiceData);
+    Error error = kErrorNone;
 
     while (true)
     {
@@ -224,32 +209,28 @@ Error Manager::GetNextDnsSrpUnicastInfo(Iterator &aIterator, DnsSrpUnicast::Info
 
         while (IterateToNextServer(aIterator) == kErrorNone)
         {
-            ServerData data;
-
             // Server sub-TLV can contain address and port info
             // (then we parse and return the info), or it can be
             // empty (then we skip over it).
 
-            aIterator.mServerSubTlv->GetServerData(data);
-
-            if (data.GetLength() >= sizeof(DnsSrpUnicast::ServerData))
+            if (aIterator.mServerSubTlv->GetServerDataLength() >= sizeof(DnsSrpUnicast::ServerData))
             {
                 const DnsSrpUnicast::ServerData *serverData =
-                    reinterpret_cast<const DnsSrpUnicast::ServerData *>(data.GetBytes());
+                    reinterpret_cast<const DnsSrpUnicast::ServerData *>(aIterator.mServerSubTlv->GetServerData());
 
                 aInfo.mSockAddr.SetAddress(serverData->GetAddress());
                 aInfo.mSockAddr.SetPort(serverData->GetPort());
                 ExitNow();
             }
 
-            if (data.GetLength() == sizeof(uint16_t))
+            if (aIterator.mServerSubTlv->GetServerDataLength() == sizeof(uint16_t))
             {
                 // Handle the case where the server TLV data only
                 // contains a port number and use the RLOC as the
                 // IPv6 address.
                 aInfo.mSockAddr.GetAddress().SetToRoutingLocator(Get<Mle::Mle>().GetMeshLocalPrefix(),
                                                                  aIterator.mServerSubTlv->GetServer16());
-                aInfo.mSockAddr.SetPort(Encoding::BigEndian::ReadUint16(data.GetBytes()));
+                aInfo.mSockAddr.SetPort(Encoding::BigEndian::ReadUint16(aIterator.mServerSubTlv->GetServerData()));
                 ExitNow();
             }
         }
@@ -257,7 +238,8 @@ Error Manager::GetNextDnsSrpUnicastInfo(Iterator &aIterator, DnsSrpUnicast::Info
         // Find the next matching Service TLV.
 
         aIterator.mServiceTlv =
-            Get<Leader>().FindNextThreadService(aIterator.mServiceTlv, serviceData, NetworkData::kServicePrefixMatch);
+            Get<Leader>().FindNextMatchingService(aIterator.mServiceTlv, kThreadEnterpriseNumber,
+                                                  &DnsSrpUnicast::kServiceData, sizeof(DnsSrpUnicast::kServiceData));
 
         VerifyOrExit(aIterator.mServiceTlv != nullptr, error = kErrorNotFound);
 
@@ -265,12 +247,11 @@ Error Manager::GetNextDnsSrpUnicastInfo(Iterator &aIterator, DnsSrpUnicast::Info
         {
             // The Service TLV data contains the address and port info.
 
-            const DnsSrpUnicast::ServiceData *dnsServiceData;
+            const DnsSrpUnicast::ServiceData *serviceData;
 
-            aIterator.mServiceTlv->GetServiceData(serviceData);
-            dnsServiceData = reinterpret_cast<const DnsSrpUnicast::ServiceData *>(serviceData.GetBytes());
-            aInfo.mSockAddr.SetAddress(dnsServiceData->GetAddress());
-            aInfo.mSockAddr.SetPort(dnsServiceData->GetPort());
+            serviceData = reinterpret_cast<const DnsSrpUnicast::ServiceData *>(aIterator.mServiceTlv->GetServiceData());
+            aInfo.mSockAddr.SetAddress(serviceData->GetAddress());
+            aInfo.mSockAddr.SetPort(serviceData->GetPort());
             ExitNow();
         }
 

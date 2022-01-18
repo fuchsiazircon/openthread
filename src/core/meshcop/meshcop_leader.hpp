@@ -109,7 +109,10 @@ public:
     void SetEmptyCommissionerData(void);
 
 private:
-    static constexpr uint32_t kTimeoutLeaderPetition = 50; // TIMEOUT_LEAD_PET (seconds)
+    enum
+    {
+        kTimeoutLeaderPetition = 50, ///< TIMEOUT_LEAD_PET (seconds)
+    };
 
     static void HandleTimer(Timer &aTimer);
     void        HandleTimer(void);

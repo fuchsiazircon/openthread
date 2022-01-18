@@ -37,19 +37,23 @@
 
 #include <openthread/border_agent.h>
 
-#include "common/as_core_type.hpp"
+#include "common/instance.hpp"
 #include "common/locator_getters.hpp"
 
 using namespace ot;
 
 otBorderAgentState otBorderAgentGetState(otInstance *aInstance)
 {
-    return MapEnum(AsCoreType(aInstance).Get<MeshCoP::BorderAgent>().GetState());
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return static_cast<otBorderAgentState>(instance.Get<MeshCoP::BorderAgent>().GetState());
 }
 
 uint16_t otBorderAgentGetUdpPort(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<MeshCoP::BorderAgent>().GetUdpPort();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<MeshCoP::BorderAgent>().GetUdpPort();
 }
 
 #endif // OPENTHREAD_CONFIG_BORDER_AGENT_ENABLE

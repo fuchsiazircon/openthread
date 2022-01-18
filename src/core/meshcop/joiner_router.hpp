@@ -84,7 +84,10 @@ public:
     void SetJoinerUdpPort(uint16_t aJoinerUdpPort);
 
 private:
-    static constexpr uint32_t kJoinerEntrustTxDelay = 50; // in msec
+    enum
+    {
+        kJoinerEntrustTxDelay = 50, ///< milliseconds
+    };
 
     struct JoinerEntrustMetadata
     {

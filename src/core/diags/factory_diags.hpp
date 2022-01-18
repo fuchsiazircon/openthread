@@ -122,7 +122,10 @@ public:
     void TransmitDone(Error aError);
 
 private:
-    static constexpr uint8_t kMaxArgs = OPENTHREAD_CONFIG_DIAG_CMD_LINE_ARGS_MAX;
+    enum : uint8_t
+    {
+        kMaxArgs = OPENTHREAD_CONFIG_DIAG_CMD_LINE_ARGS_MAX,
+    };
 
     struct Command
     {
@@ -159,7 +162,7 @@ private:
 
     static const struct Command sCommands[];
 
-#if OPENTHREAD_FTD || OPENTHREAD_MTD || (OPENTHREAD_RADIO && OPENTHREAD_RADIO_CLI)
+#if !OPENTHREAD_RADIO
     Stats mStats;
 
     otRadioFrame *mTxPacket;

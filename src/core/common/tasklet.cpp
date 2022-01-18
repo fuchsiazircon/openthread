@@ -34,19 +34,34 @@
 #include "tasklet.hpp"
 
 #include "common/code_utils.hpp"
+#include "common/debug.hpp"
+#include "common/instance.hpp"
 #include "common/locator_getters.hpp"
+#include "net/ip6.hpp"
 
 namespace ot {
+
+Tasklet::Tasklet(Instance &aInstance, Handler aHandler)
+    : InstanceLocator(aInstance)
+    , mHandler(aHandler)
+    , mNext(nullptr)
+{
+}
 
 void Tasklet::Post(void)
 {
     if (!IsPosted())
     {
-        Get<Scheduler>().PostTasklet(*this);
+        Get<TaskletScheduler>().PostTasklet(*this);
     }
 }
 
-void Tasklet::Scheduler::PostTasklet(Tasklet &aTasklet)
+TaskletScheduler::TaskletScheduler(void)
+    : mTail(nullptr)
+{
+}
+
+void TaskletScheduler::PostTasklet(Tasklet &aTasklet)
 {
     // Tasklets are saved in a circular singly linked list.
 
@@ -64,7 +79,7 @@ void Tasklet::Scheduler::PostTasklet(Tasklet &aTasklet)
     }
 }
 
-void Tasklet::Scheduler::ProcessQueuedTasklets(void)
+void TaskletScheduler::ProcessQueuedTasklets(void)
 {
     Tasklet *tail = mTail;
 

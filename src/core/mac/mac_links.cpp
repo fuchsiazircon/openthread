@@ -51,6 +51,9 @@ TxFrames::TxFrames(Instance &aInstance)
 #if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
     , mTxFrameTrel(aInstance.Get<Trel::Link>().GetTransmitFrame())
 #endif
+#if OPENTHREAD_CONFIG_MULTI_RADIO
+    , mSelectedRadioTypes()
+#endif
 {
 }
 
@@ -172,11 +175,11 @@ void Links::Send(TxFrame &aFrame, RadioTypes aRadioTypes)
 
 #endif // #if OPENTHREAD_CONFIG_MULTI_RADIO
 
-const KeyMaterial *Links::GetCurrentMacKey(const Frame &aFrame) const
+const Key *Links::GetCurrentMacKey(const Frame &aFrame) const
 {
     // Gets the security MAC key (for Key Mode 1) based on radio link type of `aFrame`.
 
-    const KeyMaterial *key = nullptr;
+    const Key *key = nullptr;
 #if OPENTHREAD_CONFIG_MULTI_RADIO
     RadioType radioType = aFrame.GetRadioType();
 #endif
@@ -205,12 +208,12 @@ exit:
     return key;
 }
 
-const KeyMaterial *Links::GetTemporaryMacKey(const Frame &aFrame, uint32_t aKeySequence) const
+const Key *Links::GetTemporaryMacKey(const Frame &aFrame, uint32_t aKeySequence) const
 {
     // Gets the security MAC key (for Key Mode 1) based on radio link
     // type of `aFrame` and given Key Sequence.
 
-    const KeyMaterial *key = nullptr;
+    const Key *key = nullptr;
 #if OPENTHREAD_CONFIG_MULTI_RADIO
     RadioType radioType = aFrame.GetRadioType();
 #endif

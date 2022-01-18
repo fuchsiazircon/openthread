@@ -44,18 +44,12 @@ namespace Crypto {
 
 void AesCcm::SetKey(const uint8_t *aKey, uint16_t aKeyLength)
 {
-    Key cryptoKey;
-
-    cryptoKey.Set(aKey, aKeyLength);
-    SetKey(cryptoKey);
+    mEcb.SetKey(aKey, CHAR_BIT * aKeyLength);
 }
 
-void AesCcm::SetKey(const Mac::KeyMaterial &aMacKey)
+void AesCcm::SetKey(const Mac::Key &aMacKey)
 {
-    Key cryptoKey;
-
-    aMacKey.ConvertToCryptoKey(cryptoKey);
-    SetKey(cryptoKey);
+    SetKey(aMacKey.GetKey(), Mac::Key::kSize);
 }
 
 void AesCcm::Init(uint32_t    aHeaderLength,

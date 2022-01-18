@@ -38,14 +38,13 @@
 
 #include <stdint.h>
 
+#include <mbedtls/sha256.h>
+
 #include <openthread/crypto.h>
-#include <openthread/platform/crypto.h>
 
 #include "common/clearable.hpp"
-#include "common/code_utils.hpp"
 #include "common/equatable.hpp"
 #include "common/type_traits.hpp"
-#include "crypto/context_size.hpp"
 
 namespace ot {
 
@@ -74,7 +73,10 @@ public:
     class Hash : public otCryptoSha256Hash, public Clearable<Hash>, public Equatable<Hash>
     {
     public:
-        static const uint8_t kSize = OT_CRYPTO_SHA256_HASH_SIZE; ///< SHA-256 hash size (bytes)
+        enum : uint8_t
+        {
+            kSize = OT_CRYPTO_SHA256_HASH_SIZE, ///< SHA-256 hash size (bytes)
+        };
 
         /**
          * This method returns a pointer to a byte array containing the hash value.
@@ -145,8 +147,7 @@ public:
     void Finish(Hash &aHash);
 
 private:
-    otCryptoContext mContext;
-    OT_DEFINE_ALIGNED_VAR(mContextStorage, kSha256ContextSize, uint64_t);
+    mbedtls_sha256_context mContext;
 };
 
 /**

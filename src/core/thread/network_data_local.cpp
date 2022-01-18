@@ -47,6 +47,12 @@
 namespace ot {
 namespace NetworkData {
 
+Local::Local(Instance &aInstance)
+    : NetworkData(aInstance, kTypeLocal)
+    , mOldRloc(Mac::kShortAddrInvalid)
+{
+}
+
 #if OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE
 
 Error Local::AddOnMeshPrefix(const OnMeshPrefixConfig &aConfig)
@@ -125,7 +131,7 @@ Error Local::AddPrefix(const Ip6::Prefix &aPrefix, NetworkDataTlv::Type aSubTlvT
         prefixTlv->GetSubTlvs()->SetStable();
     }
 
-    otDumpDebgNetData("AddPrefix", GetBytes(), GetLength());
+    otDumpDebgNetData("add prefix done", mTlvs, mLength);
 
 exit:
     return error;
@@ -141,7 +147,7 @@ Error Local::RemovePrefix(const Ip6::Prefix &aPrefix, NetworkDataTlv::Type aSubT
     RemoveTlv(tlv);
 
 exit:
-    otDumpDebgNetData("RmvPrefix", GetBytes(), GetLength());
+    otDumpDebgNetData("remove done", mTlvs, mLength);
     return error;
 }
 
@@ -183,29 +189,32 @@ bool Local::IsExternalRouteConsistent(void) const
 #endif // OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE
 
 #if OPENTHREAD_CONFIG_TMF_NETDATA_SERVICE_ENABLE
-Error Local::AddService(uint32_t           aEnterpriseNumber,
-                        const ServiceData &aServiceData,
-                        bool               aServerStable,
-                        const ServerData & aServerData)
+Error Local::AddService(uint32_t       aEnterpriseNumber,
+                        const uint8_t *aServiceData,
+                        uint8_t        aServiceDataLength,
+                        bool           aServerStable,
+                        const uint8_t *aServerData,
+                        uint8_t        aServerDataLength)
 {
     Error       error = kErrorNone;
     ServiceTlv *serviceTlv;
     ServerTlv * serverTlv;
-    uint16_t    serviceTlvSize = ServiceTlv::CalculateSize(aEnterpriseNumber, aServiceData.GetLength()) +
-                              sizeof(ServerTlv) + aServerData.GetLength();
+    uint16_t    serviceTlvSize =
+        ServiceTlv::CalculateSize(aEnterpriseNumber, aServiceDataLength) + sizeof(ServerTlv) + aServerDataLength;
 
-    IgnoreError(RemoveService(aEnterpriseNumber, aServiceData));
+    IgnoreError(RemoveService(aEnterpriseNumber, aServiceData, aServiceDataLength));
 
     VerifyOrExit(serviceTlvSize <= kMaxSize, error = kErrorNoBufs);
 
     serviceTlv = static_cast<ServiceTlv *>(AppendTlv(serviceTlvSize));
     VerifyOrExit(serviceTlv != nullptr, error = kErrorNoBufs);
 
-    serviceTlv->Init(/* aServiceId */ 0, aEnterpriseNumber, aServiceData);
-    serviceTlv->SetSubTlvsLength(sizeof(ServerTlv) + aServerData.GetLength());
+    serviceTlv->Init(/* aServiceId */ 0, aEnterpriseNumber, aServiceData, aServiceDataLength);
+    serviceTlv->SetSubTlvsLength(sizeof(ServerTlv) + aServerDataLength);
 
     serverTlv = static_cast<ServerTlv *>(serviceTlv->GetSubTlvs());
-    serverTlv->Init(Get<Mle::MleRouter>().GetRloc16(), aServerData);
+
+    serverTlv->Init(Get<Mle::MleRouter>().GetRloc16(), aServerData, aServerDataLength);
 
     // According to Thread spec 1.1.1, section 5.18.6 Service TLV:
     // "The Stable flag is set if any of the included sub-TLVs have their Stable flag set."
@@ -216,23 +225,23 @@ Error Local::AddService(uint32_t           aEnterpriseNumber,
         serverTlv->SetStable();
     }
 
-    otDumpDebgNetData("AddService", GetBytes(), GetLength());
+    otDumpDebgNetData("add service done", mTlvs, mLength);
 
 exit:
     return error;
 }
 
-Error Local::RemoveService(uint32_t aEnterpriseNumber, const ServiceData &aServiceData)
+Error Local::RemoveService(uint32_t aEnterpriseNumber, const uint8_t *aServiceData, uint8_t aServiceDataLength)
 {
     Error       error = kErrorNone;
     ServiceTlv *tlv;
 
-    VerifyOrExit((tlv = FindService(aEnterpriseNumber, aServiceData, kServiceExactMatch)) != nullptr,
+    VerifyOrExit((tlv = FindService(aEnterpriseNumber, aServiceData, aServiceDataLength)) != nullptr,
                  error = kErrorNotFound);
     RemoveTlv(tlv);
 
 exit:
-    otDumpDebgNetData("RmvService", GetBytes(), GetLength());
+    otDumpDebgNetData("remove service done", mTlvs, mLength);
     return error;
 }
 
@@ -319,7 +328,7 @@ Error Local::UpdateInconsistentServerData(Coap::ResponseHandler aHandler, void *
         mOldRloc = Mac::kShortAddrInvalid;
     }
 
-    SuccessOrExit(error = SendServerDataNotification(mOldRloc, /* aAppendNetDataTlv */ true, aHandler, aContext));
+    SuccessOrExit(error = SendServerDataNotification(mOldRloc, aHandler, aContext));
     mOldRloc = rloc;
 
 exit:

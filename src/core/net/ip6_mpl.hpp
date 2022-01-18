@@ -63,8 +63,11 @@ OT_TOOL_PACKED_BEGIN
 class OptionMpl : public OptionHeader
 {
 public:
-    static constexpr uint8_t kType      = 0x6d; // 01 1 01101
-    static constexpr uint8_t kMinLength = 2;
+    enum
+    {
+        kType      = 0x6d, /* 01 1 01101 */
+        kMinLength = 2
+    };
 
     /**
      * This method initializes the MPL header.
@@ -88,9 +91,8 @@ public:
 
     /**
      * MPL Seed Id lengths.
-     *
      */
-    enum SeedIdLength : uint8_t
+    enum SeedIdLength
     {
         kSeedIdLength0  = 0 << 6, ///< 0-byte MPL Seed Id Length.
         kSeedIdLength2  = 1 << 6, ///< 2-byte MPL Seed Id Length.
@@ -171,9 +173,11 @@ public:
     void SetSeedId(uint16_t aSeedId) { mSeedId = HostSwap16(aSeedId); }
 
 private:
-    static constexpr uint8_t kSeedIdLengthMask = 3 << 6;
-    static constexpr uint8_t kMaxFlag          = 1 << 5;
-
+    enum
+    {
+        kSeedIdLengthMask = 3 << 6,
+        kMaxFlag          = 1 << 5
+    };
     uint8_t  mControl;
     uint8_t  mSequence;
     uint16_t mSeedId;
@@ -274,10 +278,13 @@ public:
 #endif // OPENTHREAD_FTD
 
 private:
-    static constexpr uint16_t kNumSeedEntries      = OPENTHREAD_CONFIG_MPL_SEED_SET_ENTRIES;
-    static constexpr uint32_t kSeedEntryLifetime   = OPENTHREAD_CONFIG_MPL_SEED_SET_ENTRY_LIFETIME;
-    static constexpr uint32_t kSeedEntryLifetimeDt = 1000;
-    static constexpr uint8_t  kDataMessageInterval = 64;
+    enum
+    {
+        kNumSeedEntries      = OPENTHREAD_CONFIG_MPL_SEED_SET_ENTRIES,
+        kSeedEntryLifetime   = OPENTHREAD_CONFIG_MPL_SEED_SET_ENTRY_LIFETIME,
+        kSeedEntryLifetimeDt = 1000,
+        kDataMessageInterval = 64
+    };
 
     struct SeedEntry
     {

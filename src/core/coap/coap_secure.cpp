@@ -86,7 +86,12 @@ void CoapSecure::Stop(void)
 {
     mDtls.Close();
 
-    mTransmitQueue.DequeueAndFreeAll();
+    for (ot::Message *message = mTransmitQueue.GetHead(); message != nullptr; message = message->GetNext())
+    {
+        mTransmitQueue.Dequeue(*message);
+        message->Free();
+    }
+
     ClearRequestsAndResponses();
 }
 

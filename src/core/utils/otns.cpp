@@ -112,19 +112,17 @@ void Otns::EmitNeighborChange(NeighborTable::Event aEvent, const Neighbor &aNeig
 {
     switch (aEvent)
     {
-    case NeighborTable::kRouterAdded:
+    case OT_NEIGHBOR_TABLE_EVENT_ROUTER_ADDED:
         EmitStatus("router_added=%s", aNeighbor.GetExtAddress().ToString().AsCString());
         break;
-    case NeighborTable::kRouterRemoved:
+    case OT_NEIGHBOR_TABLE_EVENT_ROUTER_REMOVED:
         EmitStatus("router_removed=%s", aNeighbor.GetExtAddress().ToString().AsCString());
         break;
-    case NeighborTable::kChildAdded:
+    case OT_NEIGHBOR_TABLE_EVENT_CHILD_ADDED:
         EmitStatus("child_added=%s", aNeighbor.GetExtAddress().ToString().AsCString());
         break;
-    case NeighborTable::kChildRemoved:
+    case OT_NEIGHBOR_TABLE_EVENT_CHILD_REMOVED:
         EmitStatus("child_removed=%s", aNeighbor.GetExtAddress().ToString().AsCString());
-        break;
-    case NeighborTable::kChildModeChanged:
         break;
     }
 }

@@ -37,66 +37,88 @@
 
 #include <openthread/jam_detection.h>
 
-#include "common/as_core_type.hpp"
+#include "common/instance.hpp"
 #include "common/locator_getters.hpp"
 
 using namespace ot;
 
 otError otJamDetectionSetRssiThreshold(otInstance *aInstance, int8_t aRssiThreshold)
 {
-    AsCoreType(aInstance).Get<Utils::JamDetector>().SetRssiThreshold(aRssiThreshold);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Utils::JamDetector>().SetRssiThreshold(aRssiThreshold);
 
     return kErrorNone;
 }
 
 int8_t otJamDetectionGetRssiThreshold(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Utils::JamDetector>().GetRssiThreshold();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Utils::JamDetector>().GetRssiThreshold();
 }
 
 otError otJamDetectionSetWindow(otInstance *aInstance, uint8_t aWindow)
 {
-    return AsCoreType(aInstance).Get<Utils::JamDetector>().SetWindow(aWindow);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Utils::JamDetector>().SetWindow(aWindow);
 }
 
 uint8_t otJamDetectionGetWindow(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Utils::JamDetector>().GetWindow();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Utils::JamDetector>().GetWindow();
 }
 
 otError otJamDetectionSetBusyPeriod(otInstance *aInstance, uint8_t aBusyPeriod)
 {
-    return AsCoreType(aInstance).Get<Utils::JamDetector>().SetBusyPeriod(aBusyPeriod);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Utils::JamDetector>().SetBusyPeriod(aBusyPeriod);
 }
 
 uint8_t otJamDetectionGetBusyPeriod(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Utils::JamDetector>().GetBusyPeriod();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Utils::JamDetector>().GetBusyPeriod();
 }
 
 otError otJamDetectionStart(otInstance *aInstance, otJamDetectionCallback aCallback, void *aContext)
 {
-    return AsCoreType(aInstance).Get<Utils::JamDetector>().Start(aCallback, aContext);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Utils::JamDetector>().Start(aCallback, aContext);
 }
 
 otError otJamDetectionStop(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Utils::JamDetector>().Stop();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Utils::JamDetector>().Stop();
 }
 
 bool otJamDetectionIsEnabled(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Utils::JamDetector>().IsEnabled();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Utils::JamDetector>().IsEnabled();
 }
 
 bool otJamDetectionGetState(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Utils::JamDetector>().GetState();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Utils::JamDetector>().GetState();
 }
 
 uint64_t otJamDetectionGetHistoryBitmap(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Utils::JamDetector>().GetHistoryBitmap();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Utils::JamDetector>().GetHistoryBitmap();
 }
 
 #endif // OPENTHREAD_CONFIG_JAM_DETECTION_ENABLE

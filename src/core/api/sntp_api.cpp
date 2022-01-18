@@ -37,7 +37,7 @@
 
 #include <openthread/sntp.h>
 
-#include "common/as_core_type.hpp"
+#include "common/instance.hpp"
 #include "common/locator_getters.hpp"
 
 using namespace ot;
@@ -47,12 +47,16 @@ otError otSntpClientQuery(otInstance *          aInstance,
                           otSntpResponseHandler aHandler,
                           void *                aContext)
 {
-    return AsCoreType(aInstance).Get<Sntp::Client>().Query(aQuery, aHandler, aContext);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Sntp::Client>().Query(aQuery, aHandler, aContext);
 }
 
 void otSntpClientSetUnixEra(otInstance *aInstance, uint32_t aUnixEra)
 {
-    return AsCoreType(aInstance).Get<Sntp::Client>().SetUnixEra(aUnixEra);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Sntp::Client>().SetUnixEra(aUnixEra);
 }
 
 #endif // OPENTHREAD_CONFIG_SNTP_CLIENT_ENABLE

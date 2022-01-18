@@ -32,8 +32,7 @@
  */
 
 #include "hmac_sha256.hpp"
-#include "common/debug.hpp"
-#include "common/error.hpp"
+
 #include "common/message.hpp"
 
 namespace ot {
@@ -41,42 +40,25 @@ namespace Crypto {
 
 HmacSha256::HmacSha256(void)
 {
-    Error err = kErrorNone;
-
-    mContext.mContext     = mContextStorage;
-    mContext.mContextSize = sizeof(mContextStorage);
-
-    err = otPlatCryptoHmacSha256Init(&mContext);
-    OT_ASSERT(err == kErrorNone);
-    OT_UNUSED_VARIABLE(err);
+    const mbedtls_md_info_t *mdInfo = nullptr;
+    mbedtls_md_init(&mContext);
+    mdInfo = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+    mbedtls_md_setup(&mContext, mdInfo, 1);
 }
 
 HmacSha256::~HmacSha256(void)
 {
-    Error err = otPlatCryptoHmacSha256Deinit(&mContext);
-    OT_ASSERT(err == kErrorNone);
-    OT_UNUSED_VARIABLE(err);
+    mbedtls_md_free(&mContext);
 }
 
-void HmacSha256::Start(const Key &aKey)
+void HmacSha256::Start(const uint8_t *aKey, uint16_t aKeyLength)
 {
-    Error err = otPlatCryptoHmacSha256Start(&mContext, &aKey);
-    OT_ASSERT(err == kErrorNone);
-    OT_UNUSED_VARIABLE(err);
+    mbedtls_md_hmac_starts(&mContext, aKey, aKeyLength);
 }
 
 void HmacSha256::Update(const void *aBuf, uint16_t aBufLength)
 {
-    Error err = otPlatCryptoHmacSha256Update(&mContext, aBuf, aBufLength);
-    OT_ASSERT(err == kErrorNone);
-    OT_UNUSED_VARIABLE(err);
-}
-
-void HmacSha256::Finish(Hash &aHash)
-{
-    Error err = otPlatCryptoHmacSha256Finish(&mContext, aHash.m8, Hash::kSize);
-    OT_ASSERT(err == kErrorNone);
-    OT_UNUSED_VARIABLE(err);
+    mbedtls_md_hmac_update(&mContext, reinterpret_cast<const uint8_t *>(aBuf), aBufLength);
 }
 
 void HmacSha256::Update(const Message &aMessage, uint16_t aOffset, uint16_t aLength)
@@ -87,9 +69,14 @@ void HmacSha256::Update(const Message &aMessage, uint16_t aOffset, uint16_t aLen
 
     while (chunk.GetLength() > 0)
     {
-        Update(chunk.GetBytes(), chunk.GetLength());
+        Update(chunk.GetData(), chunk.GetLength());
         aMessage.GetNextChunk(aLength, chunk);
     }
+}
+
+void HmacSha256::Finish(Hash &aHash)
+{
+    mbedtls_md_hmac_finish(&mContext, aHash.m8);
 }
 
 } // namespace Crypto

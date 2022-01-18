@@ -38,7 +38,6 @@
 
 #if OPENTHREAD_FTD
 
-#include "common/const_cast.hpp"
 #include "common/iterator_utils.hpp"
 #include "common/locator.hpp"
 #include "common/non_copyable.hpp"
@@ -305,7 +304,10 @@ public:
     bool HasSleepyChildWithAddress(const Ip6::Address &aIp6Address) const;
 
 private:
-    static constexpr uint16_t kMaxChildren = OPENTHREAD_CONFIG_MLE_MAX_CHILDREN;
+    enum
+    {
+        kMaxChildren = OPENTHREAD_CONFIG_MLE_MAX_CHILDREN,
+    };
 
     class IteratorBuilder : public InstanceLocator
     {
@@ -323,7 +325,10 @@ private:
         Child::StateFilter mFilter;
     };
 
-    Child *FindChild(const Child::AddressMatcher &aMatcher) { return AsNonConst(AsConst(this)->FindChild(aMatcher)); }
+    Child *FindChild(const Child::AddressMatcher &aMatcher)
+    {
+        return const_cast<Child *>(const_cast<const ChildTable *>(this)->FindChild(aMatcher));
+    }
 
     const Child *FindChild(const Child::AddressMatcher &aMatcher) const;
     void         RefreshStoredChildren(void);

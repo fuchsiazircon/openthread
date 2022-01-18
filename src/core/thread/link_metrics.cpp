@@ -36,30 +36,30 @@
 #if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE || OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
 
 #include "common/code_utils.hpp"
-#include "common/encoding.hpp"
 #include "common/instance.hpp"
 #include "common/locator_getters.hpp"
 #include "common/logging.hpp"
-#include "mac/mac.hpp"
 #include "thread/link_metrics_tlvs.hpp"
 #include "thread/neighbor_table.hpp"
 
 namespace ot {
-namespace LinkMetrics {
 
-using ot::Encoding::BigEndian::HostSwap32;
-
-void SeriesInfo::Init(uint8_t aSeriesId, const SeriesFlags &aSeriesFlags, const Metrics &aMetrics)
+void LinkMetricsSeriesInfo::Init(uint8_t              aSeriesId,
+                                 const SeriesFlags &  aSeriesFlags,
+                                 const otLinkMetrics &aLinkMetricsFlags)
 {
-    mSeriesId    = aSeriesId;
-    mSeriesFlags = aSeriesFlags;
-    mMetrics     = aMetrics;
+    mSeriesId                = aSeriesId;
+    mSeriesFlags             = aSeriesFlags;
+    mLinkMetrics.mPduCount   = aLinkMetricsFlags.mPduCount;
+    mLinkMetrics.mLqi        = aLinkMetricsFlags.mLqi;
+    mLinkMetrics.mLinkMargin = aLinkMetricsFlags.mLinkMargin;
+    mLinkMetrics.mRssi       = aLinkMetricsFlags.mRssi;
     mRssAverager.Clear();
     mLqiAverager.Clear();
     mPduCount = 0;
 }
 
-void SeriesInfo::AggregateLinkMetrics(uint8_t aFrameType, uint8_t aLqi, int8_t aRss)
+void LinkMetricsSeriesInfo::AggregateLinkMetrics(uint8_t aFrameType, uint8_t aLqi, int8_t aRss)
 {
     if (IsFrameTypeMatch(aFrameType))
     {
@@ -69,7 +69,15 @@ void SeriesInfo::AggregateLinkMetrics(uint8_t aFrameType, uint8_t aLqi, int8_t a
     }
 }
 
-bool SeriesInfo::IsFrameTypeMatch(uint8_t aFrameType) const
+void LinkMetricsSeriesInfo::GetLinkMetrics(otLinkMetrics &aLinkMetrics) const
+{
+    aLinkMetrics.mPduCount   = mLinkMetrics.mPduCount;
+    aLinkMetrics.mLqi        = mLinkMetrics.mLqi;
+    aLinkMetrics.mLinkMargin = mLinkMetrics.mLinkMargin;
+    aLinkMetrics.mRssi       = mLinkMetrics.mRssi;
+}
+
+bool LinkMetricsSeriesInfo::IsFrameTypeMatch(uint8_t aFrameType) const
 {
     bool match = false;
 
@@ -98,28 +106,26 @@ exit:
 
 LinkMetrics::LinkMetrics(Instance &aInstance)
     : InstanceLocator(aInstance)
-    , mReportCallback(nullptr)
-    , mReportCallbackContext(nullptr)
-    , mMgmtResponseCallback(nullptr)
-    , mMgmtResponseCallbackContext(nullptr)
-    , mEnhAckProbingIeReportCallback(nullptr)
-    , mEnhAckProbingIeReportCallbackContext(nullptr)
+    , mLinkMetricsReportCallback(nullptr)
+    , mLinkMetricsReportCallbackContext(nullptr)
 {
 }
 
-Error LinkMetrics::Query(const Ip6::Address &aDestination, uint8_t aSeriesId, const Metrics *aMetrics)
+Error LinkMetrics::LinkMetricsQuery(const Ip6::Address & aDestination,
+                                    uint8_t              aSeriesId,
+                                    const otLinkMetrics *aLinkMetricsFlags)
 {
-    Error       error;
-    TypeIdFlags typeIdFlags[kMaxTypeIdFlags];
-    uint8_t     typeIdFlagsCount = 0;
-    Neighbor *  neighbor         = GetNeighborFromLinkLocalAddr(aDestination);
+    Error                  error;
+    LinkMetricsTypeIdFlags typeIdFlags[kMaxTypeIdFlags];
+    uint8_t                typeIdFlagsCount = 0;
+    Neighbor *             neighbor         = GetNeighborFromLinkLocalAddr(aDestination);
 
     VerifyOrExit(neighbor != nullptr, error = kErrorUnknownNeighbor);
     VerifyOrExit(neighbor->IsThreadVersion1p2(), error = kErrorNotCapable);
 
-    if (aMetrics != nullptr)
+    if (aLinkMetricsFlags != nullptr)
     {
-        typeIdFlagsCount = TypeIdFlagsFromMetrics(typeIdFlags, *aMetrics);
+        typeIdFlagsCount = TypeIdFlagsFromLinkMetricsFlags(typeIdFlags, *aLinkMetricsFlags);
     }
 
     if (aSeriesId != 0)
@@ -134,14 +140,14 @@ exit:
 }
 
 #if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE
-Error LinkMetrics::SendMgmtRequestForwardTrackingSeries(const Ip6::Address &     aDestination,
-                                                        uint8_t                  aSeriesId,
-                                                        const SeriesFlags::Info &aSeriesFlags,
-                                                        const Metrics *          aMetrics)
+Error LinkMetrics::SendMgmtRequestForwardTrackingSeries(const Ip6::Address &            aDestination,
+                                                        uint8_t                         aSeriesId,
+                                                        const otLinkMetricsSeriesFlags &aSeriesFlags,
+                                                        const otLinkMetrics *           aLinkMetricsFlags)
 {
     Error        error = kErrorNone;
-    uint8_t      subTlvs[sizeof(Tlv) + sizeof(uint8_t) * 2 + sizeof(TypeIdFlags) * kMaxTypeIdFlags];
-    Tlv *        fwdProbingSubTlv  = reinterpret_cast<Tlv *>(subTlvs);
+    uint8_t      subTlvs[sizeof(Tlv) + sizeof(uint8_t) * 2 + sizeof(LinkMetricsTypeIdFlags) * kMaxTypeIdFlags];
+    Tlv *        forwardProbingRegistrationSubTlv = reinterpret_cast<Tlv *>(subTlvs);
     SeriesFlags *seriesFlags       = reinterpret_cast<SeriesFlags *>(subTlvs + sizeof(Tlv) + sizeof(aSeriesId));
     uint8_t      typeIdFlagsOffset = sizeof(Tlv) + sizeof(uint8_t) * 2;
     uint8_t      typeIdFlagsCount  = 0;
@@ -150,68 +156,70 @@ Error LinkMetrics::SendMgmtRequestForwardTrackingSeries(const Ip6::Address &    
     VerifyOrExit(neighbor != nullptr, error = kErrorUnknownNeighbor);
     VerifyOrExit(neighbor->IsThreadVersion1p2(), error = kErrorNotCapable);
 
-    // Directly transform `aMetrics` into TypeIdFlags and put them into `subTlvs`
-    if (aMetrics != nullptr)
+    // Directly transform `aLinkMetricsFlags` into LinkMetricsTypeIdFlags and put them into `subTlvs`
+    if (aLinkMetricsFlags != nullptr)
     {
-        typeIdFlagsCount =
-            TypeIdFlagsFromMetrics(reinterpret_cast<TypeIdFlags *>(subTlvs + typeIdFlagsOffset), *aMetrics);
+        typeIdFlagsCount = TypeIdFlagsFromLinkMetricsFlags(
+            reinterpret_cast<LinkMetricsTypeIdFlags *>(subTlvs + typeIdFlagsOffset), *aLinkMetricsFlags);
     }
 
     VerifyOrExit(aSeriesId > kQueryIdSingleProbe, error = kErrorInvalidArgs);
 
-    fwdProbingSubTlv->SetType(SubTlv::kFwdProbingReg);
-
-    // SeriesId + SeriesFlags + typeIdFlagsCount * TypeIdFlags
-    fwdProbingSubTlv->SetLength(sizeof(uint8_t) * 2 + sizeof(TypeIdFlags) * typeIdFlagsCount);
+    forwardProbingRegistrationSubTlv->SetType(kForwardProbingRegistration);
+    forwardProbingRegistrationSubTlv->SetLength(
+        sizeof(uint8_t) * 2 +
+        sizeof(LinkMetricsTypeIdFlags) *
+            typeIdFlagsCount); // SeriesId + SeriesFlags + typeIdFlagsCount * LinkMetricsTypeIdFlags
 
     memcpy(subTlvs + sizeof(Tlv), &aSeriesId, sizeof(aSeriesId));
 
-    seriesFlags->SetFrom(aSeriesFlags);
+    seriesFlags->SetFromOtSeriesFlags(aSeriesFlags);
 
-    error = Get<Mle::MleRouter>().SendLinkMetricsManagementRequest(aDestination, subTlvs, fwdProbingSubTlv->GetSize());
+    error = Get<Mle::MleRouter>().SendLinkMetricsManagementRequest(aDestination, subTlvs,
+                                                                   forwardProbingRegistrationSubTlv->GetSize());
 
 exit:
     otLogDebgMle("SendMgmtRequestForwardTrackingSeries, error:%s, Series ID:%u", ErrorToString(error), aSeriesId);
     return error;
 }
 
-Error LinkMetrics::SendMgmtRequestEnhAckProbing(const Ip6::Address &aDestination,
-                                                const EnhAckFlags   aEnhAckFlags,
-                                                const Metrics *     aMetrics)
+Error LinkMetrics::SendMgmtRequestEnhAckProbing(const Ip6::Address &           aDestination,
+                                                const otLinkMetricsEnhAckFlags aEnhAckFlags,
+                                                const otLinkMetrics *          aLinkMetricsFlags)
 {
-    Error              error = kErrorNone;
-    EnhAckConfigSubTlv enhAckConfigSubTlv;
-    Mac::Address       macAddress;
-    Neighbor *         neighbor = GetNeighborFromLinkLocalAddr(aDestination);
+    Error                                error = kErrorNone;
+    EnhAckLinkMetricsConfigurationSubTlv enhAckLinkMetricsConfigurationSubTlv;
+    Mac::Address                         macAddress;
+    Neighbor *                           neighbor = GetNeighborFromLinkLocalAddr(aDestination);
 
     VerifyOrExit(neighbor != nullptr, error = kErrorUnknownNeighbor);
     VerifyOrExit(neighbor->IsThreadVersion1p2(), error = kErrorNotCapable);
 
-    if (aEnhAckFlags == kEnhAckClear)
+    if (aEnhAckFlags == OT_LINK_METRICS_ENH_ACK_CLEAR)
     {
-        VerifyOrExit(aMetrics == nullptr, error = kErrorInvalidArgs);
+        VerifyOrExit(aLinkMetricsFlags == nullptr, error = kErrorInvalidArgs);
     }
 
-    enhAckConfigSubTlv.SetEnhAckFlags(aEnhAckFlags);
+    enhAckLinkMetricsConfigurationSubTlv.SetEnhAckFlags(aEnhAckFlags);
 
-    if (aMetrics != nullptr)
+    if (aLinkMetricsFlags != nullptr)
     {
-        enhAckConfigSubTlv.SetTypeIdFlags(*aMetrics);
+        enhAckLinkMetricsConfigurationSubTlv.SetTypeIdFlags(aLinkMetricsFlags);
     }
 
     error = Get<Mle::MleRouter>().SendLinkMetricsManagementRequest(
-        aDestination, reinterpret_cast<const uint8_t *>(&enhAckConfigSubTlv), enhAckConfigSubTlv.GetSize());
+        aDestination, reinterpret_cast<const uint8_t *>(&enhAckLinkMetricsConfigurationSubTlv),
+        enhAckLinkMetricsConfigurationSubTlv.GetSize());
 
-    if (aMetrics != nullptr)
+    if (aLinkMetricsFlags != nullptr)
     {
-        neighbor->SetEnhAckProbingMetrics(*aMetrics);
+        neighbor->SetEnhAckProbingMetrics(*aLinkMetricsFlags);
     }
     else
     {
-        Metrics metrics;
-
-        metrics.Clear();
-        neighbor->SetEnhAckProbingMetrics(metrics);
+        otLinkMetrics linkMetrics;
+        memset(&linkMetrics, 0, sizeof(linkMetrics));
+        neighbor->SetEnhAckProbingMetrics(linkMetrics);
     }
 
 exit:
@@ -239,19 +247,19 @@ exit:
 #endif // OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE
 
 #if OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
-Error LinkMetrics::AppendReport(Message &aMessage, const Message &aRequestMessage, Neighbor &aNeighbor)
+Error LinkMetrics::AppendLinkMetricsReport(Message &aMessage, const Message &aRequestMessage, Neighbor &aNeighbor)
 {
-    Error         error = kErrorNone;
-    Tlv           tlv;
-    uint8_t       queryId;
-    bool          hasQueryId  = false;
-    uint8_t       length      = 0;
-    uint16_t      startOffset = aMessage.GetLength();
-    uint16_t      offset;
-    uint16_t      endOffset;
-    MetricsValues values;
+    Error               error = kErrorNone;
+    Tlv                 tlv;
+    uint8_t             queryId;
+    bool                hasQueryId  = false;
+    uint8_t             length      = 0;
+    uint16_t            startOffset = aMessage.GetLength();
+    uint16_t            offset;
+    uint16_t            endOffset;
+    otLinkMetricsValues linkMetricsValues;
 
-    values.Clear();
+    memset(&linkMetricsValues, 0, sizeof(linkMetricsValues));
 
     SuccessOrExit(error = Tlv::FindTlvValueOffset(aRequestMessage, Mle::Tlv::Type::kLinkMetricsQuery, offset,
                                                   endOffset)); // `endOffset` is used to store tlv length here
@@ -264,15 +272,15 @@ Error LinkMetrics::AppendReport(Message &aMessage, const Message &aRequestMessag
 
         switch (tlv.GetType())
         {
-        case SubTlv::kQueryId:
-            SuccessOrExit(error = Tlv::Read<QueryIdSubTlv>(aRequestMessage, offset, queryId));
+        case kLinkMetricsQueryId:
+            SuccessOrExit(error = Tlv::Read<LinkMetricsQueryIdTlv>(aRequestMessage, offset, queryId));
             hasQueryId = true;
             break;
 
-        case SubTlv::kQueryOptions:
+        case kLinkMetricsQueryOptions:
             SuccessOrExit(error = ReadTypeIdFlagsFromMessage(aRequestMessage, offset + sizeof(tlv),
                                                              static_cast<uint16_t>(offset + tlv.GetSize()),
-                                                             values.GetMetrics()));
+                                                             linkMetricsValues.mMetrics));
             break;
 
         default:
@@ -290,41 +298,41 @@ Error LinkMetrics::AppendReport(Message &aMessage, const Message &aRequestMessag
 
     if (queryId == kQueryIdSingleProbe)
     {
-        values.mPduCountValue = HostSwap32(aRequestMessage.GetPsduCount());
-        values.mLqiValue      = aRequestMessage.GetAverageLqi();
-        // Linearly scale Link Margin from [0, 130] to [0, 255]
-        values.mLinkMarginValue =
+        linkMetricsValues.mPduCountValue = aRequestMessage.GetPsduCount();
+        linkMetricsValues.mLqiValue      = aRequestMessage.GetAverageLqi();
+        linkMetricsValues.mLinkMarginValue =
             LinkQualityInfo::ConvertRssToLinkMargin(Get<Mac::Mac>().GetNoiseFloor(), aRequestMessage.GetAverageRss()) *
-            255 / 130;
-        // Linearly scale rss from [-130, 0] to [0, 255]
-        values.mRssiValue = (aRequestMessage.GetAverageRss() + 130) * 255 / 130;
+            255 / 130; // Linear scale Link Margin from [0, 130] to [0, 255]
+        linkMetricsValues.mRssiValue =
+            (aRequestMessage.GetAverageRss() + 130) * 255 / 130; // Linear scale rss from [-130, 0] to [0, 255]
 
-        SuccessOrExit(error = AppendReportSubTlvToMessage(aMessage, length, values));
+        SuccessOrExit(error = AppendReportSubTlvToMessage(aMessage, length, linkMetricsValues));
     }
     else
     {
-        SeriesInfo *seriesInfo = aNeighbor.GetForwardTrackingSeriesInfo(queryId);
-
+        LinkMetricsSeriesInfo *seriesInfo = aNeighbor.GetForwardTrackingSeriesInfo(queryId);
         if (seriesInfo == nullptr)
         {
-            SuccessOrExit(error = AppendStatusSubTlvToMessage(aMessage, length, kStatusSeriesIdNotRecognized));
+            SuccessOrExit(error =
+                              AppendStatusSubTlvToMessage(aMessage, length, kLinkMetricsStatusSeriesIdNotRecognized));
         }
         else if (seriesInfo->GetPduCount() == 0)
         {
-            SuccessOrExit(error = AppendStatusSubTlvToMessage(aMessage, length, kStatusNoMatchingFramesReceived));
+            SuccessOrExit(
+                error = AppendStatusSubTlvToMessage(aMessage, length, kLinkMetricsStatusNoMatchingFramesReceived));
         }
         else
         {
-            values.SetMetrics(seriesInfo->GetLinkMetrics());
-            values.mPduCountValue = HostSwap32(seriesInfo->GetPduCount());
-            values.mLqiValue      = seriesInfo->GetAverageLqi();
-            // Linearly scale Link Margin from [0, 130] to [0, 255]
-            values.mLinkMarginValue =
-                LinkQualityInfo::ConvertRssToLinkMargin(Get<Mac::Mac>().GetNoiseFloor(), seriesInfo->GetAverageRss()) *
-                255 / 130;
-            // Linearly scale RSSI from [-130, 0] to [0, 255]
-            values.mRssiValue = (seriesInfo->GetAverageRss() + 130) * 255 / 130;
-            SuccessOrExit(error = AppendReportSubTlvToMessage(aMessage, length, values));
+            seriesInfo->GetLinkMetrics(linkMetricsValues.mMetrics);
+            linkMetricsValues.mPduCountValue = seriesInfo->GetPduCount();
+            linkMetricsValues.mLqiValue      = seriesInfo->GetAverageLqi();
+            linkMetricsValues.mLinkMarginValue =
+                LinkQualityInfo::ConvertRssToLinkMargin(Get<Mac::Mac>().GetNoiseFloor(),
+                                                        seriesInfo->GetAverageRss()) *
+                255 / 130; // Linear scale Link Margin from [0, 130] to [0, 255]
+            linkMetricsValues.mRssiValue =
+                (seriesInfo->GetAverageRss() + 130) * 255 / 130; // Linear scale RSSI from [-130, 0] to [0, 255]
+            SuccessOrExit(error = AppendReportSubTlvToMessage(aMessage, length, linkMetricsValues));
         }
     }
 
@@ -332,37 +340,38 @@ Error LinkMetrics::AppendReport(Message &aMessage, const Message &aRequestMessag
     aMessage.Write(startOffset, tlv);
 
 exit:
-    otLogDebgMle("AppendReport, error:%s", ErrorToString(error));
+    otLogDebgMle("AppendLinkMetricsReport, error:%s", ErrorToString(error));
     return error;
 }
 
-Error LinkMetrics::HandleManagementRequest(const Message &aMessage, Neighbor &aNeighbor, Status &aStatus)
+Error LinkMetrics::HandleLinkMetricsManagementRequest(const Message &    aMessage,
+                                                      Neighbor &         aNeighbor,
+                                                      LinkMetricsStatus &aStatus)
 {
-    Error       error = kErrorNone;
-    Tlv         tlv;
-    uint8_t     seriesId;
-    SeriesFlags seriesFlags;
-    EnhAckFlags enhAckFlags;
-    Metrics     metrics;
-    bool        hasForwardProbingRegistrationTlv = false;
-    bool        hasEnhAckProbingTlv              = false;
-    uint16_t    offset;
-    uint16_t    length;
-    uint16_t    index = 0;
+    Error                  error = kErrorNone;
+    Tlv                    tlv;
+    uint8_t                seriesId;
+    SeriesFlags            seriesFlags;
+    LinkMetricsEnhAckFlags enhAckFlags;
+    otLinkMetrics          linkMetrics;
+    bool                   hasForwardProbingRegistrationTlv = false;
+    bool                   hasEnhAckProbingTlv              = false;
+    uint16_t               offset;
+    uint16_t               length;
+    uint16_t               index = 0;
 
     SuccessOrExit(error = Tlv::FindTlvValueOffset(aMessage, Mle::Tlv::Type::kLinkMetricsManagement, offset, length));
 
     while (index < length)
     {
         uint16_t pos = offset + index;
-
         SuccessOrExit(aMessage.Read(pos, tlv));
 
         pos += sizeof(tlv);
 
         switch (tlv.GetType())
         {
-        case SubTlv::kFwdProbingReg:
+        case kForwardProbingRegistration:
             VerifyOrExit(!hasForwardProbingRegistrationTlv && !hasEnhAckProbingTlv, error = kErrorParse);
             VerifyOrExit(tlv.GetLength() >= sizeof(seriesId) + sizeof(seriesFlags), error = kErrorParse);
             SuccessOrExit(aMessage.Read(pos, seriesId));
@@ -370,17 +379,17 @@ Error LinkMetrics::HandleManagementRequest(const Message &aMessage, Neighbor &aN
             SuccessOrExit(aMessage.Read(pos, seriesFlags));
             pos += sizeof(seriesFlags);
             SuccessOrExit(error = ReadTypeIdFlagsFromMessage(
-                              aMessage, pos, static_cast<uint16_t>(offset + index + tlv.GetSize()), metrics));
+                              aMessage, pos, static_cast<uint16_t>(offset + index + tlv.GetSize()), linkMetrics));
             hasForwardProbingRegistrationTlv = true;
             break;
 
-        case SubTlv::kEnhAckConfig:
+        case kEnhancedACKConfiguration:
             VerifyOrExit(!hasForwardProbingRegistrationTlv && !hasEnhAckProbingTlv, error = kErrorParse);
-            VerifyOrExit(tlv.GetLength() >= sizeof(EnhAckFlags), error = kErrorParse);
+            VerifyOrExit(tlv.GetLength() >= sizeof(LinkMetricsEnhAckFlags), error = kErrorParse);
             SuccessOrExit(aMessage.Read(pos, enhAckFlags));
             pos += sizeof(enhAckFlags);
             SuccessOrExit(error = ReadTypeIdFlagsFromMessage(
-                              aMessage, pos, static_cast<uint16_t>(offset + index + tlv.GetSize()), metrics));
+                              aMessage, pos, static_cast<uint16_t>(offset + index + tlv.GetSize()), linkMetrics));
             hasEnhAckProbingTlv = true;
             break;
 
@@ -393,11 +402,11 @@ Error LinkMetrics::HandleManagementRequest(const Message &aMessage, Neighbor &aN
 
     if (hasForwardProbingRegistrationTlv)
     {
-        aStatus = ConfigureForwardTrackingSeries(seriesId, seriesFlags, metrics, aNeighbor);
+        aStatus = ConfigureForwardTrackingSeries(seriesId, seriesFlags, linkMetrics, aNeighbor);
     }
     else if (hasEnhAckProbingTlv)
     {
-        aStatus = ConfigureEnhAckProbing(enhAckFlags, metrics, aNeighbor);
+        aStatus = ConfigureEnhAckProbing(enhAckFlags, linkMetrics, aNeighbor);
     }
 
 exit:
@@ -405,17 +414,17 @@ exit:
 }
 #endif // OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
 
-Error LinkMetrics::HandleManagementResponse(const Message &aMessage, const Ip6::Address &aAddress)
+Error LinkMetrics::HandleLinkMetricsManagementResponse(const Message &aMessage, const Ip6::Address &aAddress)
 {
-    Error    error = kErrorNone;
-    Tlv      tlv;
-    uint16_t offset;
-    uint16_t length;
-    uint16_t index = 0;
-    Status   status;
-    bool     hasStatus = false;
+    Error             error = kErrorNone;
+    Tlv               tlv;
+    uint16_t          offset;
+    uint16_t          length;
+    uint16_t          index = 0;
+    LinkMetricsStatus status;
+    bool              hasStatus = false;
 
-    VerifyOrExit(mMgmtResponseCallback != nullptr);
+    VerifyOrExit(mLinkMetricsMgmtResponseCallback != nullptr);
 
     SuccessOrExit(error = Tlv::FindTlvValueOffset(aMessage, Mle::Tlv::Type::kLinkMetricsManagement, offset, length));
 
@@ -425,7 +434,7 @@ Error LinkMetrics::HandleManagementResponse(const Message &aMessage, const Ip6::
 
         switch (tlv.GetType())
         {
-        case SubTlv::kStatus:
+        case kLinkMetricsStatus:
             VerifyOrExit(!hasStatus, error = kErrorParse);
             VerifyOrExit(tlv.GetLength() == sizeof(status), error = kErrorParse);
             SuccessOrExit(aMessage.Read(offset + index + sizeof(tlv), status));
@@ -441,101 +450,98 @@ Error LinkMetrics::HandleManagementResponse(const Message &aMessage, const Ip6::
 
     VerifyOrExit(hasStatus, error = kErrorParse);
 
-    mMgmtResponseCallback(&aAddress, status, mMgmtResponseCallbackContext);
+    mLinkMetricsMgmtResponseCallback(&aAddress, status, mLinkMetricsMgmtResponseCallbackContext);
 
 exit:
     return error;
 }
 
-void LinkMetrics::HandleReport(const Message &     aMessage,
-                               uint16_t            aOffset,
-                               uint16_t            aLength,
-                               const Ip6::Address &aAddress)
+void LinkMetrics::HandleLinkMetricsReport(const Message &     aMessage,
+                                          uint16_t            aOffset,
+                                          uint16_t            aLength,
+                                          const Ip6::Address &aAddress)
 {
-    Error         error = kErrorNone;
-    MetricsValues values;
-    uint8_t       rawValue;
-    uint16_t      pos    = aOffset;
-    uint16_t      endPos = aOffset + aLength;
-    Tlv           tlv;
-    TypeIdFlags   typeIdFlags;
-    bool          hasStatus = false;
-    bool          hasReport = false;
-    Status        status;
+    Error                  error = kErrorNone;
+    otLinkMetricsValues    metricsValues;
+    uint8_t                metricsRawValue;
+    uint16_t               pos    = aOffset;
+    uint16_t               endPos = aOffset + aLength;
+    Tlv                    tlv;
+    LinkMetricsTypeIdFlags typeIdFlags;
+    bool                   hasStatus = false;
+    bool                   hasReport = false;
+    LinkMetricsStatus      status;
 
     OT_UNUSED_VARIABLE(error);
 
-    VerifyOrExit(mReportCallback != nullptr);
+    VerifyOrExit(mLinkMetricsReportCallback != nullptr);
 
-    values.Clear();
+    memset(&metricsValues, 0, sizeof(metricsValues));
 
     while (pos < endPos)
     {
         SuccessOrExit(aMessage.Read(pos, tlv));
-        VerifyOrExit(tlv.GetType() == SubTlv::kReport);
+        VerifyOrExit(tlv.GetType() == kLinkMetricsReportSub);
         pos += sizeof(Tlv);
 
         VerifyOrExit(pos + tlv.GetLength() <= endPos, error = kErrorParse);
 
         switch (tlv.GetType())
         {
-        case SubTlv::kStatus:
-            // There should be either: one Status TLV or some Report-Sub TLVs
-            VerifyOrExit(!hasStatus && !hasReport, error = kErrorDrop);
+        case kLinkMetricsStatus:
+            VerifyOrExit(!hasStatus && !hasReport,
+                         error = kErrorDrop); // There should be either: one Status TLV or some Report-Sub TLVs
             VerifyOrExit(tlv.GetLength() == sizeof(status), error = kErrorParse);
             SuccessOrExit(aMessage.Read(pos, status));
             hasStatus = true;
             pos += sizeof(status);
             break;
 
-        case SubTlv::kReport:
-            // There shouldn't be any Report-Sub TLV when there's a Status TLV
-            VerifyOrExit(!hasStatus, error = kErrorDrop);
+        case kLinkMetricsReportSub:
+            VerifyOrExit(!hasStatus,
+                         error = kErrorDrop); // There shouldn't be any Report-Sub TLV when there's a Status TLV
             VerifyOrExit(tlv.GetLength() > sizeof(typeIdFlags), error = kErrorParse);
             SuccessOrExit(aMessage.Read(pos, typeIdFlags));
-
             if (typeIdFlags.IsExtendedFlagSet())
             {
                 pos += tlv.GetLength(); // Skip the whole sub-TLV if `E` flag is set
                 continue;
             }
-
             hasReport = true;
-            pos += sizeof(TypeIdFlags);
+            pos += sizeof(LinkMetricsTypeIdFlags);
 
             switch (typeIdFlags.GetRawValue())
             {
-            case TypeIdFlags::kPdu:
-                values.GetMetrics().mPduCount = true;
-                SuccessOrExit(aMessage.Read(pos, values.mPduCountValue));
-                values.mPduCountValue = HostSwap32(values.mPduCountValue);
+            case kTypeIdFlagPdu:
+                metricsValues.mMetrics.mPduCount = true;
+                SuccessOrExit(aMessage.Read(pos, metricsValues.mPduCountValue));
                 pos += sizeof(uint32_t);
-                otLogDebgMle(" - PDU Counter: %d (Count/Summation)", values.mPduCountValue);
+                otLogDebgMle(" - PDU Counter: %d (Count/Summation)", metricsValues.mPduCountValue);
                 break;
 
-            case TypeIdFlags::kLqi:
-                values.GetMetrics().mLqi = true;
-                SuccessOrExit(aMessage.Read(pos, values.mLqiValue));
+            case kTypeIdFlagLqi:
+                metricsValues.mMetrics.mLqi = true;
+                SuccessOrExit(aMessage.Read(pos, metricsValues.mLqiValue));
                 pos += sizeof(uint8_t);
-                otLogDebgMle(" - LQI: %d (Exponential Moving Average)", values.mLqiValue);
+                otLogDebgMle(" - LQI: %d (Exponential Moving Average)", metricsValues.mLqiValue);
                 break;
 
-            case TypeIdFlags::kLinkMargin:
-                values.GetMetrics().mLinkMargin = true;
-                SuccessOrExit(aMessage.Read(pos, rawValue));
-                // Reverse operation for linear scale, map from [0, 255] to [0, 130]
-                values.mLinkMarginValue = rawValue * 130 / 255;
+            case kTypeIdFlagLinkMargin:
+                metricsValues.mMetrics.mLinkMargin = true;
+                SuccessOrExit(aMessage.Read(pos, metricsRawValue));
+                metricsValues.mLinkMarginValue =
+                    metricsRawValue * 130 / 255; // Reverse operation for linear scale, map from [0, 255] to [0, 130]
                 pos += sizeof(uint8_t);
-                otLogDebgMle(" - Margin: %d (dB) (Exponential Moving Average)", values.mLinkMarginValue);
+                otLogDebgMle(" - Margin: %d (dB) (Exponential Moving Average)", metricsValues.mLinkMarginValue);
                 break;
 
-            case TypeIdFlags::kRssi:
-                values.GetMetrics().mRssi = true;
-                SuccessOrExit(aMessage.Read(pos, rawValue));
-                // Reverse operation for linear scale, map from [0, 255] to [-130, 0]
-                values.mRssiValue = rawValue * 130 / 255 - 130;
+            case kTypeIdFlagRssi:
+                metricsValues.mMetrics.mRssi = true;
+                SuccessOrExit(aMessage.Read(pos, metricsRawValue));
+                metricsValues.mRssiValue = metricsRawValue * 130 / 255 -
+                                           130; // Reverse operation for linear scale, map from [0, 255] to [-130, 0]
                 pos += sizeof(uint8_t);
-                otLogDebgMle(" - RSSI: %d (dBm) (Exponential Moving Average)", values.mRssiValue);
+                otLogDebgMle(" - RSSI: %d (dBm) (Exponential Moving Average)", metricsValues.mRssiValue);
                 break;
 
             default:
@@ -547,15 +553,16 @@ void LinkMetrics::HandleReport(const Message &     aMessage,
 
     if (hasStatus)
     {
-        mReportCallback(&aAddress, nullptr, status, mReportCallbackContext);
+        mLinkMetricsReportCallback(&aAddress, nullptr, status, mLinkMetricsReportCallbackContext);
     }
     else if (hasReport)
     {
-        mReportCallback(&aAddress, &values, OT_LINK_METRICS_STATUS_SUCCESS, mReportCallbackContext);
+        mLinkMetricsReportCallback(&aAddress, &metricsValues, OT_LINK_METRICS_STATUS_SUCCESS,
+                                   mLinkMetricsReportCallbackContext);
     }
 
 exit:
-    otLogDebgMle("HandleReport, error:%s", ErrorToString(error));
+    otLogDebgMle("HandleLinkMetricsReport, error:%s", ErrorToString(error));
     return;
 }
 
@@ -567,84 +574,84 @@ Error LinkMetrics::HandleLinkProbe(const Message &aMessage, uint8_t &aSeriesId)
 
     SuccessOrExit(error = Tlv::FindTlvValueOffset(aMessage, Mle::Tlv::Type::kLinkProbe, offset, length));
     VerifyOrExit(length >= sizeof(aSeriesId), error = kErrorParse);
-    error = aMessage.Read(offset, aSeriesId);
+    SuccessOrExit(error = aMessage.Read(offset, aSeriesId));
+    VerifyOrExit(aSeriesId >= kQueryIdSingleProbe && aSeriesId <= kSeriesIdAllSeries, error = kErrorInvalidArgs);
 
 exit:
     return error;
 }
 
-void LinkMetrics::SetReportCallback(ReportCallback aCallback, void *aContext)
+void LinkMetrics::SetLinkMetricsReportCallback(otLinkMetricsReportCallback aCallback, void *aCallbackContext)
 {
-    mReportCallback        = aCallback;
-    mReportCallbackContext = aContext;
+    mLinkMetricsReportCallback        = aCallback;
+    mLinkMetricsReportCallbackContext = aCallbackContext;
 }
 
-void LinkMetrics::SetMgmtResponseCallback(MgmtResponseCallback aCallback, void *aContext)
+void LinkMetrics::SetLinkMetricsMgmtResponseCallback(otLinkMetricsMgmtResponseCallback aCallback,
+                                                     void *                            aCallbackContext)
 {
-    mMgmtResponseCallback        = aCallback;
-    mMgmtResponseCallbackContext = aContext;
+    mLinkMetricsMgmtResponseCallback        = aCallback;
+    mLinkMetricsMgmtResponseCallbackContext = aCallbackContext;
 }
 
-void LinkMetrics::SetEnhAckProbingCallback(EnhAckProbingIeReportCallback aCallback, void *aContext)
+void LinkMetrics::SetLinkMetricsEnhAckProbingCallback(otLinkMetricsEnhAckProbingIeReportCallback aCallback,
+                                                      void *                                     aCallbackContext)
 {
-    mEnhAckProbingIeReportCallback        = aCallback;
-    mEnhAckProbingIeReportCallbackContext = aContext;
+    mLinkMetricsEnhAckProbingIeReportCallback        = aCallback;
+    mLinkMetricsEnhAckProbingIeReportCallbackContext = aCallbackContext;
 }
 
-void LinkMetrics::ProcessEnhAckIeData(const uint8_t *aData, uint8_t aLength, const Neighbor &aNeighbor)
+void LinkMetrics::ProcessEnhAckIeData(const uint8_t *aData, uint8_t aLen, const Neighbor &aNeighbor)
 {
-    MetricsValues values;
-    uint8_t       idx = 0;
+    otLinkMetricsValues linkMetricsValues;
+    uint8_t             idx = 0;
 
-    VerifyOrExit(mEnhAckProbingIeReportCallback != nullptr);
+    VerifyOrExit(mLinkMetricsEnhAckProbingIeReportCallback != nullptr);
 
-    values.SetMetrics(aNeighbor.GetEnhAckProbingMetrics());
+    linkMetricsValues.mMetrics = aNeighbor.GetEnhAckProbingMetrics();
 
-    if (values.GetMetrics().mLqi && idx < aLength)
+    if (linkMetricsValues.mMetrics.mLqi && idx < aLen)
     {
-        values.mLqiValue = aData[idx++];
+        linkMetricsValues.mLqiValue = aData[idx++];
     }
-    if (values.GetMetrics().mLinkMargin && idx < aLength)
+    if (linkMetricsValues.mMetrics.mLinkMargin && idx < aLen)
     {
-        // Reverse operation for linear scale, map from [0, 255] to [0, 130]
-        values.mLinkMarginValue = aData[idx++] * 130 / 255;
+        linkMetricsValues.mLinkMarginValue = aData[idx++];
     }
-    if (values.GetMetrics().mRssi && idx < aLength)
+    if (linkMetricsValues.mMetrics.mRssi && idx < aLen)
     {
-        // Reverse operation for linear scale, map from [0, 255] to [-130, 0]
-        values.mRssiValue = aData[idx++] * 130 / 255 - 130;
+        linkMetricsValues.mRssiValue = aData[idx++];
     }
 
-    mEnhAckProbingIeReportCallback(aNeighbor.GetRloc16(), &aNeighbor.GetExtAddress(), &values,
-                                   mEnhAckProbingIeReportCallbackContext);
+    mLinkMetricsEnhAckProbingIeReportCallback(aNeighbor.GetRloc16(), &aNeighbor.GetExtAddress(), &linkMetricsValues,
+                                              mLinkMetricsEnhAckProbingIeReportCallbackContext);
 
 exit:
     return;
 }
 
-Error LinkMetrics::SendLinkMetricsQuery(const Ip6::Address &aDestination,
-                                        uint8_t             aSeriesId,
-                                        const TypeIdFlags * aTypeIdFlags,
-                                        uint8_t             aTypeIdFlagsCount)
+Error LinkMetrics::SendLinkMetricsQuery(const Ip6::Address &          aDestination,
+                                        uint8_t                       aSeriesId,
+                                        const LinkMetricsTypeIdFlags *aTypeIdFlags,
+                                        uint8_t                       aTypeIdFlagsCount)
 {
-    // LinkMetricsQuery Tlv + LinkMetricsQueryId sub-TLV (value-length: 1 byte) +
-    // LinkMetricsQueryOptions sub-TLV (value-length: `kMaxTypeIdFlags` bytes)
-    constexpr uint16_t kBufferSize = sizeof(Tlv) * 3 + sizeof(uint8_t) + sizeof(TypeIdFlags) * kMaxTypeIdFlags;
-
-    Error                error = kErrorNone;
-    QueryOptionsSubTlv   queryOptionsTlv;
-    uint8_t              length = 0;
-    static const uint8_t tlvs[] = {Mle::Tlv::kLinkMetricsReport};
-    uint8_t              buf[kBufferSize];
-    Tlv *                tlv = reinterpret_cast<Tlv *>(buf);
-    Tlv                  subTlv;
+    Error                      error = kErrorNone;
+    LinkMetricsQueryOptionsTlv linkMetricsQueryOptionsTlv;
+    uint8_t                    length = 0;
+    static const uint8_t       tlvs[] = {Mle::Tlv::kLinkMetricsReport};
+    uint8_t                    buf[sizeof(Tlv) * 3 + sizeof(uint8_t) +
+                sizeof(LinkMetricsTypeIdFlags) *
+                    kMaxTypeIdFlags]; // LinkMetricsQuery Tlv + LinkMetricsQueryId sub-TLV (value-length: 1 byte) +
+                                      // LinkMetricsQueryOptions sub-TLV (value-length: `kMaxTypeIdFlags` bytes)
+    Tlv *tlv = reinterpret_cast<Tlv *>(buf);
+    Tlv  subTlv;
 
     // Link Metrics Query TLV
     tlv->SetType(Mle::Tlv::kLinkMetricsQuery);
     length += sizeof(Tlv);
 
     // Link Metrics Query ID sub-TLV
-    subTlv.SetType(SubTlv::kQueryId);
+    subTlv.SetType(kLinkMetricsQueryId);
     subTlv.SetLength(sizeof(uint8_t));
     memcpy(buf + length, &subTlv, sizeof(subTlv));
     length += sizeof(subTlv);
@@ -654,13 +661,13 @@ Error LinkMetrics::SendLinkMetricsQuery(const Ip6::Address &aDestination,
     // Link Metrics Query Options sub-TLV
     if (aTypeIdFlagsCount > 0)
     {
-        queryOptionsTlv.Init();
-        queryOptionsTlv.SetLength(aTypeIdFlagsCount * sizeof(TypeIdFlags));
+        linkMetricsQueryOptionsTlv.Init();
+        linkMetricsQueryOptionsTlv.SetLength(aTypeIdFlagsCount * sizeof(LinkMetricsTypeIdFlags));
 
-        memcpy(buf + length, &queryOptionsTlv, sizeof(queryOptionsTlv));
-        length += sizeof(queryOptionsTlv);
-        memcpy(buf + length, aTypeIdFlags, queryOptionsTlv.GetLength());
-        length += queryOptionsTlv.GetLength();
+        memcpy(buf + length, &linkMetricsQueryOptionsTlv, sizeof(linkMetricsQueryOptionsTlv));
+        length += sizeof(linkMetricsQueryOptionsTlv);
+        memcpy(buf + length, aTypeIdFlags, linkMetricsQueryOptionsTlv.GetLength());
+        length += linkMetricsQueryOptionsTlv.GetLength();
     }
 
     // Set Length for Link Metrics Report TLV
@@ -672,14 +679,14 @@ exit:
     return error;
 }
 
-Status LinkMetrics::ConfigureForwardTrackingSeries(uint8_t            aSeriesId,
-                                                   const SeriesFlags &aSeriesFlags,
-                                                   const Metrics &    aMetrics,
-                                                   Neighbor &         aNeighbor)
+LinkMetrics::LinkMetricsStatus LinkMetrics::ConfigureForwardTrackingSeries(uint8_t              aSeriesId,
+                                                                           const SeriesFlags &  aSeriesFlags,
+                                                                           const otLinkMetrics &aLinkMetrics,
+                                                                           Neighbor &           aNeighbor)
 {
-    Status status = kStatusSuccess;
+    LinkMetricsStatus status = kLinkMetricsStatusSuccess;
 
-    VerifyOrExit(0 < aSeriesId, status = kStatusOtherError);
+    VerifyOrExit(0 < aSeriesId, status = kLinkMetricsStatusOtherError);
     if (aSeriesFlags.GetRawValue() == 0) // Remove the series
     {
         if (aSeriesId == kSeriesIdAllSeries) // Remove all
@@ -688,19 +695,19 @@ Status LinkMetrics::ConfigureForwardTrackingSeries(uint8_t            aSeriesId,
         }
         else
         {
-            SeriesInfo *seriesInfo = aNeighbor.RemoveForwardTrackingSeriesInfo(aSeriesId);
-            VerifyOrExit(seriesInfo != nullptr, status = kStatusSeriesIdNotRecognized);
-            mSeriesInfoPool.Free(*seriesInfo);
+            LinkMetricsSeriesInfo *seriesInfo = aNeighbor.RemoveForwardTrackingSeriesInfo(aSeriesId);
+            VerifyOrExit(seriesInfo != nullptr, status = kLinkMetricsStatusSeriesIdNotRecognized);
+            mLinkMetricsSeriesInfoPool.Free(*seriesInfo);
         }
     }
     else // Add a new series
     {
-        SeriesInfo *seriesInfo = aNeighbor.GetForwardTrackingSeriesInfo(aSeriesId);
-        VerifyOrExit(seriesInfo == nullptr, status = kStatusSeriesIdAlreadyRegistered);
-        seriesInfo = mSeriesInfoPool.Allocate();
-        VerifyOrExit(seriesInfo != nullptr, status = kStatusCannotSupportNewSeries);
+        LinkMetricsSeriesInfo *seriesInfo = aNeighbor.GetForwardTrackingSeriesInfo(aSeriesId);
+        VerifyOrExit(seriesInfo == nullptr, status = kLinkMetricsStatusSeriesIdAlreadyRegistered);
+        seriesInfo = mLinkMetricsSeriesInfoPool.Allocate();
+        VerifyOrExit(seriesInfo != nullptr, status = kLinkMetricsStatusCannotSupportNewSeries);
 
-        seriesInfo->Init(aSeriesId, aSeriesFlags, aMetrics);
+        seriesInfo->Init(aSeriesId, aSeriesFlags, aLinkMetrics);
 
         aNeighbor.AddForwardTrackingSeriesInfo(*seriesInfo);
     }
@@ -710,32 +717,37 @@ exit:
 }
 
 #if OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
-Status LinkMetrics::ConfigureEnhAckProbing(EnhAckFlags aEnhAckFlags, const Metrics &aMetrics, Neighbor &aNeighbor)
+LinkMetrics::LinkMetricsStatus LinkMetrics::ConfigureEnhAckProbing(LinkMetricsEnhAckFlags aEnhAckFlags,
+                                                                   const otLinkMetrics &  aLinkMetrics,
+                                                                   Neighbor &             aNeighbor)
 {
-    Status status = kStatusSuccess;
-    Error  error  = kErrorNone;
+    LinkMetricsStatus status = kLinkMetricsStatusSuccess;
+    Error             error  = kErrorNone;
 
-    VerifyOrExit(!aMetrics.mReserved, status = kStatusOtherError);
+    VerifyOrExit(!aLinkMetrics.mReserved, status = kLinkMetricsStatusCannotSupportNewSeries);
 
     if (aEnhAckFlags == kEnhAckRegister)
     {
-        VerifyOrExit(!aMetrics.mPduCount, status = kStatusOtherError);
-        VerifyOrExit(aMetrics.mLqi || aMetrics.mLinkMargin || aMetrics.mRssi, status = kStatusOtherError);
-        VerifyOrExit(!(aMetrics.mLqi && aMetrics.mLinkMargin && aMetrics.mRssi), status = kStatusOtherError);
+        VerifyOrExit(!aLinkMetrics.mPduCount, status = kLinkMetricsStatusOtherError);
+        VerifyOrExit(aLinkMetrics.mLqi || aLinkMetrics.mLinkMargin || aLinkMetrics.mRssi,
+                     status = kLinkMetricsStatusOtherError);
+        VerifyOrExit(!(aLinkMetrics.mLqi && aLinkMetrics.mLinkMargin && aLinkMetrics.mRssi),
+                     status = kLinkMetricsStatusOtherError);
 
-        error = Get<Radio>().ConfigureEnhAckProbing(aMetrics, aNeighbor.GetRloc16(), aNeighbor.GetExtAddress());
+        error = Get<Radio>().ConfigureEnhAckProbing(aLinkMetrics, aNeighbor.GetRloc16(), aNeighbor.GetExtAddress());
     }
     else if (aEnhAckFlags == kEnhAckClear)
     {
-        VerifyOrExit(!aMetrics.mLqi && !aMetrics.mLinkMargin && !aMetrics.mRssi, status = kStatusOtherError);
-        error = Get<Radio>().ConfigureEnhAckProbing(aMetrics, aNeighbor.GetRloc16(), aNeighbor.GetExtAddress());
+        VerifyOrExit(!aLinkMetrics.mLqi && !aLinkMetrics.mLinkMargin && !aLinkMetrics.mRssi,
+                     status = kLinkMetricsStatusOtherError);
+        error = Get<Radio>().ConfigureEnhAckProbing(aLinkMetrics, aNeighbor.GetRloc16(), aNeighbor.GetExtAddress());
     }
     else
     {
-        status = kStatusOtherError;
+        status = kLinkMetricsStatusOtherError;
     }
 
-    VerifyOrExit(error == kErrorNone, status = kStatusOtherError);
+    VerifyOrExit(error == kErrorNone, status = kLinkMetricsStatusOtherError);
 
 exit:
     return status;
@@ -758,38 +770,38 @@ exit:
 Error LinkMetrics::ReadTypeIdFlagsFromMessage(const Message &aMessage,
                                               uint8_t        aStartPos,
                                               uint8_t        aEndPos,
-                                              Metrics &      aMetrics)
+                                              otLinkMetrics &aLinkMetrics)
 {
     Error error = kErrorNone;
 
-    memset(&aMetrics, 0, sizeof(aMetrics));
+    memset(&aLinkMetrics, 0, sizeof(aLinkMetrics));
 
-    for (uint16_t pos = aStartPos; pos < aEndPos; pos += sizeof(TypeIdFlags))
+    for (uint16_t pos = aStartPos; pos < aEndPos; pos += sizeof(LinkMetricsTypeIdFlags))
     {
-        TypeIdFlags typeIdFlags;
+        LinkMetricsTypeIdFlags typeIdFlags;
 
         SuccessOrExit(aMessage.Read(pos, typeIdFlags));
 
         switch (typeIdFlags.GetRawValue())
         {
-        case TypeIdFlags::kPdu:
-            VerifyOrExit(!aMetrics.mPduCount, error = kErrorParse);
-            aMetrics.mPduCount = true;
+        case kTypeIdFlagPdu:
+            VerifyOrExit(!aLinkMetrics.mPduCount, error = kErrorParse);
+            aLinkMetrics.mPduCount = true;
             break;
 
-        case TypeIdFlags::kLqi:
-            VerifyOrExit(!aMetrics.mLqi, error = kErrorParse);
-            aMetrics.mLqi = true;
+        case kTypeIdFlagLqi:
+            VerifyOrExit(!aLinkMetrics.mLqi, error = kErrorParse);
+            aLinkMetrics.mLqi = true;
             break;
 
-        case TypeIdFlags::kLinkMargin:
-            VerifyOrExit(!aMetrics.mLinkMargin, error = kErrorParse);
-            aMetrics.mLinkMargin = true;
+        case kTypeIdFlagLinkMargin:
+            VerifyOrExit(!aLinkMetrics.mLinkMargin, error = kErrorParse);
+            aLinkMetrics.mLinkMargin = true;
             break;
 
-        case TypeIdFlags::kRssi:
-            VerifyOrExit(!aMetrics.mRssi, error = kErrorParse);
-            aMetrics.mRssi = true;
+        case kTypeIdFlagRssi:
+            VerifyOrExit(!aLinkMetrics.mRssi, error = kErrorParse);
+            aLinkMetrics.mRssi = true;
             break;
 
         default:
@@ -799,7 +811,7 @@ Error LinkMetrics::ReadTypeIdFlagsFromMessage(const Message &aMessage,
             }
             else
             {
-                aMetrics.mReserved = true;
+                aLinkMetrics.mReserved = true;
             }
             break;
         }
@@ -809,10 +821,10 @@ exit:
     return error;
 }
 
-Error LinkMetrics::AppendReportSubTlvToMessage(Message &aMessage, uint8_t &aLength, const MetricsValues &aValues)
+Error LinkMetrics::AppendReportSubTlvToMessage(Message &aMessage, uint8_t &aLength, const otLinkMetricsValues &aValues)
 {
-    Error        error = kErrorNone;
-    ReportSubTlv metric;
+    Error                   error = kErrorNone;
+    LinkMetricsReportSubTlv metric;
 
     aLength = 0;
 
@@ -820,7 +832,7 @@ Error LinkMetrics::AppendReportSubTlvToMessage(Message &aMessage, uint8_t &aLeng
     if (aValues.mMetrics.mPduCount)
     {
         metric.Init();
-        metric.SetMetricsTypeId(TypeIdFlags(TypeIdFlags::kPdu));
+        metric.SetMetricsTypeId(LinkMetricsTypeIdFlags(kTypeIdFlagPdu));
         metric.SetMetricsValue32(aValues.mPduCountValue);
         SuccessOrExit(error = aMessage.AppendBytes(&metric, metric.GetSize()));
         aLength += metric.GetSize();
@@ -829,7 +841,7 @@ Error LinkMetrics::AppendReportSubTlvToMessage(Message &aMessage, uint8_t &aLeng
     if (aValues.mMetrics.mLqi)
     {
         metric.Init();
-        metric.SetMetricsTypeId(TypeIdFlags(TypeIdFlags::kLqi));
+        metric.SetMetricsTypeId(LinkMetricsTypeIdFlags(kTypeIdFlagLqi));
         metric.SetMetricsValue8(aValues.mLqiValue);
         SuccessOrExit(error = aMessage.AppendBytes(&metric, metric.GetSize()));
         aLength += metric.GetSize();
@@ -838,7 +850,7 @@ Error LinkMetrics::AppendReportSubTlvToMessage(Message &aMessage, uint8_t &aLeng
     if (aValues.mMetrics.mLinkMargin)
     {
         metric.Init();
-        metric.SetMetricsTypeId(TypeIdFlags(TypeIdFlags::kLinkMargin));
+        metric.SetMetricsTypeId(LinkMetricsTypeIdFlags(kTypeIdFlagLinkMargin));
         metric.SetMetricsValue8(aValues.mLinkMarginValue);
         SuccessOrExit(error = aMessage.AppendBytes(&metric, metric.GetSize()));
         aLength += metric.GetSize();
@@ -847,7 +859,7 @@ Error LinkMetrics::AppendReportSubTlvToMessage(Message &aMessage, uint8_t &aLeng
     if (aValues.mMetrics.mRssi)
     {
         metric.Init();
-        metric.SetMetricsTypeId(TypeIdFlags(TypeIdFlags::kRssi));
+        metric.SetMetricsTypeId(LinkMetricsTypeIdFlags(kTypeIdFlagRssi));
         metric.SetMetricsValue8(aValues.mRssiValue);
         SuccessOrExit(error = aMessage.AppendBytes(&metric, metric.GetSize()));
         aLength += metric.GetSize();
@@ -857,12 +869,12 @@ exit:
     return error;
 }
 
-Error LinkMetrics::AppendStatusSubTlvToMessage(Message &aMessage, uint8_t &aLength, Status aStatus)
+Error LinkMetrics::AppendStatusSubTlvToMessage(Message &aMessage, uint8_t &aLength, LinkMetricsStatus aStatus)
 {
     Error error = kErrorNone;
     Tlv   statusTlv;
 
-    statusTlv.SetType(SubTlv::kStatus);
+    statusTlv.SetType(kLinkMetricsStatus);
     statusTlv.SetLength(sizeof(uint8_t));
     SuccessOrExit(error = aMessage.AppendBytes(&statusTlv, sizeof(statusTlv)));
     SuccessOrExit(error = aMessage.AppendBytes(&aStatus, sizeof(aStatus)));
@@ -872,7 +884,6 @@ exit:
     return error;
 }
 
-} // namespace LinkMetrics
 } // namespace ot
 
 #endif // OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE || OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE

@@ -35,7 +35,7 @@
 
 #include <openthread/link.h>
 
-#include "common/as_core_type.hpp"
+#include "common/instance.hpp"
 #include "common/locator_getters.hpp"
 #include "mac/mac.hpp"
 #include "radio/radio.hpp"
@@ -44,7 +44,7 @@ using namespace ot;
 
 uint8_t otLinkGetChannel(otInstance *aInstance)
 {
-    Instance &instance = AsCoreType(aInstance);
+    Instance &instance = *static_cast<Instance *>(aInstance);
     uint8_t   channel;
 
 #if OPENTHREAD_CONFIG_LINK_RAW_ENABLE
@@ -64,7 +64,7 @@ uint8_t otLinkGetChannel(otInstance *aInstance)
 otError otLinkSetChannel(otInstance *aInstance, uint8_t aChannel)
 {
     Error     error;
-    Instance &instance = AsCoreType(aInstance);
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
 #if OPENTHREAD_CONFIG_LINK_RAW_ENABLE
     if (instance.Get<Mac::LinkRaw>().IsEnabled())
@@ -86,17 +86,19 @@ exit:
 
 uint32_t otLinkGetSupportedChannelMask(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().GetSupportedChannelMask().GetMask();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Mac>().GetSupportedChannelMask().GetMask();
 }
 
 otError otLinkSetSupportedChannelMask(otInstance *aInstance, uint32_t aChannelMask)
 {
     Error     error    = kErrorNone;
-    Instance &instance = AsCoreType(aInstance);
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
     VerifyOrExit(instance.Get<Mle::MleRouter>().IsDisabled(), error = kErrorInvalidState);
 
-    instance.Get<Mac::Mac>().SetSupportedChannelMask(Mac::ChannelMask(aChannelMask));
+    instance.Get<Mac::Mac>().SetSupportedChannelMask(static_cast<Mac::ChannelMask>(aChannelMask));
 
 exit:
     return error;
@@ -104,18 +106,20 @@ exit:
 
 const otExtAddress *otLinkGetExtendedAddress(otInstance *aInstance)
 {
-    return &AsCoreType(aInstance).Get<Mac::Mac>().GetExtAddress();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return &instance.Get<Mac::Mac>().GetExtAddress();
 }
 
 otError otLinkSetExtendedAddress(otInstance *aInstance, const otExtAddress *aExtAddress)
 {
     Error     error    = kErrorNone;
-    Instance &instance = AsCoreType(aInstance);
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
     OT_ASSERT(aExtAddress != nullptr);
     VerifyOrExit(instance.Get<Mle::MleRouter>().IsDisabled(), error = kErrorInvalidState);
 
-    instance.Get<Mac::Mac>().SetExtAddress(AsCoreType(aExtAddress));
+    instance.Get<Mac::Mac>().SetExtAddress(*static_cast<const Mac::ExtAddress *>(aExtAddress));
 
     instance.Get<Mle::MleRouter>().UpdateLinkLocalAddress();
 
@@ -125,18 +129,22 @@ exit:
 
 void otLinkGetFactoryAssignedIeeeEui64(otInstance *aInstance, otExtAddress *aEui64)
 {
-    AsCoreType(aInstance).Get<Radio>().GetIeeeEui64(AsCoreType(aEui64));
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Radio>().GetIeeeEui64(*static_cast<Mac::ExtAddress *>(aEui64));
 }
 
 otPanId otLinkGetPanId(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().GetPanId();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Mac>().GetPanId();
 }
 
 otError otLinkSetPanId(otInstance *aInstance, otPanId aPanId)
 {
     Error     error    = kErrorNone;
-    Instance &instance = AsCoreType(aInstance);
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
     VerifyOrExit(instance.Get<Mle::MleRouter>().IsDisabled(), error = kErrorInvalidState);
 
@@ -150,44 +158,60 @@ exit:
 
 uint32_t otLinkGetPollPeriod(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<DataPollSender>().GetKeepAlivePollPeriod();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<DataPollSender>().GetKeepAlivePollPeriod();
 }
 
 otError otLinkSetPollPeriod(otInstance *aInstance, uint32_t aPollPeriod)
 {
-    return AsCoreType(aInstance).Get<DataPollSender>().SetExternalPollPeriod(aPollPeriod);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<DataPollSender>().SetExternalPollPeriod(aPollPeriod);
 }
 
 otError otLinkSendDataRequest(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<DataPollSender>().SendDataPoll();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<DataPollSender>().SendDataPoll();
 }
 
 otShortAddress otLinkGetShortAddress(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().GetShortAddress();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Mac>().GetShortAddress();
 }
 
 uint8_t otLinkGetMaxFrameRetriesDirect(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().GetMaxFrameRetriesDirect();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Mac>().GetMaxFrameRetriesDirect();
 }
 
 void otLinkSetMaxFrameRetriesDirect(otInstance *aInstance, uint8_t aMaxFrameRetriesDirect)
 {
-    AsCoreType(aInstance).Get<Mac::Mac>().SetMaxFrameRetriesDirect(aMaxFrameRetriesDirect);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Mac::Mac>().SetMaxFrameRetriesDirect(aMaxFrameRetriesDirect);
 }
 
 #if OPENTHREAD_FTD
 
 uint8_t otLinkGetMaxFrameRetriesIndirect(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().GetMaxFrameRetriesIndirect();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Mac>().GetMaxFrameRetriesIndirect();
 }
 
 void otLinkSetMaxFrameRetriesIndirect(otInstance *aInstance, uint8_t aMaxFrameRetriesIndirect)
 {
-    AsCoreType(aInstance).Get<Mac::Mac>().SetMaxFrameRetriesIndirect(aMaxFrameRetriesIndirect);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Mac::Mac>().SetMaxFrameRetriesIndirect(aMaxFrameRetriesIndirect);
 }
 
 #endif // OPENTHREAD_FTD
@@ -196,85 +220,112 @@ void otLinkSetMaxFrameRetriesIndirect(otInstance *aInstance, uint8_t aMaxFrameRe
 
 otMacFilterAddressMode otLinkFilterGetAddressMode(otInstance *aInstance)
 {
-    return MapEnum(AsCoreType(aInstance).Get<Mac::Filter>().GetMode());
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return static_cast<otMacFilterAddressMode>(instance.Get<Mac::Filter>().GetMode());
 }
 
 void otLinkFilterSetAddressMode(otInstance *aInstance, otMacFilterAddressMode aMode)
 {
-    AsCoreType(aInstance).Get<Mac::Filter>().SetMode(MapEnum(aMode));
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Mac::Filter>().SetMode(static_cast<Mac::Filter::Mode>(aMode));
 }
 
 otError otLinkFilterAddAddress(otInstance *aInstance, const otExtAddress *aExtAddress)
 {
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
     OT_ASSERT(aExtAddress != nullptr);
 
-    return AsCoreType(aInstance).Get<Mac::Filter>().AddAddress(AsCoreType(aExtAddress));
+    return instance.Get<Mac::Filter>().AddAddress(*static_cast<const Mac::ExtAddress *>(aExtAddress));
 }
 
 void otLinkFilterRemoveAddress(otInstance *aInstance, const otExtAddress *aExtAddress)
 {
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
     OT_ASSERT(aExtAddress != nullptr);
 
-    AsCoreType(aInstance).Get<Mac::Filter>().RemoveAddress(AsCoreType(aExtAddress));
+    instance.Get<Mac::Filter>().RemoveAddress(*static_cast<const Mac::ExtAddress *>(aExtAddress));
 }
 
 void otLinkFilterClearAddresses(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mac::Filter>().ClearAddresses();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Filter>().ClearAddresses();
 }
 
 otError otLinkFilterGetNextAddress(otInstance *aInstance, otMacFilterIterator *aIterator, otMacFilterEntry *aEntry)
 {
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
     OT_ASSERT(aIterator != nullptr && aEntry != nullptr);
 
-    return AsCoreType(aInstance).Get<Mac::Filter>().GetNextAddress(*aIterator, *aEntry);
+    return instance.Get<Mac::Filter>().GetNextAddress(*aIterator, *aEntry);
 }
 
 otError otLinkFilterAddRssIn(otInstance *aInstance, const otExtAddress *aExtAddress, int8_t aRss)
 {
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
     OT_ASSERT(aExtAddress != nullptr);
 
-    return AsCoreType(aInstance).Get<Mac::Filter>().AddRssIn(AsCoreType(aExtAddress), aRss);
+    return instance.Get<Mac::Filter>().AddRssIn(*static_cast<const Mac::ExtAddress *>(aExtAddress), aRss);
 }
 
 void otLinkFilterRemoveRssIn(otInstance *aInstance, const otExtAddress *aExtAddress)
 {
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
     OT_ASSERT(aExtAddress != nullptr);
 
-    AsCoreType(aInstance).Get<Mac::Filter>().RemoveRssIn(AsCoreType(aExtAddress));
+    instance.Get<Mac::Filter>().RemoveRssIn(*static_cast<const Mac::ExtAddress *>(aExtAddress));
 }
 
 void otLinkFilterSetDefaultRssIn(otInstance *aInstance, int8_t aRss)
 {
-    AsCoreType(aInstance).Get<Mac::Filter>().SetDefaultRssIn(aRss);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Mac::Filter>().SetDefaultRssIn(aRss);
 }
 
 void otLinkFilterClearDefaultRssIn(otInstance *aInstance)
 {
-    AsCoreType(aInstance).Get<Mac::Filter>().ClearDefaultRssIn();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Mac::Filter>().ClearDefaultRssIn();
 }
 
 void otLinkFilterClearAllRssIn(otInstance *aInstance)
 {
-    AsCoreType(aInstance).Get<Mac::Filter>().ClearAllRssIn();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Mac::Filter>().ClearAllRssIn();
 }
 
 otError otLinkFilterGetNextRssIn(otInstance *aInstance, otMacFilterIterator *aIterator, otMacFilterEntry *aEntry)
 {
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
     OT_ASSERT(aIterator != nullptr && aEntry != nullptr);
 
-    return AsCoreType(aInstance).Get<Mac::Filter>().GetNextRssIn(*aIterator, *aEntry);
+    return instance.Get<Mac::Filter>().GetNextRssIn(*aIterator, *aEntry);
 }
 
 uint8_t otLinkConvertRssToLinkQuality(otInstance *aInstance, int8_t aRss)
 {
-    return LinkQualityInfo::ConvertRssToLinkQuality(AsCoreType(aInstance).Get<Mac::Mac>().GetNoiseFloor(), aRss);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return LinkQualityInfo::ConvertRssToLinkQuality(instance.Get<Mac::Mac>().GetNoiseFloor(), aRss);
 }
 
 int8_t otLinkConvertLinkQualityToRss(otInstance *aInstance, uint8_t aLinkQuality)
 {
-    return LinkQualityInfo::ConvertLinkQualityToRss(AsCoreType(aInstance).Get<Mac::Mac>().GetNoiseFloor(),
-                                                    aLinkQuality);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return LinkQualityInfo::ConvertLinkQualityToRss(instance.Get<Mac::Mac>().GetNoiseFloor(), aLinkQuality);
 }
 
 #endif // OPENTHREAD_CONFIG_MAC_FILTER_ENABLE
@@ -282,7 +333,9 @@ int8_t otLinkConvertLinkQualityToRss(otInstance *aInstance, uint8_t aLinkQuality
 #if OPENTHREAD_CONFIG_MAC_RETRY_SUCCESS_HISTOGRAM_ENABLE
 const uint32_t *otLinkGetTxDirectRetrySuccessHistogram(otInstance *aInstance, uint8_t *aNumberOfEntries)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().GetDirectRetrySuccessHistogram(*aNumberOfEntries);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Mac>().GetDirectRetrySuccessHistogram(*aNumberOfEntries);
 }
 
 const uint32_t *otLinkGetTxIndirectRetrySuccessHistogram(otInstance *aInstance, uint8_t *aNumberOfEntries)
@@ -290,7 +343,9 @@ const uint32_t *otLinkGetTxIndirectRetrySuccessHistogram(otInstance *aInstance, 
     const uint32_t *histogram = nullptr;
 
 #if OPENTHREAD_FTD
-    histogram = AsCoreType(aInstance).Get<Mac::Mac>().GetIndirectRetrySuccessHistogram(*aNumberOfEntries);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    histogram = instance.Get<Mac::Mac>().GetIndirectRetrySuccessHistogram(*aNumberOfEntries);
 #else
     OT_UNUSED_VARIABLE(aInstance);
     *aNumberOfEntries = 0;
@@ -301,24 +356,30 @@ const uint32_t *otLinkGetTxIndirectRetrySuccessHistogram(otInstance *aInstance, 
 
 void otLinkResetTxRetrySuccessHistogram(otInstance *aInstance)
 {
-    AsCoreType(aInstance).Get<Mac::Mac>().ResetRetrySuccessHistogram();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Mac::Mac>().ResetRetrySuccessHistogram();
 }
 #endif // OPENTHREAD_CONFIG_MAC_RETRY_SUCCESS_HISTOGRAM_ENABLE
 
 void otLinkSetPcapCallback(otInstance *aInstance, otLinkPcapCallback aPcapCallback, void *aCallbackContext)
 {
-    AsCoreType(aInstance).Get<Mac::Mac>().SetPcapCallback(aPcapCallback, aCallbackContext);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Mac::Mac>().SetPcapCallback(aPcapCallback, aCallbackContext);
 }
 
 bool otLinkIsPromiscuous(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().IsPromiscuous();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Mac>().IsPromiscuous();
 }
 
 otError otLinkSetPromiscuous(otInstance *aInstance, bool aPromiscuous)
 {
     Error     error    = kErrorNone;
-    Instance &instance = AsCoreType(aInstance);
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
     // cannot enable IEEE 802.15.4 promiscuous mode if the Thread interface is enabled
     VerifyOrExit(!instance.Get<ThreadNetif>().IsUp(), error = kErrorInvalidState);
@@ -332,7 +393,7 @@ exit:
 otError otLinkSetEnabled(otInstance *aInstance, bool aEnable)
 {
     Error     error    = kErrorNone;
-    Instance &instance = AsCoreType(aInstance);
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
     // cannot disable the link layer if the Thread interface is enabled
     VerifyOrExit(!instance.Get<ThreadNetif>().IsUp(), error = kErrorInvalidState);
@@ -345,17 +406,23 @@ exit:
 
 bool otLinkIsEnabled(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().IsEnabled();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Mac>().IsEnabled();
 }
 
 const otMacCounters *otLinkGetCounters(otInstance *aInstance)
 {
-    return &AsCoreType(aInstance).Get<Mac::Mac>().GetCounters();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return &instance.Get<Mac::Mac>().GetCounters();
 }
 
 void otLinkResetCounters(otInstance *aInstance)
 {
-    AsCoreType(aInstance).Get<Mac::Mac>().ResetCounters();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Mac::Mac>().ResetCounters();
 }
 
 otError otLinkActiveScan(otInstance *             aInstance,
@@ -364,12 +431,16 @@ otError otLinkActiveScan(otInstance *             aInstance,
                          otHandleActiveScanResult aCallback,
                          void *                   aCallbackContext)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().ActiveScan(aScanChannels, aScanDuration, aCallback, aCallbackContext);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Mac>().ActiveScan(aScanChannels, aScanDuration, aCallback, aCallbackContext);
 }
 
 bool otLinkIsActiveScanInProgress(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().IsActiveScanInProgress();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Mac>().IsActiveScanInProgress();
 }
 
 otError otLinkEnergyScan(otInstance *             aInstance,
@@ -378,37 +449,46 @@ otError otLinkEnergyScan(otInstance *             aInstance,
                          otHandleEnergyScanResult aCallback,
                          void *                   aCallbackContext)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().EnergyScan(aScanChannels, aScanDuration, aCallback, aCallbackContext);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Mac>().EnergyScan(aScanChannels, aScanDuration, aCallback, aCallbackContext);
 }
 
 bool otLinkIsEnergyScanInProgress(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().IsEnergyScanInProgress();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Mac>().IsEnergyScanInProgress();
 }
 
 bool otLinkIsInTransmitState(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().IsInTransmitState();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Mac>().IsInTransmitState();
 }
 
 uint16_t otLinkGetCcaFailureRate(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().GetCcaFailureRate();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mac::Mac>().GetCcaFailureRate();
 }
 
 #if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
 uint8_t otLinkCslGetChannel(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().GetCslChannel();
+    return static_cast<Instance *>(aInstance)->Get<Mac::Mac>().GetCslChannel();
 }
 
 otError otLinkCslSetChannel(otInstance *aInstance, uint8_t aChannel)
 {
-    Error error = kErrorNone;
+    Error     error    = kErrorNone;
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
     VerifyOrExit(Radio::IsCslChannelValid(aChannel), error = kErrorInvalidArgs);
 
-    AsCoreType(aInstance).Get<Mac::Mac>().SetCslChannel(aChannel);
+    instance.Get<Mac::Mac>().SetCslChannel(aChannel);
 
 exit:
     return error;
@@ -416,15 +496,16 @@ exit:
 
 uint16_t otLinkCslGetPeriod(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mac::Mac>().GetCslPeriod();
+    return static_cast<Instance *>(aInstance)->Get<Mac::Mac>().GetCslPeriod();
 }
 
 otError otLinkCslSetPeriod(otInstance *aInstance, uint16_t aPeriod)
 {
-    Error error = kErrorNone;
+    Error     error    = kErrorNone;
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
     VerifyOrExit((aPeriod == 0 || kMinCslPeriod <= aPeriod), error = kErrorInvalidArgs);
-    AsCoreType(aInstance).Get<Mac::Mac>().SetCslPeriod(aPeriod);
+    instance.Get<Mac::Mac>().SetCslPeriod(aPeriod);
 
 exit:
     return error;
@@ -432,15 +513,16 @@ exit:
 
 uint32_t otLinkCslGetTimeout(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Mle::MleRouter>().GetCslTimeout();
+    return static_cast<Instance *>(aInstance)->Get<Mle::MleRouter>().GetCslTimeout();
 }
 
 otError otLinkCslSetTimeout(otInstance *aInstance, uint32_t aTimeout)
 {
-    Error error = kErrorNone;
+    Error     error    = kErrorNone;
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
     VerifyOrExit(kMaxCslTimeout >= aTimeout, error = kErrorInvalidArgs);
-    AsCoreType(aInstance).Get<Mle::MleRouter>().SetCslTimeout(aTimeout);
+    instance.Get<Mle::MleRouter>().SetCslTimeout(aTimeout);
 
 exit:
     return error;
@@ -451,6 +533,8 @@ exit:
 #if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
 otError otLinkSendEmptyData(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<MeshForwarder>().SendEmptyMessage();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<MeshForwarder>().SendEmptyMessage();
 }
 #endif

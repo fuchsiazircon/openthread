@@ -56,6 +56,9 @@
 namespace ot {
 namespace Mac {
 
+const otMacKey Mac::sMode2Key = {
+    {0x78, 0x58, 0x16, 0x86, 0xfd, 0xb4, 0x58, 0x0f, 0xb0, 0x92, 0x54, 0x6a, 0xec, 0xbd, 0x15, 0x66}};
+
 const otExtAddress Mac::sMode2ExtAddress = {
     {0x35, 0x06, 0xfe, 0xb8, 0x23, 0xd4, 0x87, 0x12},
 };
@@ -124,9 +127,6 @@ Mac::Mac(Instance &aInstance)
 {
     ExtAddress randomExtAddress;
 
-    static const otMacKey sMode2Key = {
-        {0x78, 0x58, 0x16, 0x86, 0xfd, 0xb4, 0x58, 0x0f, 0xb0, 0x92, 0x54, 0x6a, 0xec, 0xbd, 0x15, 0x66}};
-
     randomExtAddress.GenerateRandom();
 
     mCcaSuccessRateTracker.Clear();
@@ -145,8 +145,6 @@ Mac::Mac(Instance &aInstance)
     SetPanId(mPanId);
     SetExtAddress(randomExtAddress);
     SetShortAddress(GetShortAddress());
-
-    mMode2KeyMaterial.SetFrom(static_cast<const Key &>(sMode2Key));
 }
 
 Error Mac::ActiveScan(uint32_t aScanChannels, uint16_t aScanDuration, ActiveScanHandler aHandler, void *aContext)
@@ -858,26 +856,18 @@ TxFrame *Mac::PrepareBeaconRequest(void)
 
 TxFrame *Mac::PrepareBeacon(void)
 {
-    TxFrame *      frame;
+    TxFrame &      frame = mLinks.GetTxFrames().GetBroadcastTxFrame();
     uint8_t        beaconLength;
     uint16_t       fcf;
     Beacon *       beacon        = nullptr;
     BeaconPayload *beaconPayload = nullptr;
 
-#if OPENTHREAD_CONFIG_MULTI_RADIO
-    OT_ASSERT(!mTxBeaconRadioLinks.IsEmpty());
-    frame = &mLinks.GetTxFrames().GetTxFrame(mTxBeaconRadioLinks);
-    mTxBeaconRadioLinks.Clear();
-#else
-    frame = &mLinks.GetTxFrames().GetBroadcastTxFrame();
-#endif
-
     fcf = Frame::kFcfFrameBeacon | Frame::kFcfDstAddrNone | Frame::kFcfSrcAddrExt;
-    frame->InitMacHeader(fcf, Frame::kSecNone);
-    IgnoreError(frame->SetSrcPanId(mPanId));
-    frame->SetSrcAddr(GetExtAddress());
+    frame.InitMacHeader(fcf, Frame::kSecNone);
+    IgnoreError(frame.SetSrcPanId(mPanId));
+    frame.SetSrcAddr(GetExtAddress());
 
-    beacon = reinterpret_cast<Beacon *>(frame->GetPayload());
+    beacon = reinterpret_cast<Beacon *>(frame.GetPayload());
     beacon->Init();
     beaconLength = sizeof(*beacon);
 
@@ -902,11 +892,11 @@ TxFrame *Mac::PrepareBeacon(void)
         beaconLength += sizeof(*beaconPayload);
     }
 
-    frame->SetPayloadLength(beaconLength);
+    frame.SetPayloadLength(beaconLength);
 
     LogBeacon("Sending", *beaconPayload);
 
-    return frame;
+    return &frame;
 }
 
 bool Mac::ShouldSendBeacon(void) const
@@ -960,7 +950,7 @@ void Mac::ProcessTransmitSecurity(TxFrame &aFrame)
         aFrame.SetAesKey(keyManager.GetKek());
         extAddress = &GetExtAddress();
 
-        if (!aFrame.IsHeaderUpdated())
+        if (!aFrame.IsARetransmission())
         {
             aFrame.SetFrameCounter(keyManager.GetKekFrameCounter());
             keyManager.IncrementKekFrameCounter();
@@ -984,13 +974,13 @@ void Mac::ProcessTransmitSecurity(TxFrame &aFrame)
         aFrame.SetAesKey(*mLinks.GetCurrentMacKey(aFrame));
         extAddress = &GetExtAddress();
 
-        // If the frame header is marked as updated, `MeshForwarder` which
+        // If the frame is marked as a retransmission, `MeshForwarder` which
         // prepared the frame should set the frame counter and key id to the
-        // same values used in the earlier transmit attempt. For a new frame (header
-        // not updated), we get a new frame counter and key id from the key
+        // same values used in the earlier transmit attempt. For a new frame (not
+        // a retransmission), we get a new frame counter and key id from the key
         // manager.
 
-        if (!aFrame.IsHeaderUpdated())
+        if (!aFrame.IsARetransmission())
         {
             mLinks.SetMacFrameCounter(aFrame);
             aFrame.SetKeyId((keyManager.GetCurrentKeySequence() & 0x7f) + 1);
@@ -1001,9 +991,7 @@ void Mac::ProcessTransmitSecurity(TxFrame &aFrame)
     case Frame::kKeyIdMode2:
     {
         const uint8_t keySource[] = {0xff, 0xff, 0xff, 0xff};
-
-        aFrame.SetAesKey(mMode2KeyMaterial);
-
+        aFrame.SetAesKey(static_cast<const Key &>(sMode2Key));
         mKeyIdMode2FrameCounter++;
         aFrame.SetFrameCounter(mKeyIdMode2FrameCounter);
         aFrame.SetKeySource(keySource);
@@ -1098,7 +1086,7 @@ void Mac::BeginTransmit(void)
         frame = Get<DataPollHandler>().HandleFrameRequest(txFrames);
         VerifyOrExit(frame != nullptr);
 
-        // If the frame is marked as retransmission, then data sequence number is already set.
+        // If the frame is marked as a retransmission, then data sequence number is already set.
         if (!frame->IsARetransmission())
         {
             frame->SetSequence(mDataSequence++);
@@ -1112,7 +1100,7 @@ void Mac::BeginTransmit(void)
         frame = Get<CslTxScheduler>().HandleFrameRequest(txFrames);
         VerifyOrExit(frame != nullptr);
 
-        // If the frame is marked as retransmission, then data sequence number is already set.
+        // If the frame is marked as a retransmission, then data sequence number is already set.
         if (!frame->IsARetransmission())
         {
             frame->SetSequence(mDataSequence++);
@@ -1617,15 +1605,15 @@ void Mac::HandleTimer(void)
 
 Error Mac::ProcessReceiveSecurity(RxFrame &aFrame, const Address &aSrcAddr, Neighbor *aNeighbor)
 {
-    KeyManager &       keyManager = Get<KeyManager>();
-    Error              error      = kErrorSecurity;
-    uint8_t            securityLevel;
-    uint8_t            keyIdMode;
-    uint32_t           frameCounter;
-    uint8_t            keyid;
-    uint32_t           keySequence = 0;
-    const KeyMaterial *macKey;
-    const ExtAddress * extAddress;
+    KeyManager &      keyManager = Get<KeyManager>();
+    Error             error      = kErrorSecurity;
+    uint8_t           securityLevel;
+    uint8_t           keyIdMode;
+    uint32_t          frameCounter;
+    uint8_t           keyid;
+    uint32_t          keySequence = 0;
+    const Key *       macKey;
+    const ExtAddress *extAddress;
 
     VerifyOrExit(aFrame.GetSecurityEnabled(), error = kErrorNone);
 
@@ -1701,7 +1689,7 @@ Error Mac::ProcessReceiveSecurity(RxFrame &aFrame, const Address &aSrcAddr, Neig
         break;
 
     case Frame::kKeyIdMode2:
-        macKey     = &mMode2KeyMaterial;
+        macKey     = static_cast<const Key *>(&sMode2Key);
         extAddress = static_cast<const ExtAddress *>(&sMode2ExtAddress);
         break;
 
@@ -1753,17 +1741,17 @@ exit:
 #if OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2
 Error Mac::ProcessEnhAckSecurity(TxFrame &aTxFrame, RxFrame &aAckFrame)
 {
-    Error              error = kErrorSecurity;
-    uint8_t            securityLevel;
-    uint8_t            txKeyId;
-    uint8_t            ackKeyId;
-    uint8_t            keyIdMode;
-    uint32_t           frameCounter;
-    Address            srcAddr;
-    Address            dstAddr;
-    Neighbor *         neighbor   = nullptr;
-    KeyManager &       keyManager = Get<KeyManager>();
-    const KeyMaterial *macKey;
+    Error       error = kErrorSecurity;
+    uint8_t     securityLevel;
+    uint8_t     txKeyId;
+    uint8_t     ackKeyId;
+    uint8_t     keyIdMode;
+    uint32_t    frameCounter;
+    Address     srcAddr;
+    Address     dstAddr;
+    Neighbor *  neighbor   = nullptr;
+    KeyManager &keyManager = Get<KeyManager>();
+    const Key * macKey;
 
     VerifyOrExit(aAckFrame.GetSecurityEnabled(), error = kErrorNone);
     VerifyOrExit(aAckFrame.IsVersion2015());
@@ -2176,12 +2164,8 @@ bool Mac::HandleMacCommand(RxFrame &aFrame)
 
         if (ShouldSendBeacon())
         {
-#if OPENTHREAD_CONFIG_MULTI_RADIO
-            mTxBeaconRadioLinks.Add(aFrame.GetRadioType());
-#endif
             StartOperation(kOperationTransmitBeacon);
         }
-
         didHandle = true;
         break;
 
@@ -2403,14 +2387,10 @@ void Mac::SetCslPeriod(uint16_t aPeriod)
 
     Get<DataPollSender>().RecalculatePollPeriod();
 
-    if ((GetCslPeriod() == 0) || IsCslEnabled())
+    if (IsCslEnabled())
     {
         IgnoreError(Get<Radio>().EnableCsl(GetCslPeriod(), Get<Mle::Mle>().GetParent().GetRloc16(),
                                            &Get<Mle::Mle>().GetParent().GetExtAddress()));
-    }
-
-    if (IsCslEnabled())
-    {
         Get<Mle::Mle>().ScheduleChildUpdateRequest();
     }
 
@@ -2419,12 +2399,7 @@ void Mac::SetCslPeriod(uint16_t aPeriod)
 
 bool Mac::IsCslEnabled(void) const
 {
-    return !GetRxOnWhenIdle() && IsCslCapable();
-}
-
-bool Mac::IsCslCapable(void) const
-{
-    return (GetCslPeriod() > 0) && Get<Mle::MleRouter>().IsChild() &&
+    return (GetCslPeriod() > 0) && !GetRxOnWhenIdle() && Get<Mle::MleRouter>().IsChild() &&
            Get<Mle::Mle>().GetParent().IsEnhancedKeepAliveSupported();
 }
 
@@ -2461,7 +2436,10 @@ exit:
 #if OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
 void Mac::ProcessEnhAckProbing(const RxFrame &aFrame, const Neighbor &aNeighbor)
 {
-    constexpr uint8_t kEnhAckProbingIeMaxLen = 2;
+    enum
+    {
+        kEnhAckProbingIeMaxLen = 2,
+    };
 
     const HeaderIe *enhAckProbingIe =
         reinterpret_cast<const HeaderIe *>(aFrame.GetThreadIe(ThreadIe::kEnhAckProbingIe));
@@ -2474,7 +2452,7 @@ void Mac::ProcessEnhAckProbing(const RxFrame &aFrame, const Neighbor &aNeighbor)
     dataLen = enhAckProbingIe->GetLength() - sizeof(VendorIeHeader);
     VerifyOrExit(dataLen <= kEnhAckProbingIeMaxLen);
 
-    Get<LinkMetrics::LinkMetrics>().ProcessEnhAckIeData(data, dataLen, aNeighbor);
+    Get<LinkMetrics>().ProcessEnhAckIeData(data, dataLen, aNeighbor);
 exit:
     return;
 }

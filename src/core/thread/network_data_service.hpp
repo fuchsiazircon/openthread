@@ -52,7 +52,10 @@ namespace Service {
 using ot::Encoding::BigEndian::HostSwap16;
 using ot::Encoding::BigEndian::HostSwap32;
 
-const uint32_t kThreadEnterpriseNumber = ServiceTlv::kThreadEnterpriseNumber; ///< Thread enterprise number.
+enum : uint32_t
+{
+    kThreadEnterpriseNumber = ServiceTlv::kThreadEnterpriseNumber, ///< Thread enterprise number.
+};
 
 #if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2)
 
@@ -69,8 +72,7 @@ public:
      * The service data contains only the service number (THREAD_SERVICE_DATA_BBR) as a single byte.
      *
      */
-    static const uint8_t     kServiceData        = 0x01;
-    static constexpr uint8_t kServiceDataMinSize = 1;
+    static const uint8_t kServiceData = 0x01;
 
     /**
      * This class implements the generation and parsing of "Backbone Router Service" server data.
@@ -157,15 +159,10 @@ public:
 class DnsSrpAnycast
 {
 public:
-    static constexpr uint8_t kServiceNumber = 0x5c; ///< The service number of a `DnsSrpAnycast` entry.
-
-    /**
-     * This constant variable represents the short version of service data.
-     *
-     * The short version of service data contains only service number as a single byte.
-     *
-     */
-    static const uint8_t kServiceData = kServiceNumber;
+    enum : uint8_t
+    {
+        kServiceNumber = 0x5c, ///< The service number of a `DnsSrpAnycast` entry.
+    };
 
     /**
      * This structure represents information about an DNS/SRP server parsed from related Network Data service entries.
@@ -248,7 +245,10 @@ public:
 class DnsSrpUnicast
 {
 public:
-    static constexpr uint8_t kServiceNumber = 0x5d; ///< The service number of `DnsSrpUnicast` entry.
+    enum : uint8_t
+    {
+        kServiceNumber = 0x5d, ///< The service number of `DnsSrpUnicast` entry.
+    };
 
     /**
      * This constant variable represents the short version of service data.
@@ -429,6 +429,9 @@ public:
     /**
      * This method adds a Thread Service entry to the local Thread Network Data.
      *
+     * When successfully added, this method also invokes `Notifier::HandleServerDataUpdated()` to register the changes
+     * in local Network Data with leader.
+     *
      * This version of `Add<SeviceType>()` is intended for use with a `ServiceType` that has a constant service data
      * format with a non-empty and potentially non-const server data format (provided as input parameter).
      *
@@ -456,6 +459,9 @@ public:
     /**
      * This method adds a Thread Service entry to the local Thread Network Data.
      *
+     * When successfully added, this method also invokes `Notifier::HandleServerDataUpdated()` to register the changes
+     * in local Network Data with leader.
+     *
      * This version of `Add<SeviceType>()` is intended for use with a `ServiceType` that has a non-const service data
      * format (provided as input parameter) with an empty server data.
      *
@@ -481,6 +487,9 @@ public:
     /**
      * This method removes a Thread Service entry from the local Thread Network Data.
      *
+     * When successfully removed, this method also invokes `Notifier::HandleServerDataUpdated()` to register the
+     * changes in local Network Data with leader.
+     *
      * This version of `Remove<SeviceType>()` is intended for use with a `ServiceType` that has a constant service data
      * format.
      *
@@ -501,6 +510,9 @@ public:
     /**
      * This method removes a Thread Service entry from the local Thread Network Data.
      *
+     * When successfully removed, this method also invokes `Notifier::HandleServerDataUpdated()` to register the
+     * changes in local Network Data with leader.
+     *
      * This version of `Remove<SeviceType>()` is intended for use with a `ServiceType` that has a non-const service data
      * format (provided as input parameter).
      *
@@ -509,8 +521,6 @@ public:
      *   - The `ServiceType::ServiceData` MUST provide `GetLength()` method returning the length of service data.
      *
      * @tparam   ServiceType       The service type to be removed.
-     *
-     * @param[in] aServiceData     The service data.
      *
      * @retval kErrorNone       Successfully removed the Service entry.
      * @retval kErrorNotFound   Could not find the Service entry.

@@ -163,6 +163,7 @@ int CreateNetLinkSocket(void)
     memset(&addr, 0, sizeof(addr));
     addr.nl_family = AF_NETLINK;
     addr.nl_groups = RTMGRP_LINK | RTMGRP_IPV6_IFADDR;
+    addr.nl_pid    = getpid();
 
     rval = bind(sock, reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr));
     VerifyOrDie(rval == 0, OT_EXIT_ERROR_ERRNO);
@@ -264,42 +265,10 @@ bool InfraNetif::IsRunning(void) const
 
     close(sock);
 
-    return (ifReq.ifr_flags & IFF_RUNNING) && HasLinkLocalAddress();
+    return (ifReq.ifr_flags & IFF_RUNNING);
 }
 
-bool InfraNetif::HasLinkLocalAddress(void) const
-{
-    bool            hasLla  = false;
-    struct ifaddrs *ifAddrs = nullptr;
-
-    if (getifaddrs(&ifAddrs) < 0)
-    {
-        otLogCritPlat("failed to get netif addresses: %s", strerror(errno));
-        DieNow(OT_EXIT_ERROR_ERRNO);
-    }
-
-    for (struct ifaddrs *addr = ifAddrs; addr != nullptr; addr = addr->ifa_next)
-    {
-        struct sockaddr_in6 *ip6Addr;
-
-        if (strncmp(addr->ifa_name, mInfraIfName, sizeof(mInfraIfName)) != 0 || addr->ifa_addr->sa_family != AF_INET6)
-        {
-            continue;
-        }
-
-        ip6Addr = reinterpret_cast<sockaddr_in6 *>(addr->ifa_addr);
-        if (IN6_IS_ADDR_LINKLOCAL(&ip6Addr->sin6_addr))
-        {
-            hasLla = true;
-            break;
-        }
-    }
-
-    freeifaddrs(ifAddrs);
-    return hasLla;
-}
-
-void InfraNetif::Init(const char *aIfName)
+void InfraNetif::Init(otInstance *aInstance, const char *aIfName)
 {
     ssize_t  rval;
     uint32_t ifIndex = 0;
@@ -328,27 +297,11 @@ void InfraNetif::Init(const char *aIfName)
 
     mNetLinkSocket = CreateNetLinkSocket();
 
-exit:
-    return;
-}
+    SuccessOrDie(otBorderRoutingInit(aInstance, ifIndex, platformInfraIfIsRunning()));
+    SuccessOrDie(otBorderRoutingSetEnabled(aInstance, /* aEnabled */ true));
 
-void InfraNetif::SetUp(void)
-{
-    OT_ASSERT(gInstance != nullptr);
-    VerifyOrExit(mInfraIfIndex != 0);
-
-    SuccessOrDie(otBorderRoutingInit(gInstance, mInfraIfIndex, platformInfraIfIsRunning()));
-    SuccessOrDie(otBorderRoutingSetEnabled(gInstance, /* aEnabled */ true));
+    mInstance = aInstance;
     Mainloop::Manager::Get().Add(*this);
-exit:
-    return;
-}
-
-void InfraNetif::TearDown(void)
-{
-    VerifyOrExit(mInfraIfIndex != 0);
-
-    Mainloop::Manager::Get().Remove(*this);
 
 exit:
     return;
@@ -356,6 +309,8 @@ exit:
 
 void InfraNetif::Deinit(void)
 {
+    Mainloop::Manager::Get().Remove(*this);
+
     if (mInfraIfIcmp6Socket != -1)
     {
         close(mInfraIfIcmp6Socket);
@@ -415,7 +370,7 @@ void InfraNetif::ReceiveNetLinkMessage(void)
         case RTM_DELADDR:
         case RTM_NEWLINK:
         case RTM_DELLINK:
-            SuccessOrDie(otPlatInfraIfStateChanged(gInstance, mInfraIfIndex, platformInfraIfIsRunning()));
+            SuccessOrDie(otPlatInfraIfStateChanged(mInstance, mInfraIfIndex, platformInfraIfIsRunning()));
             break;
         case NLMSG_ERROR:
         {
@@ -495,7 +450,7 @@ void InfraNetif::ReceiveIcmp6Message(void)
     // the hoplimit must be 255 and the source address must be a link-local address.
     VerifyOrExit(hopLimit == 255 && IN6_IS_ADDR_LINKLOCAL(&srcAddr.sin6_addr), error = OT_ERROR_DROP);
 
-    otPlatInfraIfRecvIcmp6Nd(gInstance, ifIndex, reinterpret_cast<otIp6Address *>(&srcAddr.sin6_addr), buffer,
+    otPlatInfraIfRecvIcmp6Nd(mInstance, ifIndex, reinterpret_cast<otIp6Address *>(&srcAddr.sin6_addr), buffer,
                              bufferLength);
 
 exit:

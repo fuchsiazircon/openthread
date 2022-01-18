@@ -41,7 +41,6 @@
 
 #include <openthread/platform/toolchain.h>
 
-#include "common/clearable.hpp"
 #include "common/encoding.hpp"
 #include "common/random.hpp"
 
@@ -56,9 +55,15 @@ using ot::Encoding::BigEndian::HostSwap32;
  *
  */
 OT_TOOL_PACKED_BEGIN
-class Timestamp : public Clearable<Timestamp>
+class Timestamp
 {
 public:
+    /**
+     * This method initializes the Timestamp
+     *
+     */
+    void Init(void) { memset(this, 0, sizeof(*this)); }
+
     /**
      * This method compares this timestamp to another.
      *
@@ -140,11 +145,14 @@ public:
     void AdvanceRandomTicks(void);
 
 private:
-    static constexpr uint8_t  kTicksOffset         = 1;
-    static constexpr uint16_t kTicksMask           = 0x7fff << kTicksOffset;
-    static constexpr uint16_t kMaxRandomTicks      = 0x7fff;
-    static constexpr uint8_t  kAuthoritativeOffset = 0;
-    static constexpr uint16_t kAuthoritativeMask   = 1 << kAuthoritativeOffset;
+    enum
+    {
+        kTicksOffset         = 1,
+        kTicksMask           = 0x7fff << kTicksOffset,
+        kMaxRandomTicks      = 0x7fff,
+        kAuthoritativeOffset = 0,
+        kAuthoritativeMask   = 1 << kAuthoritativeOffset,
+    };
 
     uint16_t mSeconds16; // bits 32-47
     uint32_t mSeconds32; // bits 0-31

@@ -51,7 +51,6 @@
 #include "common/tasklet.hpp"
 #include "common/time_ticker.hpp"
 #include "common/timer.hpp"
-#include "common/uptime.hpp"
 #include "diags/factory_diags.hpp"
 #include "radio/radio.hpp"
 
@@ -82,9 +81,6 @@
 #endif
 #if OPENTHREAD_CONFIG_CHANNEL_MONITOR_ENABLE
 #include "utils/channel_monitor.hpp"
-#endif
-#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
-#include "utils/history_tracker.hpp"
 #endif
 
 #if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2)
@@ -194,24 +190,16 @@ public:
      */
     void Reset(void);
 
-#if OPENTHREAD_RADIO
-    /**
-     * This method resets the internal states of the radio.
-     *
-     */
-    void ResetRadioStack(void);
-#endif
-
     /**
      * This method returns the active log level.
      *
      * @returns The log level.
      *
      */
-    static otLogLevel GetLogLevel(void)
+    otLogLevel GetLogLevel(void) const
 #if OPENTHREAD_CONFIG_LOG_LEVEL_DYNAMIC_ENABLE
     {
-        return sLogLevel;
+        return mLogLevel;
     }
 #else
     {
@@ -226,10 +214,10 @@ public:
      * @param[in] aLogLevel  A log level.
      *
      */
-    static void SetLogLevel(otLogLevel aLogLevel)
+    void SetLogLevel(otLogLevel aLogLevel)
     {
         OT_ASSERT(aLogLevel <= OT_LOG_LEVEL_DEBG && aLogLevel >= OT_LOG_LEVEL_NONE);
-        sLogLevel = aLogLevel;
+        mLogLevel = aLogLevel;
     }
 #endif
 
@@ -345,10 +333,10 @@ private:
     // Tasklet and Timer Schedulers are first to ensure other
     // objects/classes can use them from their constructors.
 
-    Tasklet::Scheduler    mTaskletScheduler;
-    TimerMilli::Scheduler mTimerMilliScheduler;
+    TaskletScheduler    mTaskletScheduler;
+    TimerMilliScheduler mTimerMilliScheduler;
 #if OPENTHREAD_CONFIG_PLATFORM_USEC_TIMER_ENABLE
-    TimerMicro::Scheduler mTimerMicroScheduler;
+    TimerMicroScheduler mTimerMicroScheduler;
 #endif
 
 #if OPENTHREAD_MTD || OPENTHREAD_FTD
@@ -366,9 +354,6 @@ private:
     // (particularly, SubMac and Mac) to allow them to use its methods
     // from their constructor.
     Radio mRadio;
-#if OPENTHREAD_CONFIG_UPTIME_ENABLE
-    Uptime mUptime;
-#endif
 
 #if OPENTHREAD_MTD || OPENTHREAD_FTD
     // Notifier, TimeTicker, Settings, and MessagePool are initialized
@@ -403,10 +388,6 @@ private:
     Utils::ChannelManager mChannelManager;
 #endif
 
-#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
-    Utils::HistoryTracker mHistoryTracker;
-#endif
-
 #if (OPENTHREAD_CONFIG_DATASET_UPDATER_ENABLE || OPENTHREAD_CONFIG_CHANNEL_MANAGER_ENABLE) && OPENTHREAD_FTD
     MeshCoP::DatasetUpdater mDatasetUpdater;
 #endif
@@ -429,7 +410,7 @@ private:
 #endif // OPENTHREAD_RADIO || OPENTHREAD_CONFIG_LINK_RAW_ENABLE
 
 #if OPENTHREAD_CONFIG_LOG_LEVEL_DYNAMIC_ENABLE
-    static otLogLevel sLogLevel;
+    otLogLevel mLogLevel;
 #endif
 #if OPENTHREAD_ENABLE_VENDOR_EXTENSION
     Extension::ExtensionBase &mExtension;
@@ -455,13 +436,6 @@ template <> inline Radio::Callbacks &Instance::Get(void)
 {
     return mRadio.mCallbacks;
 }
-
-#if OPENTHREAD_CONFIG_UPTIME_ENABLE
-template <> inline Uptime &Instance::Get(void)
-{
-    return mUptime;
-}
-#endif
 
 #if OPENTHREAD_MTD || OPENTHREAD_FTD
 template <> inline Notifier &Instance::Get(void)
@@ -647,13 +621,6 @@ template <> inline PanIdQueryServer &Instance::Get(void)
     return mThreadNetif.mPanIdQuery;
 }
 
-#if OPENTHREAD_CONFIG_TMF_ANYCAST_LOCATOR_ENABLE
-template <> inline AnycastLocator &Instance::Get(void)
-{
-    return mThreadNetif.mAnycastLocator;
-}
-#endif
-
 #if OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE || OPENTHREAD_CONFIG_TMF_NETDATA_SERVICE_ENABLE
 template <> inline NetworkData::Local &Instance::Get(void)
 {
@@ -670,13 +637,6 @@ template <> inline NetworkData::Leader &Instance::Get(void)
 template <> inline NetworkData::Notifier &Instance::Get(void)
 {
     return mThreadNetif.mNetworkDataNotifier;
-}
-#endif
-
-#if OPENTHREAD_CONFIG_NETDATA_PUBLISHER_ENABLE
-template <> inline NetworkData::Publisher &Instance::Get(void)
-{
-    return mThreadNetif.mNetworkDataPublisher;
 }
 #endif
 
@@ -861,13 +821,6 @@ template <> inline Utils::ChannelManager &Instance::Get(void)
 }
 #endif
 
-#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
-template <> inline Utils::HistoryTracker &Instance::Get(void)
-{
-    return mHistoryTracker;
-}
-#endif
-
 #if (OPENTHREAD_CONFIG_DATASET_UPDATER_ENABLE || OPENTHREAD_CONFIG_CHANNEL_MANAGER_ENABLE) && OPENTHREAD_FTD
 template <> inline MeshCoP::DatasetUpdater &Instance::Get(void)
 {
@@ -946,7 +899,7 @@ template <> inline DuaManager &Instance::Get(void)
 #endif
 
 #if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE || OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
-template <> inline LinkMetrics::LinkMetrics &Instance::Get(void)
+template <> inline LinkMetrics &Instance::Get(void)
 {
     return mThreadNetif.mLinkMetrics;
 }
@@ -992,18 +945,18 @@ template <> inline Mac::SubMac &Instance::Get(void)
 
 #endif // OPENTHREAD_RADIO || OPENTHREAD_CONFIG_LINK_RAW_ENABLE
 
-template <> inline Tasklet::Scheduler &Instance::Get(void)
+template <> inline TaskletScheduler &Instance::Get(void)
 {
     return mTaskletScheduler;
 }
 
-template <> inline TimerMilli::Scheduler &Instance::Get(void)
+template <> inline TimerMilliScheduler &Instance::Get(void)
 {
     return mTimerMilliScheduler;
 }
 
 #if OPENTHREAD_CONFIG_PLATFORM_USEC_TIMER_ENABLE
-template <> inline TimerMicro::Scheduler &Instance::Get(void)
+template <> inline TimerMicroScheduler &Instance::Get(void)
 {
     return mTimerMicroScheduler;
 }

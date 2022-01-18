@@ -150,9 +150,10 @@ exit:
     return isSubset;
 }
 
-Dataset::Dataset(void)
+Dataset::Dataset(Type aType)
     : mUpdateTime(0)
     , mLength(0)
+    , mType(aType)
 {
     memset(mTlvs, 0, sizeof(mTlvs));
 }
@@ -191,7 +192,7 @@ void Dataset::ConvertTo(Info &aDatasetInfo) const
         switch (cur->GetType())
         {
         case Tlv::kActiveTimestamp:
-            aDatasetInfo.SetActiveTimestamp(static_cast<const ActiveTimestampTlv *>(cur)->GetTimestamp().GetSeconds());
+            aDatasetInfo.SetActiveTimestamp(static_cast<const ActiveTimestampTlv *>(cur)->GetSeconds());
             break;
 
         case Tlv::kChannel:
@@ -235,8 +236,7 @@ void Dataset::ConvertTo(Info &aDatasetInfo) const
             break;
 
         case Tlv::kPendingTimestamp:
-            aDatasetInfo.SetPendingTimestamp(
-                static_cast<const PendingTimestampTlv *>(cur)->GetTimestamp().GetSeconds());
+            aDatasetInfo.SetPendingTimestamp(static_cast<const PendingTimestampTlv *>(cur)->GetSeconds());
             break;
 
         case Tlv::kPskc:
@@ -263,12 +263,12 @@ void Dataset::ConvertTo(otOperationalDatasetTlvs &aDataset) const
     aDataset.mLength = static_cast<uint8_t>(mLength);
 }
 
-void Dataset::Set(Type aType, const Dataset &aDataset)
+void Dataset::Set(const Dataset &aDataset)
 {
     memcpy(mTlvs, aDataset.mTlvs, aDataset.mLength);
     mLength = aDataset.mLength;
 
-    if (aType == kActive)
+    if (mType == kActive)
     {
         RemoveTlv(Tlv::kPendingTimestamp);
         RemoveTlv(Tlv::kDelayTimer);
@@ -289,20 +289,20 @@ Error Dataset::SetFrom(const Info &aDatasetInfo)
 
     if (aDatasetInfo.IsActiveTimestampPresent())
     {
-        Timestamp timestamp;
-
-        timestamp.Clear();
-        timestamp.SetSeconds(aDatasetInfo.GetActiveTimestamp());
-        IgnoreError(SetTlv(Tlv::kActiveTimestamp, timestamp));
+        ActiveTimestampTlv tlv;
+        tlv.Init();
+        tlv.SetSeconds(aDatasetInfo.GetActiveTimestamp());
+        tlv.SetTicks(0);
+        IgnoreError(SetTlv(tlv));
     }
 
     if (aDatasetInfo.IsPendingTimestampPresent())
     {
-        Timestamp timestamp;
-
-        timestamp.Clear();
-        timestamp.SetSeconds(aDatasetInfo.GetPendingTimestamp());
-        IgnoreError(SetTlv(Tlv::kPendingTimestamp, timestamp));
+        PendingTimestampTlv tlv;
+        tlv.Init();
+        tlv.SetSeconds(aDatasetInfo.GetPendingTimestamp());
+        tlv.SetTicks(0);
+        IgnoreError(SetTlv(tlv));
     }
 
     if (aDatasetInfo.IsDelayPresent())
@@ -372,32 +372,30 @@ Error Dataset::SetFrom(const Info &aDatasetInfo)
     return error;
 }
 
-Error Dataset::GetTimestamp(Type aType, Timestamp &aTimestamp) const
+const Timestamp *Dataset::GetTimestamp(void) const
 {
-    Error error = kErrorNone;
+    const Timestamp *timestamp = nullptr;
 
-    if (aType == kActive)
+    if (mType == kActive)
     {
         const ActiveTimestampTlv *tlv = GetTlv<ActiveTimestampTlv>();
-
-        VerifyOrExit(tlv != nullptr, error = kErrorNotFound);
-        aTimestamp = tlv->GetTimestamp();
+        VerifyOrExit(tlv != nullptr);
+        timestamp = static_cast<const Timestamp *>(tlv);
     }
     else
     {
         const PendingTimestampTlv *tlv = GetTlv<PendingTimestampTlv>();
-
-        VerifyOrExit(tlv != nullptr, error = kErrorNotFound);
-        aTimestamp = tlv->GetTimestamp();
+        VerifyOrExit(tlv != nullptr);
+        timestamp = static_cast<const Timestamp *>(tlv);
     }
 
 exit:
-    return error;
+    return timestamp;
 }
 
-void Dataset::SetTimestamp(Type aType, const Timestamp &aTimestamp)
+void Dataset::SetTimestamp(const Timestamp &aTimestamp)
 {
-    IgnoreError(SetTlv((aType == kActive) ? Tlv::kActiveTimestamp : Tlv::kPendingTimestamp, aTimestamp));
+    IgnoreError(SetTlv((mType == kActive) ? Tlv::kActiveTimestamp : Tlv::kPendingTimestamp, aTimestamp));
 }
 
 Error Dataset::SetTlv(Tlv::Type aType, const void *aValue, uint8_t aLength)
@@ -463,7 +461,7 @@ exit:
     return;
 }
 
-Error Dataset::AppendMleDatasetTlv(Type aType, Message &aMessage) const
+Error Dataset::AppendMleDatasetTlv(Message &aMessage) const
 {
     Error          error = kErrorNone;
     Mle::Tlv       tlv;
@@ -471,7 +469,7 @@ Error Dataset::AppendMleDatasetTlv(Type aType, Message &aMessage) const
 
     VerifyOrExit(mLength > 0);
 
-    type = (aType == kActive ? Mle::Tlv::kActiveDataset : Mle::Tlv::kPendingDataset);
+    type = (mType == kActive ? Mle::Tlv::kActiveDataset : Mle::Tlv::kPendingDataset);
 
     tlv.SetType(type);
     tlv.SetLength(static_cast<uint8_t>(mLength) - sizeof(Tlv) - sizeof(Timestamp));
@@ -479,8 +477,8 @@ Error Dataset::AppendMleDatasetTlv(Type aType, Message &aMessage) const
 
     for (const Tlv *cur = GetTlvsStart(); cur < GetTlvsEnd(); cur = cur->GetNext())
     {
-        if (((aType == kActive) && (cur->GetType() == Tlv::kActiveTimestamp)) ||
-            ((aType == kPending) && (cur->GetType() == Tlv::kPendingTimestamp)))
+        if (((mType == kActive) && (cur->GetType() == Tlv::kActiveTimestamp)) ||
+            ((mType == kPending) && (cur->GetType() == Tlv::kPendingTimestamp)))
         {
             ; // skip Active or Pending Timestamp TLV
         }
@@ -567,16 +565,13 @@ Error Dataset::ApplyConfiguration(Instance &aInstance, bool *aIsNetworkKeyUpdate
         case Tlv::kNetworkKey:
         {
             const NetworkKeyTlv *key = static_cast<const NetworkKeyTlv *>(cur);
-            NetworkKey           networkKey;
 
-            keyManager.GetNetworkKey(networkKey);
-
-            if (aIsNetworkKeyUpdated && (key->GetNetworkKey() != networkKey))
+            if (aIsNetworkKeyUpdated && (key->GetNetworkKey() != keyManager.GetNetworkKey()))
             {
                 *aIsNetworkKeyUpdated = true;
             }
 
-            keyManager.SetNetworkKey(key->GetNetworkKey());
+            IgnoreError(keyManager.SetNetworkKey(key->GetNetworkKey()));
             break;
         }
 
@@ -613,6 +608,7 @@ void Dataset::ConvertToActive(void)
 {
     RemoveTlv(Tlv::kPendingTimestamp);
     RemoveTlv(Tlv::kDelayTimer);
+    mType = kActive;
 }
 
 const char *Dataset::TypeToString(Type aType)

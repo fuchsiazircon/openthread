@@ -1062,7 +1062,7 @@ public:
         }
 
     private:
-        enum IteratorType : uint8_t
+        enum IteratorType
         {
             kEndIterator,
         };

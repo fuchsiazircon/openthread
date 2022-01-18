@@ -57,15 +57,22 @@ static const otIp6Address MA501 = {
 
 uint32_t sNow;
 
-extern "C" uint32_t otPlatAlarmMilliGetNow(void)
+uint32_t testTimerAlarmGetNow(void)
 {
     return sNow;
+}
+
+void InitTestTimer(void)
+{
+    g_testPlatAlarmGetNow = testTimerAlarmGetNow;
 }
 
 void testMulticastListenersTableAPIs(Instance *aInstance);
 
 void TestMulticastListenersTable(void)
 {
+    InitTestTimer();
+
     sInstance = testInitInstance();
     VerifyOrQuit(sInstance != nullptr);
 

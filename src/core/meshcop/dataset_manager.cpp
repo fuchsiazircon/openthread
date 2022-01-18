@@ -54,12 +54,10 @@ DatasetManager::DatasetManager(Instance &aInstance, Dataset::Type aType, Timer::
     : InstanceLocator(aInstance)
     , mLocal(aInstance, aType)
     , mTimestampValid(false)
-    , mMgmtPending(false)
+    , mCoapPending(false)
     , mTimer(aInstance, aTimerHandler)
-    , mMgmtSetCallback(nullptr)
-    , mMgmtSetCallbackContext(nullptr)
 {
-    mTimestamp.Clear();
+    mTimestamp.Init();
 }
 
 const Timestamp *DatasetManager::GetTimestamp(void) const
@@ -82,8 +80,9 @@ int DatasetManager::Compare(const Timestamp &aTimestamp) const
 
 Error DatasetManager::Restore(void)
 {
-    Error   error;
-    Dataset dataset;
+    Error            error;
+    Dataset          dataset(GetType());
+    const Timestamp *timestamp;
 
     mTimer.Stop();
 
@@ -91,7 +90,13 @@ Error DatasetManager::Restore(void)
 
     SuccessOrExit(error = mLocal.Restore(dataset));
 
-    mTimestampValid = (dataset.GetTimestamp(GetType(), mTimestamp) == kErrorNone);
+    timestamp = dataset.GetTimestamp();
+
+    if (timestamp != nullptr)
+    {
+        mTimestamp      = *timestamp;
+        mTimestampValid = true;
+    }
 
     if (IsActiveDataset())
     {
@@ -107,7 +112,7 @@ exit:
 Error DatasetManager::ApplyConfiguration(void) const
 {
     Error   error;
-    Dataset dataset;
+    Dataset dataset(GetType());
 
     SuccessOrExit(error = Read(dataset));
     SuccessOrExit(error = dataset.ApplyConfiguration(GetInstance()));
@@ -118,7 +123,7 @@ exit:
 
 void DatasetManager::Clear(void)
 {
-    mTimestamp.Clear();
+    mTimestamp.Init();
     mTimestampValid = false;
     mLocal.Clear();
     mTimer.Stop();
@@ -132,12 +137,16 @@ void DatasetManager::HandleDetach(void)
 
 Error DatasetManager::Save(const Dataset &aDataset)
 {
-    Error error = kErrorNone;
-    int   compare;
-    bool  isNetworkkeyUpdated = false;
+    Error            error = kErrorNone;
+    const Timestamp *timestamp;
+    int              compare;
+    bool             isNetworkkeyUpdated = false;
 
-    if (aDataset.GetTimestamp(GetType(), mTimestamp) == kErrorNone)
+    timestamp = aDataset.GetTimestamp();
+
+    if (timestamp != nullptr)
     {
+        mTimestamp      = *timestamp;
         mTimestampValid = true;
 
         if (IsActiveDataset())
@@ -146,7 +155,7 @@ Error DatasetManager::Save(const Dataset &aDataset)
         }
     }
 
-    compare = mLocal.Compare(mTimestampValid ? &mTimestamp : nullptr);
+    compare = mLocal.Compare(timestamp);
 
     if (isNetworkkeyUpdated || compare > 0)
     {
@@ -158,7 +167,8 @@ Error DatasetManager::Save(const Dataset &aDataset)
     }
     else if (compare < 0)
     {
-        mTimer.Start(kSendSetDelay);
+        VerifyOrExit(!Get<Mle::MleRouter>().IsLeader(), error = kErrorInvalidState);
+        SendSet();
     }
 
     SignalDatasetChange();
@@ -240,7 +250,7 @@ Error DatasetManager::GetChannelMask(Mac::ChannelMask &aChannelMask) const
     Error                          error;
     const MeshCoP::ChannelMaskTlv *channelMaskTlv;
     uint32_t                       mask;
-    Dataset                        dataset;
+    Dataset                        dataset(GetType());
 
     SuccessOrExit(error = Read(dataset));
 
@@ -266,21 +276,21 @@ void DatasetManager::SendSet(void)
     Error            error;
     Coap::Message *  message = nullptr;
     Ip6::MessageInfo messageInfo;
-    Dataset          dataset;
+    Dataset          dataset(GetType());
 
-    VerifyOrExit(!mMgmtPending, error = kErrorBusy);
-    VerifyOrExit(Get<Mle::MleRouter>().IsChild() || Get<Mle::MleRouter>().IsRouter(), error = kErrorInvalidState);
+    VerifyOrExit(!mCoapPending, error = kErrorBusy);
+    VerifyOrExit(Get<Mle::MleRouter>().IsAttached(), error = kErrorInvalidState);
     VerifyOrExit(mLocal.Compare(GetTimestamp()) < 0, error = kErrorInvalidState);
 
     if (IsActiveDataset())
     {
-        Dataset   pendingDataset;
-        Timestamp timestamp;
-
+        Dataset pendingDataset(Dataset::kPending);
         IgnoreError(Get<PendingDataset>().Read(pendingDataset));
 
-        if ((pendingDataset.GetTimestamp(Dataset::kActive, timestamp) == kErrorNone) &&
-            (mLocal.Compare(&timestamp) == 0))
+        const ActiveTimestampTlv *tlv                    = pendingDataset.GetTlv<ActiveTimestampTlv>();
+        const Timestamp *         pendingActiveTimestamp = static_cast<const Timestamp *>(tlv);
+
+        if (pendingActiveTimestamp != nullptr && mLocal.Compare(pendingActiveTimestamp) == 0)
         {
             // stop registration attempts during dataset transition
             ExitNow(error = kErrorInvalidState);
@@ -299,8 +309,8 @@ void DatasetManager::SendSet(void)
     messageInfo.SetSockAddr(Get<Mle::MleRouter>().GetMeshLocal16());
     IgnoreError(Get<Mle::MleRouter>().GetLeaderAloc(messageInfo.GetPeerAddr()));
     messageInfo.SetPeerPort(Tmf::kUdpPort);
-    SuccessOrExit(
-        error = Get<Tmf::Agent>().SendMessage(*message, messageInfo, &DatasetManager::HandleMgmtSetResponse, this));
+    SuccessOrExit(error =
+                      Get<Tmf::Agent>().SendMessage(*message, messageInfo, &DatasetManager::HandleCoapResponse, this));
 
     otLogInfoMeshCoP("Sent %s set to leader", Dataset::TypeToString(GetType()));
 
@@ -309,11 +319,11 @@ exit:
     switch (error)
     {
     case kErrorNone:
-        mMgmtPending = true;
+        mCoapPending = true;
         break;
 
     case kErrorNoBufs:
-        mTimer.Start(kSendSetDelay);
+        mTimer.Start(kDelayNoBufs);
         OT_FALL_THROUGH;
 
     default:
@@ -323,55 +333,22 @@ exit:
     }
 }
 
-void DatasetManager::HandleMgmtSetResponse(void *               aContext,
-                                           otMessage *          aMessage,
-                                           const otMessageInfo *aMessageInfo,
-                                           Error                aError)
+void DatasetManager::HandleCoapResponse(void *               aContext,
+                                        otMessage *          aMessage,
+                                        const otMessageInfo *aMessageInfo,
+                                        Error                aError)
 {
-    static_cast<DatasetManager *>(aContext)->HandleMgmtSetResponse(
-        static_cast<Coap::Message *>(aMessage), static_cast<const Ip6::MessageInfo *>(aMessageInfo), aError);
+    OT_UNUSED_VARIABLE(aMessage);
+    OT_UNUSED_VARIABLE(aMessageInfo);
+    OT_UNUSED_VARIABLE(aError);
+
+    static_cast<DatasetManager *>(aContext)->HandleCoapResponse();
 }
 
-void DatasetManager::HandleMgmtSetResponse(Coap::Message *aMessage, const Ip6::MessageInfo *aMessageInfo, Error aError)
+void DatasetManager::HandleCoapResponse(void)
 {
-    OT_UNUSED_VARIABLE(aMessageInfo);
-
-    Error    error;
-    StateTlv stateTlv;
-
-    SuccessOrExit(error = aError);
-    VerifyOrExit(Tlv::FindTlv(*aMessage, stateTlv) == kErrorNone, error = kErrorParse);
-
-    switch (stateTlv.GetState())
-    {
-    case StateTlv::kReject:
-        error = kErrorRejected;
-        break;
-    case StateTlv::kAccept:
-        error = kErrorNone;
-        break;
-    default:
-        error = kErrorParse;
-        break;
-    }
-
-exit:
-    otLogInfoMeshCoP("MGMT_SET finished: %s", ErrorToString(error));
-
-    mMgmtPending = false;
-
-    if (mMgmtSetCallback != nullptr)
-    {
-        otDatasetMgmtSetCallback callback = mMgmtSetCallback;
-        void *                   context  = mMgmtSetCallbackContext;
-
-        mMgmtSetCallback        = nullptr;
-        mMgmtSetCallbackContext = nullptr;
-
-        callback(error, context);
-    }
-
-    mTimer.Start(kSendSetDelay);
+    mCoapPending = false;
+    SendSet();
 }
 
 void DatasetManager::HandleGet(const Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo) const
@@ -426,7 +403,7 @@ void DatasetManager::SendGetResponse(const Coap::Message &   aRequest,
 {
     Error          error = kErrorNone;
     Coap::Message *message;
-    Dataset        dataset;
+    Dataset        dataset(GetType());
 
     IgnoreError(Read(dataset));
 
@@ -475,7 +452,7 @@ exit:
 Error DatasetManager::AppendDatasetToMessage(const Dataset::Info &aDatasetInfo, Message &aMessage) const
 {
     Error   error;
-    Dataset dataset;
+    Dataset dataset(GetType());
 
     SuccessOrExit(error = dataset.SetFrom(aDatasetInfo));
     error = aMessage.AppendBytes(dataset.GetBytes(), dataset.GetSize());
@@ -484,17 +461,11 @@ exit:
     return error;
 }
 
-Error DatasetManager::SendSetRequest(const Dataset::Info &    aDatasetInfo,
-                                     const uint8_t *          aTlvs,
-                                     uint8_t                  aLength,
-                                     otDatasetMgmtSetCallback aCallback,
-                                     void *                   aContext)
+Error DatasetManager::SendSetRequest(const Dataset::Info &aDatasetInfo, const uint8_t *aTlvs, uint8_t aLength)
 {
-    Error            error   = kErrorNone;
-    Coap::Message *  message = nullptr;
+    Error            error = kErrorNone;
+    Coap::Message *  message;
     Ip6::MessageInfo messageInfo;
-
-    VerifyOrExit(!mMgmtPending, error = kErrorBusy);
 
     VerifyOrExit((message = NewMeshCoPMessage(Get<Tmf::Agent>())) != nullptr, error = kErrorNoBufs);
 
@@ -538,11 +509,7 @@ Error DatasetManager::SendSetRequest(const Dataset::Info &    aDatasetInfo,
     messageInfo.SetSockAddr(Get<Mle::MleRouter>().GetMeshLocal16());
     IgnoreError(Get<Mle::MleRouter>().GetLeaderAloc(messageInfo.GetPeerAddr()));
     messageInfo.SetPeerPort(Tmf::kUdpPort);
-
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, messageInfo, HandleMgmtSetResponse, this));
-    mMgmtSetCallback        = aCallback;
-    mMgmtSetCallbackContext = aContext;
-    mMgmtPending            = true;
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, messageInfo));
 
     otLogInfoMeshCoP("sent dataset set request to leader");
 
@@ -704,10 +671,10 @@ exit:
 Error ActiveDataset::Save(const Timestamp &aTimestamp, const Message &aMessage, uint16_t aOffset, uint8_t aLength)
 {
     Error   error = kErrorNone;
-    Dataset dataset;
+    Dataset dataset(GetType());
 
     SuccessOrExit(error = dataset.Set(aMessage, aOffset, aLength));
-    dataset.SetTimestamp(Dataset::kActive, aTimestamp);
+    dataset.SetTimestamp(aTimestamp);
     IgnoreError(DatasetManager::Save(dataset));
 
 exit:
@@ -749,9 +716,9 @@ void PendingDataset::Clear(void)
 
 void PendingDataset::ClearNetwork(void)
 {
-    Dataset dataset;
+    Dataset dataset(GetType());
 
-    mTimestamp.Clear();
+    mTimestamp.Init();
     mTimestampValid = false;
     IgnoreError(DatasetManager::Save(dataset));
 }
@@ -792,10 +759,10 @@ exit:
 Error PendingDataset::Save(const Timestamp &aTimestamp, const Message &aMessage, uint16_t aOffset, uint8_t aLength)
 {
     Error   error = kErrorNone;
-    Dataset dataset;
+    Dataset dataset(GetType());
 
     SuccessOrExit(error = dataset.Set(aMessage, aOffset, aLength));
-    dataset.SetTimestamp(Dataset::kPending, aTimestamp);
+    dataset.SetTimestamp(aTimestamp);
     IgnoreError(DatasetManager::Save(dataset));
     StartDelayTimer();
 
@@ -806,7 +773,7 @@ exit:
 void PendingDataset::StartDelayTimer(void)
 {
     DelayTimerTlv *delayTimer;
-    Dataset        dataset;
+    Dataset        dataset(GetType());
 
     IgnoreError(Read(dataset));
 
@@ -835,7 +802,7 @@ void PendingDataset::HandleDelayTimer(Timer &aTimer)
 void PendingDataset::HandleDelayTimer(void)
 {
     DelayTimerTlv *delayTimer;
-    Dataset        dataset;
+    Dataset        dataset(GetType());
 
     IgnoreError(Read(dataset));
 

@@ -40,7 +40,6 @@
 #include <openthread/srp_client_buffers.h>
 
 #include "cli/cli_config.h"
-#include "cli/cli_output.hpp"
 #include "utils/lookup_table.hpp"
 #include "utils/parse_cmdline.hpp"
 
@@ -49,11 +48,13 @@
 namespace ot {
 namespace Cli {
 
+class Interpreter;
+
 /**
  * This class implements the SRP Client CLI interpreter.
  *
  */
-class SrpClient : private OutputWrapper
+class SrpClient
 {
 public:
     typedef Utils::CmdLineParser::Arg Arg;
@@ -61,10 +62,10 @@ public:
     /**
      * Constructor
      *
-     * @param[in]  aOutput  The CLI console output context.
+     * @param[in]  aInterpreter  The CLI interpreter.
      *
      */
-    explicit SrpClient(Output &aOutput);
+    explicit SrpClient(Interpreter &aInterpreter);
 
     /**
      * This method interprets a list of CLI arguments.
@@ -130,7 +131,8 @@ private:
 
     static_assert(Utils::LookupTable::IsSorted(sCommands), "Command Table is not sorted");
 
-    bool mCallbackEnabled;
+    Interpreter &mInterpreter;
+    bool         mCallbackEnabled;
 };
 
 } // namespace Cli

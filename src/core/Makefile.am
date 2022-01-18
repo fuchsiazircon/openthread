@@ -42,10 +42,6 @@ if OPENTHREAD_ENABLE_RADIO_ONLY
 lib_LIBRARIES                             += libopenthread-radio.a
 endif
 
-if OPENTHREAD_ENABLE_RADIO_CLI
-lib_LIBRARIES                             += libopenthread-radio-cli.a
-endif
-
 CPPFLAGS_COMMON                            = \
     -I$(top_srcdir)/include                  \
     $(OPENTHREAD_TARGET_DEFINES)             \
@@ -56,15 +52,6 @@ libopenthread_radio_a_CPPFLAGS             = \
     -DOPENTHREAD_MTD=0                       \
     -DOPENTHREAD_FTD=0                       \
     -DOPENTHREAD_RADIO=1                     \
-    -DOPENTHREAD_RADIO_CLI=0                 \
-    $(NULL)
-
-libopenthread_radio_cli_a_CPPFLAGS         = \
-    $(CPPFLAGS_COMMON)                       \
-    -DOPENTHREAD_MTD=0                       \
-    -DOPENTHREAD_FTD=0                       \
-    -DOPENTHREAD_RADIO=1                     \
-    -DOPENTHREAD_RADIO_CLI=1                 \
     $(NULL)
 
 libopenthread_ftd_a_CPPFLAGS               = \
@@ -141,7 +128,6 @@ SOURCES_COMMON                                  = \
     api/entropy_api.cpp                           \
     api/error_api.cpp                             \
     api/heap_api.cpp                              \
-    api/history_tracker_api.cpp                   \
     api/icmp6_api.cpp                             \
     api/instance_api.cpp                          \
     api/ip6_api.cpp                               \
@@ -154,7 +140,6 @@ SOURCES_COMMON                                  = \
     api/message_api.cpp                           \
     api/multi_radio_api.cpp                       \
     api/netdata_api.cpp                           \
-    api/netdata_publisher_api.cpp                 \
     api/netdiag_api.cpp                           \
     api/network_time_api.cpp                      \
     api/ping_sender_api.cpp                       \
@@ -197,17 +182,14 @@ SOURCES_COMMON                                  = \
     common/timer.cpp                              \
     common/tlvs.cpp                               \
     common/trickle_timer.cpp                      \
-    common/uptime.cpp                             \
     crypto/aes_ccm.cpp                            \
     crypto/aes_ecb.cpp                            \
-    crypto/crypto_platform.cpp                    \
     crypto/ecdsa.cpp                              \
     crypto/hkdf_sha256.cpp                        \
     crypto/hmac_sha256.cpp                        \
     crypto/mbedtls.cpp                            \
     crypto/pbkdf2_cmac.cpp                        \
     crypto/sha256.cpp                             \
-    crypto/storage.cpp                            \
     diags/factory_diags.cpp                       \
     mac/channel_mask.cpp                          \
     mac/data_poll_handler.cpp                     \
@@ -267,7 +249,6 @@ SOURCES_COMMON                                  = \
     thread/address_resolver.cpp                   \
     thread/announce_begin_server.cpp              \
     thread/announce_sender.cpp                    \
-    thread/anycast_locator.cpp                    \
     thread/child_table.cpp                        \
     thread/csl_tx_scheduler.cpp                   \
     thread/discover_scanner.cpp                   \
@@ -291,7 +272,6 @@ SOURCES_COMMON                                  = \
     thread/network_data_leader_ftd.cpp            \
     thread/network_data_local.cpp                 \
     thread/network_data_notifier.cpp              \
-    thread/network_data_publisher.cpp             \
     thread/network_data_service.cpp               \
     thread/network_data_tlvs.cpp                  \
     thread/network_data_types.cpp                 \
@@ -310,7 +290,6 @@ SOURCES_COMMON                                  = \
     utils/child_supervision.cpp                   \
     utils/flash.cpp                               \
     utils/heap.cpp                                \
-    utils/history_tracker.cpp                     \
     utils/jam_detector.cpp                        \
     utils/lookup_table.cpp                        \
     utils/otns.cpp                                \
@@ -320,9 +299,14 @@ SOURCES_COMMON                                  = \
     utils/srp_client_buffers.cpp                  \
     $(NULL)
 
-RADIO_SOURCES_COMMON                       = \
+EXTRA_DIST                                 = \
+    common/extension_example.cpp             \
+    $(NULL)
+
+libopenthread_radio_a_SOURCES              = \
     api/diags_api.cpp                        \
     api/error_api.cpp                        \
+    api/heap_api.cpp                         \
     api/instance_api.cpp                     \
     api/link_raw_api.cpp                     \
     api/logging_api.cpp                      \
@@ -335,11 +319,8 @@ RADIO_SOURCES_COMMON                       = \
     common/string.cpp                        \
     common/tasklet.cpp                       \
     common/timer.cpp                         \
-    common/uptime.cpp                        \
     crypto/aes_ccm.cpp                       \
     crypto/aes_ecb.cpp                       \
-    crypto/crypto_platform.cpp               \
-    crypto/storage.cpp                       \
     diags/factory_diags.cpp                  \
     mac/link_raw.cpp                         \
     mac/mac_frame.cpp                        \
@@ -352,18 +333,6 @@ RADIO_SOURCES_COMMON                       = \
     thread/link_quality.cpp                  \
     utils/lookup_table.cpp                   \
     utils/parse_cmdline.cpp                  \
-    $(NULL)
-
-EXTRA_DIST                                 = \
-    common/extension_example.cpp             \
-    $(NULL)
-
-libopenthread_radio_a_SOURCES              = \
-    $(RADIO_SOURCES_COMMON)                  \
-    $(NULL)
-
-libopenthread_radio_cli_a_SOURCES          = \
-    $(RADIO_SOURCES_COMMON)                  \
     $(NULL)
 
 libopenthread_mtd_a_SOURCES                = \
@@ -394,10 +363,6 @@ nodist_libopenthread_radio_a_SOURCES       = \
     vendor_extension_temp.cpp                \
     $(NULL)
 
-nodist_libopenthread_radio_cli_a_SOURCES   = \
-    vendor_extension_temp.cpp                \
-    $(NULL)
-
 endif # OPENTHREAD_ENABLE_VENDOR_EXTENSION
 
 HEADERS_COMMON                                  = \
@@ -413,14 +378,10 @@ HEADERS_COMMON                                  = \
     coap/coap_message.hpp                         \
     coap/coap_secure.hpp                          \
     common/arg_macros.hpp                         \
-    common/array.hpp                              \
-    common/as_core_type.hpp                       \
     common/bit_vector.hpp                         \
     common/clearable.hpp                          \
     common/code_utils.hpp                         \
-    common/const_cast.hpp                         \
     common/crc16.hpp                              \
-    common/data.hpp                               \
     common/debug.hpp                              \
     common/encoding.hpp                           \
     common/equatable.hpp                          \
@@ -451,7 +412,6 @@ HEADERS_COMMON                                  = \
     common/tlvs.hpp                               \
     common/trickle_timer.hpp                      \
     common/type_traits.hpp                        \
-    common/uptime.hpp                             \
     config/announce_sender.h                      \
     config/backbone_router.h                      \
     config/border_router.h                        \
@@ -460,7 +420,6 @@ HEADERS_COMMON                                  = \
     config/child_supervision.h                    \
     config/coap.h                                 \
     config/commissioner.h                         \
-    config/crypto.h                               \
     config/dataset_updater.h                      \
     config/dhcp6_client.h                         \
     config/dhcp6_server.h                         \
@@ -468,7 +427,6 @@ HEADERS_COMMON                                  = \
     config/dns_client.h                           \
     config/dnssd_server.h                         \
     config/dtls.h                                 \
-    config/history_tracker.h                      \
     config/ip6.h                                  \
     config/joiner.h                               \
     config/link_quality.h                         \
@@ -476,7 +434,6 @@ HEADERS_COMMON                                  = \
     config/logging.h                              \
     config/mac.h                                  \
     config/mle.h                                  \
-    config/netdata_publisher.h                    \
     config/openthread-core-config-check.h         \
     config/openthread-core-default-config.h       \
     config/parent_search.h                        \
@@ -490,14 +447,12 @@ HEADERS_COMMON                                  = \
     config/tmf.h                                  \
     crypto/aes_ccm.hpp                            \
     crypto/aes_ecb.hpp                            \
-    crypto/context_size.hpp                       \
     crypto/ecdsa.hpp                              \
     crypto/hkdf_sha256.hpp                        \
     crypto/hmac_sha256.hpp                        \
     crypto/mbedtls.hpp                            \
     crypto/pbkdf2_cmac.hpp                        \
     crypto/sha256.hpp                             \
-    crypto/storage.hpp                            \
     diags/factory_diags.hpp                       \
     mac/channel_mask.hpp                          \
     mac/data_poll_handler.hpp                     \
@@ -556,7 +511,6 @@ HEADERS_COMMON                                  = \
     thread/address_resolver.hpp                   \
     thread/announce_begin_server.hpp              \
     thread/announce_sender.hpp                    \
-    thread/anycast_locator.hpp                    \
     thread/child_mask.hpp                         \
     thread/child_table.hpp                        \
     thread/csl_tx_scheduler.hpp                   \
@@ -583,7 +537,6 @@ HEADERS_COMMON                                  = \
     thread/network_data_leader_ftd.hpp            \
     thread/network_data_local.hpp                 \
     thread/network_data_notifier.hpp              \
-    thread/network_data_publisher.hpp             \
     thread/network_data_service.hpp               \
     thread/network_data_tlvs.hpp                  \
     thread/network_data_types.hpp                 \
@@ -604,7 +557,6 @@ HEADERS_COMMON                                  = \
     utils/child_supervision.hpp                   \
     utils/flash.hpp                               \
     utils/heap.hpp                                \
-    utils/history_tracker.hpp                     \
     utils/jam_detector.hpp                        \
     utils/lookup_table.hpp                        \
     utils/otns.hpp                                \

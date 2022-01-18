@@ -119,14 +119,25 @@ void MeshForwarder::Start(void)
 
 void MeshForwarder::Stop(void)
 {
+    Message *message;
+
     VerifyOrExit(mEnabled);
 
     mDataPollSender.StopPolling();
     Get<TimeTicker>().UnregisterReceiver(TimeTicker::kMeshForwarder);
     Get<Mle::DiscoverScanner>().Stop();
 
-    mSendQueue.DequeueAndFreeAll();
-    mReassemblyList.DequeueAndFreeAll();
+    while ((message = mSendQueue.GetHead()) != nullptr)
+    {
+        mSendQueue.Dequeue(*message);
+        message->Free();
+    }
+
+    while ((message = mReassemblyList.GetHead()) != nullptr)
+    {
+        mReassemblyList.Dequeue(*message);
+        message->Free();
+    }
 
 #if OPENTHREAD_FTD
     mIndirectSender.Stop();
@@ -212,8 +223,9 @@ void MeshForwarder::RemoveMessage(Message &aMessage)
         }
     }
 
+    queue->Dequeue(aMessage);
     LogMessage(kMessageEvict, aMessage, nullptr, kErrorNoBufs);
-    queue->DequeueAndFree(aMessage);
+    aMessage.Free();
 }
 
 void MeshForwarder::ResumeMessageTransmissions(void)
@@ -308,8 +320,9 @@ Message *MeshForwarder::GetDirectTransmission(void)
 #endif
 
         default:
+            mSendQueue.Dequeue(*curMessage);
             LogMessage(kMessageDrop, *curMessage, nullptr, error);
-            mSendQueue.DequeueAndFree(*curMessage);
+            curMessage->Free();
             continue;
         }
     }
@@ -910,26 +923,13 @@ Neighbor *MeshForwarder::UpdateNeighborOnSentFrame(Mac::TxFrame &aFrame, Error a
     }
 #endif // OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
 
-#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
-    if ((aFrame.GetHeaderIe(Mac::CslIe::kHeaderIeId) != nullptr) && aFrame.IsDataRequestCommand())
-    {
-        UpdateNeighborLinkFailures(*neighbor, aError, /* aAllowNeighborRemove */ true,
-                                   /* aFailLimit */ Mle::kFailedCslDataPollTransmissions);
-    }
-    else
-#endif
-    {
-        UpdateNeighborLinkFailures(*neighbor, aError, /* aAllowNeighborRemove */ true);
-    }
+    UpdateNeighborLinkFailures(*neighbor, aError, /* aAllowNeighborRemove */ true);
 
 exit:
     return neighbor;
 }
 
-void MeshForwarder::UpdateNeighborLinkFailures(Neighbor &aNeighbor,
-                                               Error     aError,
-                                               bool      aAllowNeighborRemove,
-                                               uint8_t   aFailLimit)
+void MeshForwarder::UpdateNeighborLinkFailures(Neighbor &aNeighbor, Error aError, bool aAllowNeighborRemove)
 {
     // Update neighbor `LinkFailures` counter on ack error.
 
@@ -942,7 +942,7 @@ void MeshForwarder::UpdateNeighborLinkFailures(Neighbor &aNeighbor,
         aNeighbor.IncrementLinkFailures();
 
         if (aAllowNeighborRemove && (Mle::Mle::IsActiveRouter(aNeighbor.GetRloc16())) &&
-            (aNeighbor.GetLinkFailures() >= aFailLimit))
+            (aNeighbor.GetLinkFailures() >= Mle::kFailedRouterTransmissions))
         {
             Get<Mle::MleRouter>().RemoveRouterLink(static_cast<Router &>(aNeighbor));
         }
@@ -1055,10 +1055,6 @@ void MeshForwarder::UpdateSendMessage(Error aFrameTxError, Mac::Address &aMacDes
     }
 #endif
 
-#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
-    Get<Utils::HistoryTracker>().RecordTxMessage(*mSendMessage, aMacDest);
-#endif
-
     LogMessage(kMessageTransmit, *mSendMessage, &aMacDest, txError);
 
     if (mSendMessage->GetType() == Message::kTypeIp6)
@@ -1116,7 +1112,8 @@ void MeshForwarder::RemoveMessageIfNoPendingTx(Message &aMessage)
         mMessageNextOffset = 0;
     }
 
-    mSendQueue.DequeueAndFree(aMessage);
+    mSendQueue.Dequeue(aMessage);
+    aMessage.Free();
 
 exit:
     return;
@@ -1242,10 +1239,6 @@ void MeshForwarder::HandleFragment(const uint8_t *       aFrame,
     {
         uint16_t datagramSize = fragmentHeader.GetDatagramSize();
 
-#if OPENTHREAD_FTD
-        UpdateRoutes(aFrame, aFrameLength, aMacSource, aMacDest);
-#endif
-
         error = FrameToMessage(aFrame, aFrameLength, datagramSize, aMacSource, aMacDest, message);
         SuccessOrExit(error);
 
@@ -1333,17 +1326,23 @@ exit:
 
 void MeshForwarder::ClearReassemblyList(void)
 {
-    for (const Message *message = mReassemblyList.GetHead(); message != nullptr; message = message->GetNext())
+    Message *message;
+    Message *next;
+
+    for (message = mReassemblyList.GetHead(); message; message = next)
     {
+        next = message->GetNext();
+        mReassemblyList.Dequeue(*message);
+
         LogMessage(kMessageReassemblyDrop, *message, nullptr, kErrorNoFrameReceived);
 
         if (message->GetType() == Message::kTypeIp6)
         {
             mIpCounters.mRxFailure++;
         }
-    }
 
-    mReassemblyList.DequeueAndFreeAll();
+        message->Free();
+    }
 }
 
 void MeshForwarder::HandleTimeTick(void)
@@ -1376,14 +1375,15 @@ bool MeshForwarder::UpdateReassemblyList(void)
         }
         else
         {
-            LogMessage(kMessageReassemblyDrop, *message, nullptr, kErrorReassemblyTimeout);
+            mReassemblyList.Dequeue(*message);
 
+            LogMessage(kMessageReassemblyDrop, *message, nullptr, kErrorReassemblyTimeout);
             if (message->GetType() == Message::kTypeIp6)
             {
                 mIpCounters.mRxFailure++;
             }
 
-            mReassemblyList.DequeueAndFree(*message);
+            message->Free();
         }
     }
 
@@ -1461,10 +1461,6 @@ exit:
 Error MeshForwarder::HandleDatagram(Message &aMessage, const ThreadLinkInfo &aLinkInfo, const Mac::Address &aMacSource)
 {
     ThreadNetif &netif = Get<ThreadNetif>();
-
-#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
-    Get<Utils::HistoryTracker>().RecordRxMessage(aMessage, aMacSource);
-#endif
 
     LogMessage(kMessageReceive, aMessage, &aMacSource, kErrorNone);
 
@@ -1586,10 +1582,8 @@ void MeshForwarder::AppendHeaderIe(const Message *aMessage, Mac::TxFrame &aFrame
 {
     uint8_t index     = 0;
     bool    iePresent = false;
-    // MIC is a part of Data Payload, so if it's present, Data Payload is not empty even if the message is
-    // MIC is always present when the frame is secured
-    bool payloadPresent = (aFrame.GetType() == Mac::Frame::kFcfFrameMacCmd) ||
-                          (aMessage != nullptr && aMessage->GetLength() != 0) || aFrame.GetSecurityEnabled();
+    bool    payloadPresent =
+        (aFrame.GetType() == Mac::Frame::kFcfFrameMacCmd) || (aMessage != nullptr && aMessage->GetLength() != 0);
 
 #if OPENTHREAD_CONFIG_TIME_SYNC_ENABLE
     if (aMessage != nullptr && aMessage->IsTimeSync())
@@ -1647,6 +1641,8 @@ uint16_t MeshForwarder::CalcFrameVersion(const Neighbor *aNeighbor, bool aIePres
 
 // LCOV_EXCL_START
 
+#if (OPENTHREAD_CONFIG_LOG_LEVEL >= OT_LOG_LEVEL_NOTE) && (OPENTHREAD_CONFIG_LOG_MAC == 1)
+
 Error MeshForwarder::ParseIp6UdpTcpHeader(const Message &aMessage,
                                           Ip6::Header &  aIp6Header,
                                           uint16_t &     aChecksum,
@@ -1692,8 +1688,6 @@ Error MeshForwarder::ParseIp6UdpTcpHeader(const Message &aMessage,
 exit:
     return error;
 }
-
-#if (OPENTHREAD_CONFIG_LOG_LEVEL >= OT_LOG_LEVEL_NOTE) && (OPENTHREAD_CONFIG_LOG_MAC == 1)
 
 const char *MeshForwarder::MessageActionToString(MessageAction aAction, Error aError)
 {
@@ -1816,7 +1810,7 @@ void MeshForwarder::LogMessage(MessageAction       aAction,
         break;
     }
 
-    VerifyOrExit(Instance::GetLogLevel() >= logLevel);
+    VerifyOrExit(GetInstance().GetLogLevel() >= logLevel);
 
     switch (aMessage.GetType())
     {

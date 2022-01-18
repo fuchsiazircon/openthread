@@ -60,7 +60,10 @@ public:
     explicit PanIdQueryServer(Instance &aInstance);
 
 private:
-    static constexpr uint32_t kScanDelay = 1000; ///< SCAN_DELAY (in msec)
+    enum
+    {
+        kScanDelay = 1000, ///< SCAN_DELAY (milliseconds)
+    };
 
     static void HandleQuery(void *aContext, otMessage *aMessage, const otMessageInfo *aMessageInfo);
     void        HandleQuery(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo);

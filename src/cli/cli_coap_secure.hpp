@@ -42,7 +42,6 @@
 
 #include <openthread/coap_secure.h>
 
-#include "cli/cli_output.hpp"
 #include "utils/lookup_table.hpp"
 #include "utils/parse_cmdline.hpp"
 
@@ -53,11 +52,13 @@
 namespace ot {
 namespace Cli {
 
+class Interpreter;
+
 /**
  * This class implements the CLI CoAP Secure server and client.
  *
  */
-class CoapSecure : private OutputWrapper
+class CoapSecure
 {
 public:
     typedef Utils::CmdLineParser::Arg Arg;
@@ -65,10 +66,10 @@ public:
     /**
      * Constructor
      *
-     * @param[in]  aOutput The CLI console output context
+     * @param[in]  aInterpreter  The CLI interpreter.
      *
      */
-    explicit CoapSecure(Output &aOutput);
+    explicit CoapSecure(Interpreter &aInterpreter);
 
     /**
      * This method interprets a list of CLI arguments.
@@ -94,13 +95,14 @@ private:
     };
 
 #if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
-    enum BlockType : uint8_t{
+    enum BlockType : uint8_t
+    {
         kBlockType1,
         kBlockType2,
     };
 #endif
 
-    void PrintPayload(otMessage *aMessage);
+    void PrintPayload(otMessage *aMessage) const;
 
     otError ProcessConnect(Arg aArgs[]);
     otError ProcessDelete(Arg aArgs[]);
@@ -176,6 +178,8 @@ private:
     };
 
     static_assert(Utils::LookupTable::IsSorted(sCommands), "Command Table is not sorted");
+
+    Interpreter &mInterpreter;
 
 #if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
     otCoapBlockwiseResource mResource;

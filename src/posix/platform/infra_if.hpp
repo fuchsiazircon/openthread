@@ -69,33 +69,14 @@ public:
     /**
      * This method initializes the infrastructure network interface.
      *
-     * @note This method is called before OpenThread instance is created.
-     *
+     * @param[in]  aInstance    A pointer to an OpenThread instance.
      * @param[in]  aIfName      A pointer to infrastructure network interface name.
      *
      */
-    void Init(const char *aIfName);
-
-    /**
-     * This method sets up the infrastructure network interface.
-     *
-     * @note This method is called after OpenThread instance is created.
-     *
-     */
-    void SetUp(void);
-
-    /**
-     * This method tears down the infrastructure network interface.
-     *
-     * @note This method is called before OpenThread instance is destructed.
-     *
-     */
-    void TearDown(void);
+    void Init(otInstance *aInstance, const char *aIfName);
 
     /**
      * This method deinitializes the infrastructure network interface.
-     *
-     * @note This method is called after OpenThread instance is destructed.
      *
      */
     void Deinit(void);
@@ -136,14 +117,14 @@ public:
     static InfraNetif &Get(void);
 
 private:
-    char     mInfraIfName[IFNAMSIZ];
-    uint32_t mInfraIfIndex       = 0;
-    int      mInfraIfIcmp6Socket = -1;
-    int      mNetLinkSocket      = -1;
+    otInstance *mInstance;
+    char        mInfraIfName[IFNAMSIZ];
+    uint32_t    mInfraIfIndex       = 0;
+    int         mInfraIfIcmp6Socket = -1;
+    int         mNetLinkSocket      = -1;
 
     void ReceiveNetLinkMessage(void);
     void ReceiveIcmp6Message(void);
-    bool HasLinkLocalAddress(void) const;
 };
 
 } // namespace Posix

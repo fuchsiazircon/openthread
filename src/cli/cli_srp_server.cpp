@@ -65,81 +65,27 @@ exit:
     return error;
 }
 
-otError SrpServer::ProcessAddrMode(Arg aArgs[])
-{
-    otError error = OT_ERROR_INVALID_ARGS;
-
-    if (aArgs[0].IsEmpty())
-    {
-        switch (otSrpServerGetAddressMode(GetInstancePtr()))
-        {
-        case OT_SRP_SERVER_ADDRESS_MODE_UNICAST:
-            OutputLine("unicast");
-            break;
-
-        case OT_SRP_SERVER_ADDRESS_MODE_ANYCAST:
-            OutputLine("anycast");
-            break;
-        }
-
-        error = OT_ERROR_NONE;
-    }
-    else if (aArgs[0] == "unicast")
-    {
-        error = otSrpServerSetAddressMode(GetInstancePtr(), OT_SRP_SERVER_ADDRESS_MODE_UNICAST);
-    }
-    else if (aArgs[0] == "anycast")
-    {
-        error = otSrpServerSetAddressMode(GetInstancePtr(), OT_SRP_SERVER_ADDRESS_MODE_ANYCAST);
-    }
-
-    return error;
-}
-
 otError SrpServer::ProcessDomain(Arg aArgs[])
 {
     otError error = OT_ERROR_NONE;
 
     if (aArgs[0].IsEmpty())
     {
-        OutputLine("%s", otSrpServerGetDomain(GetInstancePtr()));
+        mInterpreter.OutputLine("%s", otSrpServerGetDomain(mInterpreter.mInstance));
     }
     else
     {
-        error = otSrpServerSetDomain(GetInstancePtr(), aArgs[0].GetCString());
+        error = otSrpServerSetDomain(mInterpreter.mInstance, aArgs[0].GetCString());
     }
 
     return error;
-}
-
-otError SrpServer::ProcessState(Arg aArgs[])
-{
-    OT_UNUSED_VARIABLE(aArgs);
-
-    switch (otSrpServerGetState(GetInstancePtr()))
-    {
-    case OT_SRP_SERVER_STATE_DISABLED:
-        OutputLine("disabled");
-        break;
-    case OT_SRP_SERVER_STATE_RUNNING:
-        OutputLine("running");
-        break;
-    case OT_SRP_SERVER_STATE_STOPPED:
-        OutputLine("stopped");
-        break;
-    default:
-        OutputLine("invalid state");
-        break;
-    }
-
-    return OT_ERROR_NONE;
 }
 
 otError SrpServer::ProcessEnable(Arg aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgs);
 
-    otSrpServerSetEnabled(GetInstancePtr(), /* aEnabled */ true);
+    otSrpServerSetEnabled(mInterpreter.mInstance, /* aEnabled */ true);
 
     return OT_ERROR_NONE;
 }
@@ -148,7 +94,7 @@ otError SrpServer::ProcessDisable(Arg aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgs);
 
-    otSrpServerSetEnabled(GetInstancePtr(), /* aEnabled */ false);
+    otSrpServerSetEnabled(mInterpreter.mInstance, /* aEnabled */ false);
 
     return OT_ERROR_NONE;
 }
@@ -160,11 +106,11 @@ otError SrpServer::ProcessLease(Arg aArgs[])
 
     if (aArgs[0].IsEmpty())
     {
-        otSrpServerGetLeaseConfig(GetInstancePtr(), &leaseConfig);
-        OutputLine("min lease: %u", leaseConfig.mMinLease);
-        OutputLine("max lease: %u", leaseConfig.mMaxLease);
-        OutputLine("min key-lease: %u", leaseConfig.mMinKeyLease);
-        OutputLine("max key-lease: %u", leaseConfig.mMaxKeyLease);
+        otSrpServerGetLeaseConfig(mInterpreter.mInstance, &leaseConfig);
+        mInterpreter.OutputLine("min lease: %u", leaseConfig.mMinLease);
+        mInterpreter.OutputLine("max lease: %u", leaseConfig.mMaxLease);
+        mInterpreter.OutputLine("min key-lease: %u", leaseConfig.mMinKeyLease);
+        mInterpreter.OutputLine("max key-lease: %u", leaseConfig.mMaxKeyLease);
     }
     else
     {
@@ -174,7 +120,7 @@ otError SrpServer::ProcessLease(Arg aArgs[])
         SuccessOrExit(error = aArgs[3].ParseAsUint32(leaseConfig.mMaxKeyLease));
         VerifyOrExit(aArgs[4].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
 
-        error = otSrpServerSetLeaseConfig(GetInstancePtr(), &leaseConfig);
+        error = otSrpServerSetLeaseConfig(mInterpreter.mInstance, &leaseConfig);
     }
 
 exit:
@@ -189,34 +135,34 @@ otError SrpServer::ProcessHost(Arg aArgs[])
     VerifyOrExit(aArgs[0].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
 
     host = nullptr;
-    while ((host = otSrpServerGetNextHost(GetInstancePtr(), host)) != nullptr)
+    while ((host = otSrpServerGetNextHost(mInterpreter.mInstance, host)) != nullptr)
     {
         const otIp6Address *addresses;
         uint8_t             addressesNum;
         bool                isDeleted = otSrpServerHostIsDeleted(host);
 
-        OutputLine("%s", otSrpServerHostGetFullName(host));
-        OutputLine(kIndentSize, "deleted: %s", isDeleted ? "true" : "false");
+        mInterpreter.OutputLine("%s", otSrpServerHostGetFullName(host));
+        mInterpreter.OutputLine(Interpreter::kIndentSize, "deleted: %s", isDeleted ? "true" : "false");
         if (isDeleted)
         {
             continue;
         }
 
-        OutputSpaces(kIndentSize);
-        OutputFormat("addresses: [");
+        mInterpreter.OutputSpaces(Interpreter::kIndentSize);
+        mInterpreter.OutputFormat("addresses: [");
 
         addresses = otSrpServerHostGetAddresses(host, &addressesNum);
 
         for (uint8_t i = 0; i < addressesNum; ++i)
         {
-            OutputIp6Address(addresses[i]);
+            mInterpreter.OutputIp6Address(addresses[i]);
             if (i < addressesNum - 1)
             {
-                OutputFormat(", ");
+                mInterpreter.OutputFormat(", ");
             }
         }
 
-        OutputFormat("]\r\n");
+        mInterpreter.OutputFormat("]\r\n");
     }
 
 exit:
@@ -230,101 +176,59 @@ void SrpServer::OutputHostAddresses(const otSrpServerHost *aHost)
 
     addresses = otSrpServerHostGetAddresses(aHost, &addressesNum);
 
-    OutputFormat("[");
+    mInterpreter.OutputFormat("[");
     for (uint8_t i = 0; i < addressesNum; ++i)
     {
         if (i != 0)
         {
-            OutputFormat(", ");
+            mInterpreter.OutputFormat(", ");
         }
 
-        OutputIp6Address(addresses[i]);
+        mInterpreter.OutputIp6Address(addresses[i]);
     }
-    OutputFormat("]");
+    mInterpreter.OutputFormat("]");
 }
 
 otError SrpServer::ProcessService(Arg aArgs[])
 {
-    static constexpr char *kAnyServiceName  = nullptr;
-    static constexpr char *kAnyInstanceName = nullptr;
-
     otError                error = OT_ERROR_NONE;
-    const otSrpServerHost *host  = nullptr;
+    const otSrpServerHost *host;
 
     VerifyOrExit(aArgs[0].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
 
-    while ((host = otSrpServerGetNextHost(GetInstancePtr(), host)) != nullptr)
+    host = nullptr;
+    while ((host = otSrpServerGetNextHost(mInterpreter.mInstance, host)) != nullptr)
     {
         const otSrpServerService *service = nullptr;
 
-        while ((service = otSrpServerHostFindNextService(host, service, OT_SRP_SERVER_FLAGS_BASE_TYPE_SERVICE_ONLY,
-                                                         kAnyServiceName, kAnyInstanceName)) != nullptr)
+        while ((service = otSrpServerHostGetNextService(host, service)) != nullptr)
         {
-            bool                      isDeleted    = otSrpServerServiceIsDeleted(service);
-            const char *              instanceName = otSrpServerServiceGetInstanceName(service);
-            const otSrpServerService *subService   = nullptr;
-            const uint8_t *           txtData;
-            uint16_t                  txtDataLength;
-            bool                      hasSubType = false;
+            bool           isDeleted = otSrpServerServiceIsDeleted(service);
+            const uint8_t *txtData;
+            uint16_t       txtDataLength;
 
-            OutputLine("%s", instanceName);
-            OutputLine(kIndentSize, "deleted: %s", isDeleted ? "true" : "false");
-
+            mInterpreter.OutputLine("%s", otSrpServerServiceGetFullName(service));
+            mInterpreter.OutputLine(Interpreter::kIndentSize, "deleted: %s", isDeleted ? "true" : "false");
             if (isDeleted)
             {
                 continue;
             }
 
-            OutputFormat(kIndentSize, "subtypes: ");
-
-            while ((subService = otSrpServerHostFindNextService(
-                        host, subService, (OT_SRP_SERVER_SERVICE_FLAG_SUB_TYPE | OT_SRP_SERVER_SERVICE_FLAG_ACTIVE),
-                        kAnyServiceName, instanceName)) != nullptr)
-            {
-                char subLabel[OT_DNS_MAX_LABEL_SIZE];
-
-                IgnoreError(otSrpServerServiceGetServiceSubTypeLabel(subService, subLabel, sizeof(subLabel)));
-                OutputFormat("%s%s", hasSubType ? "," : "", subLabel);
-                hasSubType = true;
-            }
-
-            OutputLine(hasSubType ? "" : "(null)");
-
-            OutputLine(kIndentSize, "port: %hu", otSrpServerServiceGetPort(service));
-            OutputLine(kIndentSize, "priority: %hu", otSrpServerServiceGetPriority(service));
-            OutputLine(kIndentSize, "weight: %hu", otSrpServerServiceGetWeight(service));
+            mInterpreter.OutputLine(Interpreter::kIndentSize, "port: %hu", otSrpServerServiceGetPort(service));
+            mInterpreter.OutputLine(Interpreter::kIndentSize, "priority: %hu", otSrpServerServiceGetPriority(service));
+            mInterpreter.OutputLine(Interpreter::kIndentSize, "weight: %hu", otSrpServerServiceGetWeight(service));
 
             txtData = otSrpServerServiceGetTxtData(service, &txtDataLength);
-            OutputFormat(kIndentSize, "TXT: ");
-            OutputDnsTxtData(txtData, txtDataLength);
-            OutputLine("");
+            mInterpreter.OutputFormat(Interpreter::kIndentSize, "TXT: ");
+            mInterpreter.OutputDnsTxtData(txtData, txtDataLength);
+            mInterpreter.OutputLine("");
 
-            OutputLine(kIndentSize, "host: %s", otSrpServerHostGetFullName(host));
+            mInterpreter.OutputLine(Interpreter::kIndentSize, "host: %s", otSrpServerHostGetFullName(host));
 
-            OutputFormat(kIndentSize, "addresses: ");
+            mInterpreter.OutputFormat(Interpreter::kIndentSize, "addresses: ");
             OutputHostAddresses(host);
-            OutputLine("");
+            mInterpreter.OutputLine("");
         }
-    }
-
-exit:
-    return error;
-}
-
-otError SrpServer::ProcessSeqNum(Arg aArgs[])
-{
-    otError error = OT_ERROR_NONE;
-
-    if (aArgs[0].IsEmpty())
-    {
-        OutputLine("%u", otSrpServerGetAnycastModeSequenceNumber(GetInstancePtr()));
-    }
-    else
-    {
-        uint8_t sequenceNumber;
-
-        SuccessOrExit(error = aArgs[0].ParseAsUint8(sequenceNumber));
-        error = otSrpServerSetAnycastModeSequenceNumber(GetInstancePtr(), sequenceNumber);
     }
 
 exit:
@@ -337,7 +241,7 @@ otError SrpServer::ProcessHelp(Arg aArgs[])
 
     for (const Command &command : sCommands)
     {
-        OutputLine(command.mName);
+        mInterpreter.OutputLine(command.mName);
     }
 
     return OT_ERROR_NONE;

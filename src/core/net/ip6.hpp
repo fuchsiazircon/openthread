@@ -108,17 +108,20 @@ class Ip6 : public InstanceLocator, private NonCopyable
     friend class Mpl;
 
 public:
-    /**
-     * The max datagram length (in bytes) of an IPv6 message.
-     *
-     */
-    static constexpr uint16_t kMaxDatagramLength = OPENTHREAD_CONFIG_IP6_MAX_DATAGRAM_LENGTH;
+    enum : uint16_t
+    {
+        /**
+         * The max datagram length (in bytes) of an IPv6 message.
+         *
+         */
+        kMaxDatagramLength = OPENTHREAD_CONFIG_IP6_MAX_DATAGRAM_LENGTH,
 
-    /**
-     * The max datagram length (in bytes) of an unfragmented IPv6 message.
-     *
-     */
-    static constexpr uint16_t kMaxAssembledDatagramLength = OPENTHREAD_CONFIG_IP6_MAX_ASSEMBLED_DATAGRAM;
+        /**
+         * The max datagram length (in bytes) of an unfragmented IPv6 message.
+         *
+         */
+        kMaxAssembledDatagramLength = OPENTHREAD_CONFIG_IP6_MAX_ASSEMBLED_DATAGRAM,
+    };
 
     /**
      * This constructor initializes the object.
@@ -287,7 +290,7 @@ public:
      * @returns A pointer to the selected IPv6 source address or nullptr if no source address was found.
      *
      */
-    const Netif::UnicastAddress *SelectSourceAddress(MessageInfo &aMessageInfo);
+    const NetifUnicastAddress *SelectSourceAddress(MessageInfo &aMessageInfo);
 
     /**
      * This method returns a reference to the send queue.
@@ -298,22 +301,29 @@ public:
     const PriorityQueue &GetSendQueue(void) const { return mSendQueue; }
 
     /**
-     * This static method converts an IP protocol number to a string.
+     * This static method converts an `IpProto` enumeration to a string.
      *
-     * @param[in] aIpPorto  An IP protocol number.
-     *
-     * @returns The string representation of @p aIpProto.
+     * @returns The string representation of an IP protocol enumeration.
      *
      */
     static const char *IpProtoToString(uint8_t aIpProto);
 
 private:
-    static constexpr uint8_t kDefaultHopLimit      = OPENTHREAD_CONFIG_IP6_HOP_LIMIT_DEFAULT;
-    static constexpr uint8_t kIp6ReassemblyTimeout = OPENTHREAD_CONFIG_IP6_REASSEMBLY_TIMEOUT;
+    enum : uint8_t
+    {
+        kDefaultHopLimit      = OPENTHREAD_CONFIG_IP6_HOP_LIMIT_DEFAULT,
+        kIp6ReassemblyTimeout = OPENTHREAD_CONFIG_IP6_REASSEMBLY_TIMEOUT,
+    };
 
-    static constexpr uint16_t kMinimalMtu = 1280;
+    enum : uint16_t
+    {
+        kMinimalMtu = 1280,
+    };
 
-    static constexpr uint32_t kStateUpdatePeriod = 1000;
+    enum : uint32_t
+    {
+        kStateUpdatePeriod = 1000,
+    };
 
     static void HandleSendQueue(Tasklet &aTasklet);
     void        HandleSendQueue(void);
@@ -348,8 +358,7 @@ private:
     Error InsertMplOption(Message &aMessage, Header &aHeader, MessageInfo &aMessageInfo);
     Error RemoveMplOption(Message &aMessage);
     Error HandleOptions(Message &aMessage, Header &aHeader, bool aIsOutbound, bool &aReceive);
-    Error HandlePayload(Header &           aIp6Header,
-                        Message &          aMessage,
+    Error HandlePayload(Message &          aMessage,
                         MessageInfo &      aMessageInfo,
                         uint8_t            aIpProto,
                         Message::Ownership aMessageOwnership);

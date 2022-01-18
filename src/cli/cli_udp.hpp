@@ -38,18 +38,19 @@
 
 #include <openthread/udp.h>
 
-#include "cli/cli_output.hpp"
 #include "utils/lookup_table.hpp"
 #include "utils/parse_cmdline.hpp"
 
 namespace ot {
 namespace Cli {
 
+class Interpreter;
+
 /**
  * This class implements a CLI-based UDP example.
  *
  */
-class UdpExample : private OutputWrapper
+class UdpExample
 {
 public:
     typedef Utils::CmdLineParser::Arg Arg;
@@ -57,10 +58,10 @@ public:
     /**
      * Constructor
      *
-     * @param[in]  aOutputContext The CLI console output context.
+     * @param[in]  aInterpreter  The CLI interpreter.
      *
      */
-    explicit UdpExample(Output &aOutput);
+    explicit UdpExample(Interpreter &aInterpreter);
 
     /**
      * This method interprets a list of CLI arguments.
@@ -102,6 +103,8 @@ private:
     };
 
     static_assert(Utils::LookupTable::IsSorted(sCommands), "Command Table is not sorted");
+
+    Interpreter &mInterpreter;
 
     bool        mLinkSecurityEnabled;
     otUdpSocket mSocket;

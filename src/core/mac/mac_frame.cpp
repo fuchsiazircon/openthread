@@ -509,8 +509,6 @@ void Frame::SetFrameCounter(uint32_t aFrameCounter)
     index += kSecurityControlSize;
 
     WriteUint32(aFrameCounter, &mPsdu[index]);
-
-    static_cast<Mac::TxFrame *>(this)->SetIsHeaderUpdated(true);
 }
 
 const uint8_t *Frame::GetKeySource(void) const
@@ -1329,7 +1327,7 @@ exit:
 }
 #endif // OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2
 
-Error RxFrame::ProcessReceiveAesCcm(const ExtAddress &aExtAddress, const KeyMaterial &aMacKey)
+Error RxFrame::ProcessReceiveAesCcm(const ExtAddress &aExtAddress, const Key &aMacKey)
 {
 #if OPENTHREAD_RADIO
     OT_UNUSED_VARIABLE(aExtAddress);

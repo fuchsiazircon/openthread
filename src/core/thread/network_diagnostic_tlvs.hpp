@@ -62,6 +62,12 @@ using ot::Encoding::BigEndian::HostSwap32;
  *
  */
 
+enum
+{
+    kNumResetTlvTypes = 1,
+    kNumTlvTypes      = 18,
+};
+
 /**
  * This class implements MLE TLV generation and parsing.
  *
@@ -74,7 +80,7 @@ public:
      * MLE TLV Types.
      *
      */
-    enum Type : uint8_t
+    enum Type
     {
         kExtMacAddress   = OT_NETWORK_DIAGNOSTIC_TLV_EXT_ADDRESS,
         kAddress16       = OT_NETWORK_DIAGNOSTIC_TLV_SHORT_ADDRESS,
@@ -360,8 +366,11 @@ public:
     void SetSedDatagramCount(uint8_t aSedDatagramCount) { mSedDatagramCount = aSedDatagramCount; }
 
 private:
-    static constexpr uint8_t kParentPriorityOffset = 6;
-    static constexpr uint8_t kParentPriorityMask   = 3 << kParentPriorityOffset;
+    enum
+    {
+        kParentPriorityOffset = 6,
+        kParentPriorityMask   = 3 << kParentPriorityOffset,
+    };
 
     uint8_t  mParentPriority;
     uint8_t  mLinkQuality3;
@@ -528,13 +537,15 @@ public:
     }
 
 private:
-    static constexpr uint8_t kLinkQualityOutOffset = 6;
-    static constexpr uint8_t kLinkQualityOutMask   = 3 << kLinkQualityOutOffset;
-    static constexpr uint8_t kLinkQualityInOffset  = 4;
-    static constexpr uint8_t kLinkQualityInMask    = 3 << kLinkQualityInOffset;
-    static constexpr uint8_t kRouteCostOffset      = 0;
-    static constexpr uint8_t kRouteCostMask        = 0xf << kRouteCostOffset;
-
+    enum
+    {
+        kLinkQualityOutOffset = 6,
+        kLinkQualityOutMask   = 3 << kLinkQualityOutOffset,
+        kLinkQualityInOffset  = 4,
+        kLinkQualityInMask    = 3 << kLinkQualityInOffset,
+        kRouteCostOffset      = 0,
+        kRouteCostMask        = 0xf << kRouteCostOffset,
+    };
     uint8_t          mRouterIdSequence;
     Mle::RouterIdSet mRouterIdMask;
     uint8_t          mRouteData[Mle::kMaxRouterId + 1];
@@ -1029,11 +1040,18 @@ public:
     }
 
 private:
-    static constexpr uint8_t  kTimeoutOffset  = 11;
-    static constexpr uint8_t  kReservedOffset = 9;
-    static constexpr uint16_t kTimeoutMask    = 0xf800;
-    static constexpr uint16_t kReservedMask   = 0x0600;
-    static constexpr uint16_t kChildIdMask    = 0x1f;
+    /**
+     * Masks for fields.
+     *
+     */
+    enum
+    {
+        kTimeoutMask    = 0xf800,
+        kTimeoutOffset  = 11,
+        kReservedMask   = 0x0600,
+        kReservedOffset = 9,
+        kChildIdMask    = 0x1ff
+    };
 
     uint16_t mTimeoutRsvChildId;
     uint8_t  mMode;

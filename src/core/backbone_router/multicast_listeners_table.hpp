@@ -189,7 +189,10 @@ public:
                   otBackboneRouterMulticastListenerInfo &    aListenerInfo);
 
 private:
-    static constexpr uint16_t kMulticastListenersTableSize = OPENTHREAD_CONFIG_MAX_MULTICAST_LISTENERS;
+    enum
+    {
+        kMulticastListenersTableSize = OPENTHREAD_CONFIG_MAX_MULTICAST_LISTENERS,
+    };
 
     static_assert(
         kMulticastListenersTableSize >= 75,

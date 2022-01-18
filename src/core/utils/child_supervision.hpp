@@ -159,7 +159,11 @@ public:
     void UpdateOnSend(Child &aChild);
 
 private:
-    static constexpr uint16_t kDefaultSupervisionInterval = OPENTHREAD_CONFIG_CHILD_SUPERVISION_INTERVAL; // (seconds)
+    enum
+    {
+        kDefaultSupervisionInterval = OPENTHREAD_CONFIG_CHILD_SUPERVISION_INTERVAL, // (seconds)
+        kOneSecond                  = 1000,                                         // One second interval (in ms).
+    };
 
     void SendMessage(Child &aChild);
     void CheckState(void);
@@ -231,7 +235,10 @@ public:
     void UpdateOnReceive(const Mac::Address &aSourceAddress, bool aIsSecure);
 
 private:
-    static constexpr uint16_t kDefaultTimeout = OPENTHREAD_CONFIG_CHILD_SUPERVISION_CHECK_TIMEOUT; // (seconds)
+    enum
+    {
+        kDefaultTimeout = OPENTHREAD_CONFIG_CHILD_SUPERVISION_CHECK_TIMEOUT, // (seconds)
+    };
 
     void        RestartTimer(void);
     static void HandleTimer(Timer &aTimer);

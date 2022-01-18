@@ -59,101 +59,19 @@ extern "C" {
  * This opaque type represents a SRP service host.
  *
  */
-typedef struct otSrpServerHost otSrpServerHost;
+typedef void otSrpServerHost;
 
 /**
  * This opaque type represents a SRP service.
  *
  */
-typedef struct otSrpServerService otSrpServerService;
+typedef void otSrpServerService;
 
 /**
  * The ID of a SRP service update transaction on the SRP Server.
  *
  */
 typedef uint32_t otSrpServerServiceUpdateId;
-
-/**
- * The service flag type to indicate which services to include or exclude when searching in (or iterating over) the
- * list of SRP services.
- *
- * This is a combination of bit-flags. The specific bit-flags are defined in the enumeration `OT_SRP_SERVER_FLAG_*`.
- *
- */
-typedef uint8_t otSrpServerServiceFlags;
-
-enum
-{
-    OT_SRP_SERVER_SERVICE_FLAG_BASE_TYPE = 1 << 0, ///< Include base services (not a sub-type).
-    OT_SRP_SERVER_SERVICE_FLAG_SUB_TYPE  = 1 << 1, ///< Include sub-type services.
-    OT_SRP_SERVER_SERVICE_FLAG_ACTIVE    = 1 << 2, ///< Include active (not deleted) services.
-    OT_SRP_SERVER_SERVICE_FLAG_DELETED   = 1 << 3, ///< Include deleted services.
-};
-
-enum
-{
-    /**
-     * This constant defines an `otSrpServerServiceFlags` combination accepting any service (base/sub-type,
-     * active/deleted).
-     *
-     */
-    OT_SRP_SERVER_FLAGS_ANY_SERVICE = (OT_SRP_SERVER_SERVICE_FLAG_BASE_TYPE | OT_SRP_SERVER_SERVICE_FLAG_SUB_TYPE |
-                                       OT_SRP_SERVER_SERVICE_FLAG_ACTIVE | OT_SRP_SERVER_SERVICE_FLAG_DELETED),
-
-    /**
-     * This constant defines an `otSrpServerServiceFlags` combination accepting base service only.
-     *
-     */
-    OT_SRP_SERVER_FLAGS_BASE_TYPE_SERVICE_ONLY =
-        (OT_SRP_SERVER_SERVICE_FLAG_BASE_TYPE | OT_SRP_SERVER_SERVICE_FLAG_ACTIVE | OT_SRP_SERVER_SERVICE_FLAG_DELETED),
-
-    /**
-     * This constant defines an `otSrpServerServiceFlags` combination accepting sub-type service only.
-     *
-     */
-    OT_SRP_SERVER_FLAGS_SUB_TYPE_SERVICE_ONLY =
-        (OT_SRP_SERVER_SERVICE_FLAG_SUB_TYPE | OT_SRP_SERVER_SERVICE_FLAG_ACTIVE | OT_SRP_SERVER_SERVICE_FLAG_DELETED),
-
-    /**
-     * This constant defines an `otSrpServerServiceFlags` combination accepting any active service (not deleted).
-     *
-     */
-    OT_SRP_SERVER_FLAGS_ANY_TYPE_ACTIVE_SERVICE =
-        (OT_SRP_SERVER_SERVICE_FLAG_BASE_TYPE | OT_SRP_SERVER_SERVICE_FLAG_SUB_TYPE |
-         OT_SRP_SERVER_SERVICE_FLAG_ACTIVE),
-
-    /**
-     * This constant defines an `otSrpServerServiceFlags` combination accepting any deleted service.
-     *
-     */
-    OT_SRP_SERVER_FLAGS_ANY_TYPE_DELETED_SERVICE =
-        (OT_SRP_SERVER_SERVICE_FLAG_BASE_TYPE | OT_SRP_SERVER_SERVICE_FLAG_SUB_TYPE |
-         OT_SRP_SERVER_SERVICE_FLAG_ACTIVE),
-};
-
-/**
- * Represents the state of an SRP server
- *
- */
-typedef enum
-{
-    OT_SRP_SERVER_STATE_DISABLED = 0, ///< The SRP server is disabled.
-    OT_SRP_SERVER_STATE_RUNNING  = 1, ///< The SRP server is running.
-    OT_SRP_SERVER_STATE_STOPPED  = 2, ///< The SRP server is stopped.
-} otSrpServerState;
-
-/**
- * This enumeration represents the address mode used by the SRP server.
- *
- * Address mode specifies how the address and port number are determined by the SRP server and how this info is
- * published in the Thread Network Data.
- *
- */
-typedef enum otSrpServerAddressMode
-{
-    OT_SRP_SERVER_ADDRESS_MODE_UNICAST = 0, ///< Unicast address mode.
-    OT_SRP_SERVER_ADDRESS_MODE_ANYCAST = 1, ///< Anycast address mode.
-} otSrpServerAddressMode;
 
 /**
  * This structure includes SRP server LEASE and KEY-LEASE configurations.
@@ -196,62 +114,6 @@ const char *otSrpServerGetDomain(otInstance *aInstance);
  *
  */
 otError otSrpServerSetDomain(otInstance *aInstance, const char *aDomain);
-
-/**
- * This function returns the state of the SRP server.
- *
- * @param[in]  aInstance  A pointer to an OpenThread instance.
- *
- * @returns The current state of the SRP server.
- *
- */
-otSrpServerState otSrpServerGetState(otInstance *aInstance);
-
-/**
- * This function returns the address mode being used by the SRP server.
- *
- * @param[in] aInstance  A pointer to an OpenThread instance.
- *
- * @returns The SRP server's address mode.
- *
- */
-otSrpServerAddressMode otSrpServerGetAddressMode(otInstance *aInstance);
-
-/**
- * This function sets the address mode to be used by the SRP server.
- *
- * @param[in] aInstance  A pointer to an OpenThread instance.
- * @param[in] aMode      The address mode to use.
- *
- * @retval OT_ERROR_NONE           Successfully set the address mode.
- * @retval OT_ERROR_INVALID_STATE  The SRP server is enabled and the address mode cannot be changed.
- *
- */
-otError otSrpServerSetAddressMode(otInstance *aInstance, otSrpServerAddressMode aMode);
-
-/**
- * This function returns the sequence number used with anycast address mode.
- *
- * The sequence number is included in "DNS/SRP Service Anycast Address" entry published in the Network Data.
- *
- * @param[in] aInstance  A pointer to an OpenThread instance.
- *
- * @returns The anycast sequence number.
- *
- */
-uint8_t otSrpServerGetAnycastModeSequenceNumber(otInstance *aInstance);
-
-/**
- * This function sets the sequence number used with anycast address mode.
- *
- * @param[in] aInstance        A pointer to an OpenThread instance.
- * @param[in] aSequenceNumber  The sequence number to use.
- *
- * @retval OT_ERROR_NONE            Successfully set the address mode.
- * @retval OT_ERROR_INVALID_STATE   The SRP server is enabled and the sequence number cannot be changed.
- *
- */
-otError otSrpServerSetAnycastModeSequenceNumber(otInstance *aInstance, uint8_t aSequenceNumber);
 
 /**
  * This function enables/disables the SRP server.
@@ -400,10 +262,7 @@ const char *otSrpServerHostGetFullName(const otSrpServerHost *aHost);
 const otIp6Address *otSrpServerHostGetAddresses(const otSrpServerHost *aHost, uint8_t *aAddressesNum);
 
 /**
- * This function returns the next service (excluding any sub-type services) of given host.
- *
- * @note This function is being deprecated and will be removed. `otSrpServerHostFindNextService()` can be used
- *       instead.
+ * This function returns the next service of given host.
  *
  * @param[in]  aHost     A pointer to the SRP service host.
  * @param[in]  aService  A pointer to current SRP service instance; use NULL to get the first service.
@@ -415,45 +274,7 @@ const otSrpServerService *otSrpServerHostGetNextService(const otSrpServerHost * 
                                                         const otSrpServerService *aService);
 
 /**
- * This function finds the next matching service on the host.
- *
- * The combination of flags and service and instance names enables iterating over the full list of services and/or a
- * subset of them matching certain conditions, or finding a specific service.
- *
- * To iterate over all services of a host:
- *   service = otSrpServerHostFindNextService(host, service, OT_SRP_SERVER_FLAGS_ANY_SERVICE, NULL, NULL);
- *
- * To iterate over base services only (exclude sub-types):
- *   service = otSrpServerHostFindNextService(host, service, OT_SRP_SERVER_FLAGS_BASE_TYPE_SERVICE_ONLY, NULL, NULL);
- *
- * To iterate over sub-types of a specific instance name `instanceName`:
- *   service = otSrpServerHostFindNextService(host, service, OT_SRP_SERVER_FLAGS_SUB_TYPE_SERVICE_ONLY, NULL,
- *                                            instanceName);
- *
- * To find a specific service with service name `serviceName` and service instance name `instanceName`:
- *   service = otSrpServerHostFindNextService(host, NULL, OT_SRP_SERVER_FLAGS_ANY_SERVICE, serviceName, instanceName);
- *
- * To find the base type service with a given service instance name `instanceName`:
- *   service = otSrpServerHostFindNextService(host, NULL, OT_SRP_SERVER_FLAGS_BASE_TYPE_SERVICE_ONLY, NULL,
- *                                            instanceName);
- *
- * @param[in] aHost          A pointer to the SRP service host (MUST NOT be NULL).
- * @param[in] aPrevService   A pointer to the previous service or NULL to start from the beginning of the list.
- * @param[in] aFlags         Flags indicating which services to include (base/sub-type, active/deleted).
- * @param[in] aServiceName   The service name to match. Set to NULL to accept any name.
- * @param[in] aInstanceName  The service instance name to match. Set to NULL to accept any name.
- *
- * @returns  A pointer to the next matching service or NULL if no matching service could be found.
- *
- */
-const otSrpServerService *otSrpServerHostFindNextService(const otSrpServerHost *   aHost,
-                                                         const otSrpServerService *aPrevService,
-                                                         otSrpServerServiceFlags   aFlags,
-                                                         const char *              aServiceName,
-                                                         const char *              aInstanceName);
-
-/**
- * This function indicates whether or not the SRP service has been deleted.
+ * This function tells if the SRP service has been deleted.
  *
  * A SRP service can be deleted but retains its name for future uses.
  * In this case, the service instance is not removed from the SRP server/registry.
@@ -467,70 +288,14 @@ const otSrpServerService *otSrpServerHostFindNextService(const otSrpServerHost *
 bool otSrpServerServiceIsDeleted(const otSrpServerService *aService);
 
 /**
- * This function indicates whether or not the SRP service is sub-type.
- *
- * @param[in]  aService  A pointer to the SRP service.
- *
- * @returns  TRUE if the service is a sub-type, FALSE if not.
- *
- */
-bool otSrpServerServiceIsSubType(const otSrpServerService *aService);
-
-/**
- * This function returns the full service instance name of the service.
- *
- * @note This function is being deprecated and will be removed. `otSrpServerServiceGetInstanceName()` can be used
- *       instead.
- *
- * @param[in]  aService  A pointer to the SRP service.
- *
- * @returns  A pointer to the null-terminated service instance name string.
- *
- */
-const char *otSrpServerServiceGetFullName(const otSrpServerService *aService);
-
-/**
- * This function returns the full service instance name of the service.
- *
- * @param[in]  aService  A pointer to the SRP service.
- *
- * @returns  A pointer to the null-terminated service instance name string.
- *
- */
-const char *otSrpServerServiceGetInstanceName(const otSrpServerService *aService);
-
-/**
- * This function returns the full service name of the service.
+ * This function returns the full name of the service.
  *
  * @param[in]  aService  A pointer to the SRP service.
  *
  * @returns  A pointer to the null-terminated service name string.
  *
  */
-const char *otSrpServerServiceGetServiceName(const otSrpServerService *aService);
-
-/**
- * This function gets the sub-type label from service name.
- *
- * This function is intended to be used when the @p aService is a sub-type, i.e., `otSrpServerServiceIsSubType()` for
- * the service returns TRUE. If it is not a sub-type this function returns `OT_ERROR_INVALID_ARGS`.
- *
- * The full service name for a sub-type service follows "<sub-label>._sub.<service-labels>.<domain>.". This function
- * copies the `<sub-label>` into the @p aLabel buffer.
- *
- * The @p aLabel is ensured to always be null-terminated after returning even in case of failure.
- *
- * @param[in]  aService           A pointer to the SRP service.
- * @param[out] aLabel             A pointer to a buffer to copy the sub-type label name into.
- * @param[in]  aMaxSize           Maximum size of @p aLabel buffer.
- *
- * @retval OT_ERROR_NONE          @p aLabel was updated successfully.
- * @retval OT_ERROR_NO_BUFS       The sub-type label could not fit in @p aLabel buffer (number of chars from label
- *                                that could fit are copied in @p aLabel ensuring it is null-terminated).
- * @retval OT_ERROR_INVALID_ARGS  SRP service is not a sub-type.
- *
- */
-otError otSrpServerServiceGetServiceSubTypeLabel(const otSrpServerService *aService, char *aLabel, uint8_t aMaxSize);
+const char *otSrpServerServiceGetFullName(const otSrpServerService *aService);
 
 /**
  * This function returns the port of the service instance.

@@ -61,29 +61,38 @@ namespace MeshCoP {
 
 Error DatasetManager::AppendMleDatasetTlv(Message &aMessage) const
 {
-    Dataset dataset;
+    Dataset dataset(GetType());
 
     IgnoreError(Read(dataset));
 
-    return dataset.AppendMleDatasetTlv(GetType(), aMessage);
+    return dataset.AppendMleDatasetTlv(aMessage);
 }
 
 Error DatasetManager::HandleSet(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
-    Tlv                  tlv;
-    uint16_t             offset                   = aMessage.GetOffset();
-    bool                 isUpdateFromCommissioner = false;
-    bool                 doesAffectConnectivity   = false;
-    bool                 doesAffectNetworkKey     = false;
-    bool                 hasNetworkKey            = false;
-    StateTlv::State      state                    = StateTlv::kReject;
-    Dataset              dataset;
-    Timestamp            activeTimestamp;
+    Tlv             tlv;
+    Timestamp *     timestamp;
+    uint16_t        offset = aMessage.GetOffset();
+    Tlv::Type       type;
+    bool            isUpdateFromCommissioner = false;
+    bool            doesAffectConnectivity   = false;
+    bool            doesAffectNetworkKey     = false;
+    bool            hasNetworkKey            = false;
+    StateTlv::State state                    = StateTlv::kReject;
+    Dataset         dataset(GetType());
+
+    ActiveTimestampTlv   activeTimestamp;
+    PendingTimestampTlv  pendingTimestamp;
     ChannelTlv           channel;
     uint16_t             sessionId;
     Mle::MeshLocalPrefix meshLocalPrefix;
     NetworkKey           networkKey;
     uint16_t             panId;
+
+    activeTimestamp.SetLength(0);
+    pendingTimestamp.SetLength(0);
+    channel.SetLength(0);
+    pendingTimestamp.SetLength(0);
 
     VerifyOrExit(Get<Mle::MleRouter>().IsLeader());
 
@@ -98,20 +107,25 @@ Error DatasetManager::HandleSet(Coap::Message &aMessage, const Ip6::MessageInfo 
     // verify that does not overflow dataset buffer
     VerifyOrExit((offset - aMessage.GetOffset()) <= Dataset::kMaxSize);
 
+    type = (GetType() == Dataset::kActive) ? Tlv::kActiveTimestamp : Tlv::kPendingTimestamp;
+
+    if (Tlv::FindTlv(aMessage, activeTimestamp) != kErrorNone)
+    {
+        ExitNow();
+    }
+
+    VerifyOrExit(activeTimestamp.IsValid());
+
+    if (Tlv::FindTlv(aMessage, pendingTimestamp) == kErrorNone)
+    {
+        VerifyOrExit(pendingTimestamp.IsValid());
+    }
+
     // verify the request includes a timestamp that is ahead of the locally stored value
-    SuccessOrExit(Tlv::Find<ActiveTimestampTlv>(aMessage, activeTimestamp));
+    timestamp = (type == Tlv::kActiveTimestamp) ? static_cast<Timestamp *>(&activeTimestamp)
+                                                : static_cast<Timestamp *>(&pendingTimestamp);
 
-    if (GetType() == Dataset::kPending)
-    {
-        Timestamp pendingTimestamp;
-
-        SuccessOrExit(Tlv::Find<PendingTimestampTlv>(aMessage, pendingTimestamp));
-        VerifyOrExit(mLocal.Compare(&pendingTimestamp) > 0);
-    }
-    else
-    {
-        VerifyOrExit(mLocal.Compare(&activeTimestamp) > 0);
-    }
+    VerifyOrExit(mLocal.Compare(timestamp) > 0);
 
     // check channel
     if (Tlv::FindTlv(aMessage, channel) == kErrorNone)
@@ -140,12 +154,9 @@ Error DatasetManager::HandleSet(Coap::Message &aMessage, const Ip6::MessageInfo 
     // check network key
     if (Tlv::Find<NetworkKeyTlv>(aMessage, networkKey) == kErrorNone)
     {
-        NetworkKey localNetworkKey;
-
         hasNetworkKey = true;
-        Get<KeyManager>().GetNetworkKey(localNetworkKey);
 
-        if (networkKey != localNetworkKey)
+        if (networkKey != Get<KeyManager>().GetNetworkKey())
         {
             doesAffectConnectivity = true;
             doesAffectNetworkKey   = true;
@@ -153,7 +164,7 @@ Error DatasetManager::HandleSet(Coap::Message &aMessage, const Ip6::MessageInfo 
     }
 
     // check active timestamp rollback
-    if (GetType() == Dataset::kPending && (!hasNetworkKey || !doesAffectNetworkKey))
+    if (type == Tlv::kPendingTimestamp && (!hasNetworkKey || (networkKey == Get<KeyManager>().GetNetworkKey())))
     {
         // no change to network key, active timestamp must be ahead
         const Timestamp *localActiveTimestamp = Get<ActiveDataset>().GetTimestamp();
@@ -175,7 +186,7 @@ Error DatasetManager::HandleSet(Coap::Message &aMessage, const Ip6::MessageInfo 
     }
 
     // verify an MGMT_ACTIVE_SET.req from a Commissioner does not affect connectivity
-    VerifyOrExit(!isUpdateFromCommissioner || GetType() == Dataset::kPending || !doesAffectConnectivity);
+    VerifyOrExit(!isUpdateFromCommissioner || type == Tlv::kPendingTimestamp || !doesAffectConnectivity);
 
     if (isUpdateFromCommissioner)
     {
@@ -184,7 +195,7 @@ Error DatasetManager::HandleSet(Coap::Message &aMessage, const Ip6::MessageInfo 
         IgnoreError(Get<ActiveDataset>().Read(dataset));
     }
 
-    if (GetType() == Dataset::kPending || !doesAffectConnectivity)
+    if (type == Tlv::kPendingTimestamp || !doesAffectConnectivity)
     {
         offset = aMessage.GetOffset();
 
@@ -287,7 +298,7 @@ Error DatasetManager::DatasetTlv::ReadFromMessage(const Message &aMessage, uint1
     Error error = kErrorNone;
 
     SuccessOrExit(error = aMessage.Read(aOffset, this, sizeof(Tlv)));
-    VerifyOrExit(GetLength() <= Dataset::kMaxValueSize, error = kErrorParse);
+    VerifyOrExit(GetLength() <= kMaxValueSize, error = kErrorParse);
     SuccessOrExit(error = aMessage.Read(aOffset + sizeof(Tlv), mValue, GetLength()));
     VerifyOrExit(Tlv::IsValid(*this), error = kErrorParse);
 
@@ -298,7 +309,7 @@ exit:
 Error ActiveDataset::GenerateLocal(void)
 {
     Error   error = kErrorNone;
-    Dataset dataset;
+    Dataset dataset(GetType());
 
     VerifyOrExit(Get<Mle::MleRouter>().IsAttached(), error = kErrorInvalidState);
     VerifyOrExit(!mLocal.IsTimestampPresent(), error = kErrorAlready);
@@ -307,10 +318,11 @@ Error ActiveDataset::GenerateLocal(void)
 
     if (dataset.GetTlv<ActiveTimestampTlv>() == nullptr)
     {
-        Timestamp timestamp;
-
-        timestamp.Clear();
-        IgnoreError(dataset.SetTlv(Tlv::kActiveTimestamp, timestamp));
+        ActiveTimestampTlv activeTimestampTlv;
+        activeTimestampTlv.Init();
+        activeTimestampTlv.SetSeconds(0);
+        activeTimestampTlv.SetTicks(0);
+        IgnoreError(dataset.SetTlv(activeTimestampTlv));
     }
 
     if (dataset.GetTlv<ChannelTlv>() == nullptr)
@@ -341,10 +353,7 @@ Error ActiveDataset::GenerateLocal(void)
 
     if (dataset.GetTlv<NetworkKeyTlv>() == nullptr)
     {
-        NetworkKey networkKey;
-
-        Get<KeyManager>().GetNetworkKey(networkKey);
-        IgnoreError(dataset.SetTlv(Tlv::kNetworkKey, networkKey));
+        IgnoreError(dataset.SetTlv(Tlv::kNetworkKey, Get<KeyManager>().GetNetworkKey()));
     }
 
     if (dataset.GetTlv<NetworkNameTlv>() == nullptr)
@@ -361,18 +370,18 @@ Error ActiveDataset::GenerateLocal(void)
 
     if (dataset.GetTlv<PskcTlv>() == nullptr)
     {
-        Pskc pskc;
-
         if (Get<KeyManager>().IsPskcSet())
         {
-            Get<KeyManager>().GetPskc(pskc);
+            IgnoreError(dataset.SetTlv(Tlv::kPskc, Get<KeyManager>().GetPskc()));
         }
         else
         {
-            SuccessOrExit(error = pskc.GenerateRandom());
-        }
+            // PSKc has not yet been configured, generate new PSKc at random
+            Pskc pskc;
 
-        IgnoreError(dataset.SetTlv(Tlv::kPskc, pskc));
+            SuccessOrExit(error = pskc.GenerateRandom());
+            IgnoreError(dataset.SetTlv(Tlv::kPskc, pskc));
+        }
     }
 
     if (dataset.GetTlv<SecurityPolicyTlv>() == nullptr)
@@ -448,7 +457,7 @@ exit:
 void PendingDataset::ApplyActiveDataset(const Timestamp &aTimestamp, Coap::Message &aMessage)
 {
     uint16_t offset = aMessage.GetOffset();
-    Dataset  dataset;
+    Dataset  dataset(GetType());
 
     VerifyOrExit(Get<Mle::MleRouter>().IsAttached());
 
@@ -465,7 +474,7 @@ void PendingDataset::ApplyActiveDataset(const Timestamp &aTimestamp, Coap::Messa
     IgnoreError(dataset.SetTlv(Tlv::kDelayTimer, Get<Leader>().GetDelayTimerMinimal()));
 
     // add pending timestamp tlv
-    dataset.SetTimestamp(Dataset::kPending, aTimestamp);
+    dataset.SetTimestamp(aTimestamp);
     IgnoreError(DatasetManager::Save(dataset));
 
     // reset delay timer

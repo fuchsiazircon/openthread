@@ -42,10 +42,6 @@
 #error "OPENTHREAD_CONFIG_TMF_NETDATA_SERVICE_ENABLE is required for OPENTHREAD_CONFIG_SRP_SERVER_ENABLE"
 #endif
 
-#if !OPENTHREAD_CONFIG_NETDATA_PUBLISHER_ENABLE
-#error "OPENTHREAD_CONFIG_NETDATA_PUBLISHER_ENABLE is required for OPENTHREAD_CONFIG_SRP_SERVER_ENABLE"
-#endif
-
 #if !OPENTHREAD_CONFIG_ECDSA_ENABLE
 #error "OPENTHREAD_CONFIG_ECDSA_ENABLE is required for OPENTHREAD_CONFIG_SRP_SERVER_ENABLE"
 #endif
@@ -65,24 +61,8 @@
 #include "net/ip6.hpp"
 #include "net/ip6_address.hpp"
 #include "net/udp6.hpp"
-#include "thread/network_data_publisher.hpp"
-
-struct otSrpServerHost
-{
-};
-
-struct otSrpServerService
-{
-};
 
 namespace ot {
-
-namespace Dns {
-namespace ServiceDiscovery {
-class Server;
-}
-} // namespace Dns
-
 namespace Srp {
 
 /**
@@ -91,15 +71,17 @@ namespace Srp {
  */
 class Server : public InstanceLocator, private NonCopyable
 {
-    friend class NetworkData::Publisher;
+    friend class ot::Notifier;
     friend class UpdateMetadata;
     friend class Service;
     friend class Host;
-    friend class Dns::ServiceDiscovery::Server;
 
 public:
-    static constexpr uint16_t kUdpPortMin = OPENTHREAD_CONFIG_SRP_SERVER_UDP_PORT_MIN; ///< The reserved min port.
-    static constexpr uint16_t kUdpPortMax = OPENTHREAD_CONFIG_SRP_SERVER_UDP_PORT_MAX; ///< The reserved max port.
+    enum : uint16_t
+    {
+        kUdpPortMin = OPENTHREAD_CONFIG_SRP_SERVER_UDP_PORT_MIN, ///< The reserved min SRP Server UDP listening port.
+        kUdpPortMax = OPENTHREAD_CONFIG_SRP_SERVER_UDP_PORT_MAX, ///< The reserved max SRP Server UDP listening port.
+    };
 
     static_assert(kUdpPortMin <= kUdpPortMax, "invalid port range");
 
@@ -109,69 +91,34 @@ public:
      */
     typedef otSrpServerServiceUpdateId ServiceUpdateId;
 
-    /**
-     * This enumeration represents the address mode used by the SRP server.
-     *
-     * Address mode specifies how the address and port number are determined by the SRP server and how this info ins
-     * published in the Thread Network Data.
-     *
-     */
-    enum AddressMode : uint8_t
-    {
-        kAddressModeUnicast = OT_SRP_SERVER_ADDRESS_MODE_UNICAST, ///< Unicast address mode.
-        kAddressModeAnycast = OT_SRP_SERVER_ADDRESS_MODE_ANYCAST, ///< Anycast address mode.
-    };
-
     class Host;
-
-    enum State : uint8_t
-    {
-        kStateDisabled = OT_SRP_SERVER_STATE_DISABLED,
-        kStateRunning  = OT_SRP_SERVER_STATE_RUNNING,
-        kStateStopped  = OT_SRP_SERVER_STATE_STOPPED,
-    };
 
     /**
      * This class implements a server-side SRP service.
      *
      */
-    class Service : public otSrpServerService, public LinkedListEntry<Service>, private NonCopyable
+    class Service : public LinkedListEntry<Service>, private NonCopyable
     {
-        friend class Server;
-        friend class LinkedList<Service>;
         friend class LinkedListEntry<Service>;
+        friend class Server;
 
     public:
         /**
-         * This type represents the flags which indicates which services to include or exclude when searching in (or
-         * iterating over) the list of SRP services.
+         * This method creates a new Service object with given full name.
+         *
+         * @param[in]  aFullName  The full name of the service instance.
+         *
+         * @returns  A pointer to the newly created Service object, nullptr if
+         *           cannot allocate memory for the object.
          *
          */
-        typedef otSrpServerServiceFlags Flags;
+        static Service *New(const char *aFullName);
 
         /**
-         * This `Flags` constant indicates to include base services (not a sub-type).
+         * This method frees the Service object.
          *
          */
-        static constexpr Flags kFlagBaseType = OT_SRP_SERVER_SERVICE_FLAG_BASE_TYPE;
-
-        /**
-         * This `Flags` constant indicates to include sub-type services.
-         *
-         */
-        static constexpr Flags kFlagSubType = OT_SRP_SERVER_SERVICE_FLAG_SUB_TYPE;
-
-        /**
-         * This `Flags` constant indicates to include active (not deleted) services.
-         *
-         */
-        static constexpr Flags kFlagActive = OT_SRP_SERVER_SERVICE_FLAG_ACTIVE;
-
-        /**
-         * This `Flags` constant indicates to include deleted services.
-         *
-         */
-        static constexpr Flags kFlagDeleted = OT_SRP_SERVER_SERVICE_FLAG_DELETED;
+        void Free(void);
 
         /**
          * This method tells if the SRP service has been deleted.
@@ -186,48 +133,12 @@ public:
         bool IsDeleted(void) const { return mIsDeleted; }
 
         /**
-         * This method indicates whether the SRP service is a sub-type.
+         * This method returns the full name of the service.
          *
-         * @retval TRUE    If the service is a sub-type.
-         * @retval FALSE   If the service is not a sub-type.
-         *
-         */
-        bool IsSubType(void) const { return mIsSubType; }
-
-        /**
-         * This method gets the full service instance name of the service.
-         *
-         * @returns  A pointer service instance name (as a null-terminated C string).
+         * @returns  A pointer to the null-terminated service name string.
          *
          */
-        const char *GetInstanceName(void) const { return mDescription.mInstanceName.AsCString(); }
-
-        /**
-         * This method gets the full service name of the service.
-         *
-         * @returns  A pointer service name (as a null-terminated C string).
-         *
-         */
-        const char *GetServiceName(void) const { return mServiceName.AsCString(); }
-
-        /**
-         * This method gets the sub-type label from service name.
-         *
-         * The full service name for a sub-type service follows "<sub-label>._sub.<service-labels>.<domain>.". This
-         * method copies the `<sub-label>` into the @p aLabel buffer.
-         *
-         * The @p aLabel is ensured to always be null-terminated after returning even in case of failure.
-         *
-         * @param[out] aLabel        A pointer to a buffer to copy the sub-type label name.
-         * @param[in]  aMaxSize      Maximum size of @p aLabel buffer.
-         *
-         * @retval kErrorNone         @p aLabel was updated successfully.
-         * @retval kErrorNoBufs       The sub-type label could not fit in @p aLabel buffer (number of chars from label
-         *                            that could fit are copied in @p aLabel ensuring it is null-terminated).
-         * @retval kErrorInvalidArgs  SRP service is not a sub-type.
-         *
-         */
-        Error GetServiceSubTypeLabel(char *aLabel, uint8_t aMaxSize) const;
+        const char *GetFullName(void) const { return mFullName.AsCString(); }
 
         /**
          * This method returns the port of the service instance.
@@ -235,7 +146,7 @@ public:
          * @returns  The port of the service.
          *
          */
-        uint16_t GetPort(void) const { return mDescription.mPort; }
+        uint16_t GetPort(void) const { return mPort; }
 
         /**
          * This method returns the weight of the service instance.
@@ -243,7 +154,7 @@ public:
          * @returns  The weight of the service.
          *
          */
-        uint16_t GetWeight(void) const { return mDescription.mWeight; }
+        uint16_t GetWeight(void) const { return mWeight; }
 
         /**
          * This method returns the priority of the service instance.
@@ -253,7 +164,7 @@ public:
          * @returns  The priority of the service.
          *
          */
-        uint16_t GetPriority(void) const { return mDescription.mPriority; }
+        uint16_t GetPriority(void) const { return mPriority; }
 
         /**
          * This method returns the TXT record data of the service instance.
@@ -261,7 +172,7 @@ public:
          * @returns A pointer to the buffer containing the TXT record data.
          *
          */
-        const uint8_t *GetTxtData(void) const { return mDescription.mTxtData; }
+        const uint8_t *GetTxtData(void) const { return mTxtData; }
 
         /**
          * This method returns the TXT record data length of the service instance.
@@ -269,7 +180,7 @@ public:
          * @return The TXT record data length (number of bytes in buffer returned from `GetTxtData()`).
          *
          */
-        uint16_t GetTxtDataLength(void) const { return mDescription.mTxtLength; }
+        uint16_t GetTxtDataLength(void) const { return mTxtLength; }
 
         /**
          * This method returns the host which the service instance reside on.
@@ -277,7 +188,7 @@ public:
          * @returns  A reference to the host instance.
          *
          */
-        const Host &GetHost(void) const { return mDescription.mHost; }
+        const Host &GetHost(void) const { return *static_cast<const Host *>(mHost); }
 
         /**
          * This method returns the expire time (in milliseconds) of the service.
@@ -296,21 +207,17 @@ public:
         TimeMilli GetKeyExpireTime(void) const;
 
         /**
-         * This method indicates whether this service matches a given service instance name.
+         * This method tells whether this service matches a given full name.
          *
-         * @param[in]  aInstanceName  The service instance name.
+         * @param[in]  aFullName  The full name.
          *
-         * @retval  TRUE   If the service matches the service instance name.
-         * @retval  FALSE  If the service does not match the service instance name.
+         * @returns  TRUE if the service matches the full name, FALSE if doesn't match.
          *
          */
-        bool MatchesInstanceName(const char *aInstanceName) const
-        {
-            return (mDescription.mInstanceName == aInstanceName);
-        }
+        bool Matches(const char *aFullName) const { return (mFullName == aFullName); }
 
         /**
-         * This method tells whether this service matches a given service name.
+         * This method tells whether this service matches a given service name <Service>.<Domain>.
          *
          * @param[in] aServiceName  The full service name to match.
          *
@@ -318,71 +225,55 @@ public:
          * @retval  FALSE  If the service does not match the full service name.
          *
          */
-        bool MatchesServiceName(const char *aServiceName) const { return (mServiceName == aServiceName); }
+        bool MatchesServiceName(const char *aServiceName) const;
 
     private:
-        struct Description : public LinkedListEntry<Description>, private NonCopyable
-        {
-            static Description *New(const char *aInstanceName, Host &aHost);
+        explicit Service(void);
+        Error SetFullName(const char *aFullName) { return mFullName.Set(aFullName); }
+        Error SetTxtDataFromMessage(const Message &aMessage, uint16_t aOffset, uint16_t aLength);
+        void  TakeResourcesFrom(Service &aService);
+        void  ClearResources(void);
 
-            explicit Description(Host &aHost);
-            void        Free(void);
-            const char *GetInstanceName(void) const { return mInstanceName.AsCString(); }
-            bool        Matches(const char *aInstanceName) const { return (mInstanceName == aInstanceName); }
-            void        ClearResources(void);
-            void        TakeResourcesFrom(Description &aDescription);
-            Error       SetTxtDataFromMessage(const Message &aMessage, uint16_t aOffset, uint16_t aLength);
-
-            Description *mNext;
-            HeapString   mInstanceName;
-            Host &       mHost;
-            uint16_t     mPriority;
-            uint16_t     mWeight;
-            uint16_t     mPort;
-            uint16_t     mTxtLength;
-            uint8_t *    mTxtData;
-            uint32_t     mLease;    // The LEASE time in seconds.
-            uint32_t     mKeyLease; // The KEY-LEASE time in seconds.
-            TimeMilli    mTimeLastUpdate;
-        };
-
-        enum Action : uint8_t
-        {
-            kAddNew,
-            kUpdateExisting,
-            kRemoveButRetainName,
-            kFullyRemove,
-            kLeaseExpired,
-            kKeyLeaseExpired,
-        };
-
-        static Service *New(const char *aServiceName, Description &aDescription, bool aIsSubType);
-
-        Service(Description &aDescription, bool aIsSubType);
-
-        void Free(void);
-        bool MatchesFlags(Flags aFlags) const;
-        void Log(Action aAction) const;
-
-        HeapString   mServiceName;
-        Description &mDescription;
-        Service *    mNext;
-        TimeMilli    mTimeLastUpdate;
-        bool         mIsDeleted : 1;
-        bool         mIsSubType : 1;
-        bool         mIsCommitted : 1;
+        HeapString       mFullName;
+        uint16_t         mPriority;
+        uint16_t         mWeight;
+        uint16_t         mPort;
+        uint16_t         mTxtLength;
+        uint8_t *        mTxtData;
+        otSrpServerHost *mHost;
+        Service *        mNext;
+        TimeMilli        mTimeLastUpdate;
+        bool             mIsDeleted;
     };
 
     /**
      * This class implements the Host which registers services on the SRP server.
      *
      */
-    class Host : public otSrpServerHost, public LinkedListEntry<Host>, public InstanceLocator, private NonCopyable
+    class Host : public LinkedListEntry<Host>, public InstanceLocator, private NonCopyable
     {
         friend class LinkedListEntry<Host>;
         friend class Server;
+        friend class UpdateMetadata;
 
     public:
+        /**
+         * This method creates a new Host object.
+         *
+         * @param[in]  aInstance  A reference to the OpenThread instance.
+         *
+         * @returns  A pointer to the newly created Host object, nullptr if
+         *           cannot allocate memory for the object.
+         *
+         */
+        static Host *New(Instance &aInstance);
+
+        /**
+         * This method Frees the Host object.
+         *
+         */
+        void Free(void);
+
         /**
          * This method tells whether the Host object has been deleted.
          *
@@ -458,28 +349,17 @@ public:
         TimeMilli GetKeyExpireTime(void) const;
 
         /**
-         * This method returns the `Service` linked list associated with the host.
+         * This method returns the next service of the host.
          *
-         * @returns The `Service` linked list.
+         * @param[in]  aService  A pointer to current service.
          *
-         */
-        const LinkedList<Service> &GetServices(void) const { return mServices; }
-
-        /**
-         * This method finds the next matching service on the host.
-         *
-         * @param[in] aPrevService   A pointer to the previous service or `nullptr` to start from beginning of the list.
-         * @param[in] aFlags         Flags indicating which services to include (base/sub-type, active/deleted).
-         * @param[in] aServiceName   The service name to match. Set to `nullptr` to accept any name.
-         * @param[in] aInstanceName  The service instance name to match. Set to `nullptr` to accept any name.
-         *
-         * @returns  A pointer to the next matching service or `nullptr` if no matching service could be found.
+         * @returns  A pointer to the next service or NULL if no more services exist.
          *
          */
-        const Service *FindNextService(const Service *aPrevService,
-                                       Service::Flags aFlags        = kFlagsAnyService,
-                                       const char *   aServiceName  = nullptr,
-                                       const char *   aInstanceName = nullptr) const;
+        const Service *GetNextService(const Service *aService) const
+        {
+            return aService ? aService->GetNext() : mServices.GetHead();
+        }
 
         /**
          * This method tells whether the host matches a given full name.
@@ -492,40 +372,36 @@ public:
         bool Matches(const char *aFullName) const { return (mFullName == aFullName); }
 
     private:
-        static constexpr uint16_t kMaxAddressesNum = OPENTHREAD_CONFIG_SRP_SERVER_MAX_ADDRESSES_NUM;
-
-        static Host *New(Instance &aInstance);
+        enum : uint8_t
+        {
+            kMaxAddressesNum = OPENTHREAD_CONFIG_SRP_SERVER_MAX_ADDRESSES_NUM,
+        };
 
         explicit Host(Instance &aInstance);
-        void                        Free(void);
-        Error                       SetFullName(const char *aFullName);
-        void                        SetKey(Dns::Ecdsa256KeyRecord &aKey);
-        void                        SetLease(uint32_t aLease) { mLease = aLease; }
-        void                        SetKeyLease(uint32_t aKeyLease) { mKeyLease = aKeyLease; }
-        LinkedList<Service> &       GetServices(void) { return mServices; }
-        Service *                   AddNewService(const char *aServiceName, const char *aInstanceName, bool aIsSubType);
-        void                        RemoveService(Service *aService, bool aRetainName, bool aNotifyServiceHandler);
-        void                        FreeAllServices(void);
-        void                        FreeUnusedServiceDescriptions(void);
-        void                        ClearResources(void);
-        Error                       MergeServicesAndResourcesFrom(Host &aHost);
-        Error                       AddIp6Address(const Ip6::Address &aIp6Address);
-        Service::Description *      FindServiceDescription(const char *aInstanceName);
-        const Service::Description *FindServiceDescription(const char *aInstanceName) const;
-        Service *                   FindService(const char *aServiceName, const char *aInstanceName);
-        const Service *             FindService(const char *aServiceName, const char *aInstanceName) const;
+        Error    SetFullName(const char *aFullName) { return mFullName.Set(aFullName); }
+        void     SetKey(Dns::Ecdsa256KeyRecord &aKey);
+        void     SetLease(uint32_t aLease) { mLease = aLease; }
+        void     SetKeyLease(uint32_t aKeyLease) { mKeyLease = aKeyLease; }
+        Service *GetNextService(Service *aService) { return aService ? aService->GetNext() : mServices.GetHead(); }
+        Service *AddService(const char *aFullName);
+        void     RemoveService(Service *aService, bool aRetainName, bool aNotifyServiceHandler);
+        void     FreeAllServices(void);
+        void     ClearResources(void);
+        void     CopyResourcesFrom(const Host &aHost);
+        Service *FindService(const char *aFullName);
+        const Service *FindService(const char *aFullName) const;
+        Error          AddIp6Address(const Ip6::Address &aIp6Address);
 
         HeapString   mFullName;
         Ip6::Address mAddresses[kMaxAddressesNum];
         uint8_t      mAddressesNum;
         Host *       mNext;
 
-        Dns::Ecdsa256KeyRecord           mKey;
-        uint32_t                         mLease;    // The LEASE time in seconds.
-        uint32_t                         mKeyLease; // The KEY-LEASE time in seconds.
-        TimeMilli                        mTimeLastUpdate;
-        LinkedList<Service>              mServices;
-        LinkedList<Service::Description> mServiceDescriptions;
+        Dns::Ecdsa256KeyRecord mKey;
+        uint32_t               mLease;    // The LEASE time in seconds.
+        uint32_t               mKeyLease; // The KEY-LEASE time in seconds.
+        TimeMilli              mTimeLastUpdate;
+        LinkedList<Service>    mServices;
     };
 
     /**
@@ -548,36 +424,6 @@ public:
         uint32_t GrantLease(uint32_t aLease) const;
         uint32_t GrantKeyLease(uint32_t aKeyLease) const;
     };
-
-    /**
-     * This constant defines a `Service::Flags` combination accepting any service (base/sub-type, active/deleted).
-     *
-     */
-    static constexpr Service::Flags kFlagsAnyService = OT_SRP_SERVER_FLAGS_ANY_SERVICE;
-
-    /**
-     * This constant defines a `Service::Flags` combination accepting base services only.
-     *
-     */
-    static constexpr Service::Flags kFlagsBaseTypeServiceOnly = OT_SRP_SERVER_FLAGS_BASE_TYPE_SERVICE_ONLY;
-
-    /**
-     * This constant defines a `Service::Flags` combination accepting sub-type services only.
-     *
-     */
-    static constexpr Service::Flags kFlagsSubTypeServiceOnly = OT_SRP_SERVER_FLAGS_SUB_TYPE_SERVICE_ONLY;
-
-    /**
-     * This constant defines a `Service::Flags` combination accepting any active services (not deleted).
-     *
-     */
-    static constexpr Service::Flags kFlagsAnyTypeActiveService = OT_SRP_SERVER_FLAGS_ANY_TYPE_ACTIVE_SERVICE;
-
-    /**
-     * This constant defines a `Service::Flags` combination accepting any deleted services.
-     *
-     */
-    static constexpr Service::Flags kFlagsAnyTypeDeletedService = OT_SRP_SERVER_FLAGS_ANY_TYPE_DELETED_SERVICE;
 
     /**
      * This constructor initializes the SRP server object.
@@ -629,60 +475,12 @@ public:
     Error SetDomain(const char *aDomain);
 
     /**
-     * This method returns the address mode being used by the SRP server.
-     *
-     * @returns The SRP server's address mode.
-     *
-     */
-    AddressMode GetAddressMode(void) const { return mAddressMode; }
-
-    /**
-     * This method sets the address mode to be used by the SRP server.
-     *
-     * @param[in] aMode      The address mode to use.
-     *
-     * @retval kErrorNone           Successfully set the address mode.
-     * @retval kErrorInvalidState   The SRP server is enabled and the address mode cannot be changed.
-     *
-     */
-    Error SetAddressMode(AddressMode aMode);
-
-    /**
-     * This method gets the sequence number used with anycast address mode.
-     *
-     * The sequence number is included in "DNS/SRP Service Anycast Address" entry published in the Network Data.
-     *
-     * @returns The anycast sequence number.
-     *
-     */
-    uint8_t GetAnycastModeSequenceNumber(void) const { return mAnycastSequenceNumber; }
-
-    /**
-     * This method sets the sequence number used with anycast address mode.
-     *
-     * @param[in] aSequenceNumber  The sequence number to use.
-     *
-     * @retval kErrorNone           Successfully set the address mode.
-     * @retval kErrorInvalidState   The SRP server is enabled and the sequence number cannot be changed.
-     *
-     */
-    Error SetAnycastModeSequenceNumber(uint8_t aSequenceNumber);
-
-    /**
      * This method tells whether the SRP server is currently running.
      *
      * @returns  A boolean that indicates whether the server is running.
      *
      */
-    bool IsRunning(void) const { return (mState == kStateRunning); }
-
-    /**
-     * This method tells the state of the SRP server.
-     *
-     * @returns  An enum that represents the state of the server.
-     *
-     */
-    State GetState(void) const { return mState; }
+    bool IsRunning(void) const { return mSocket.IsBound(); }
 
     /**
      * This method enables/disables the SRP server.
@@ -736,18 +534,19 @@ public:
     void HandleServiceUpdateResult(ServiceUpdateId aId, Error aError);
 
 private:
-    static constexpr uint16_t kUdpPayloadSize = Ip6::Ip6::kMaxDatagramLength - sizeof(Ip6::Udp::Header);
+    enum : uint16_t
+    {
+        kUdpPayloadSize = Ip6::Ip6::kMaxDatagramLength - sizeof(Ip6::Udp::Header), // Max UDP payload size
+    };
 
-    static constexpr uint32_t kDefaultMinLease             = 60u * 30;        // 30 min (in seconds).
-    static constexpr uint32_t kDefaultMaxLease             = 3600u * 2;       // 2 hours (in seconds).
-    static constexpr uint32_t kDefaultMinKeyLease          = 3600u * 24;      // 1 day (in seconds).
-    static constexpr uint32_t kDefaultMaxKeyLease          = 3600u * 24 * 14; // 14 days (in seconds).
-    static constexpr uint32_t kDefaultEventsHandlerTimeout = OPENTHREAD_CONFIG_SRP_SERVER_SERVICE_UPDATE_TIMEOUT;
-
-    static constexpr AddressMode kDefaultAddressMode =
-        static_cast<AddressMode>(OPENTHREAD_CONFIG_SRP_SERVER_DEFAULT_ADDDRESS_MODE);
-
-    static constexpr uint16_t kAnycastAddressModePort = 53;
+    enum : uint32_t
+    {
+        kDefaultMinLease             = 60u * 30,        // Default minimum lease time, 30 min (in seconds).
+        kDefaultMaxLease             = 3600u * 2,       // Default maximum lease time, 2 hours (in seconds).
+        kDefaultMinKeyLease          = 3600u * 24,      // Default minimum key-lease time, 1 day (in seconds).
+        kDefaultMaxKeyLease          = 3600u * 24 * 14, // Default maximum key-lease time, 14 days (in seconds).
+        kDefaultEventsHandlerTimeout = OPENTHREAD_CONFIG_SRP_SERVER_SERVICE_UPDATE_TIMEOUT,
+    };
 
     // This class includes metadata for processing a SRP update (register, deregister)
     // and sending DNS response to the client.
@@ -782,18 +581,11 @@ private:
         UpdateMetadata *  mNext;
     };
 
-    void              Start(void);
-    void              Stop(void);
-    void              SelectPort(void);
-    void              PrepareSocket(void);
-    Ip6::Udp::Socket &GetSocket(void);
-
-#if OPENTHREAD_CONFIG_DNSSD_SERVER_ENABLE
-    void  HandleDnssdServerStateChange(void);
-    Error HandleDnssdServerUdpReceive(Message &aMessage, const Ip6::MessageInfo &aMessageInfo);
-#endif
-
-    void HandleNetDataPublisherEvent(NetworkData::Publisher::Event aEvent);
+    void  Start(void);
+    void  Stop(void);
+    void  HandleNotifierEvents(Events aEvents);
+    Error PublishServerData(void);
+    void  UnpublishServerData(void);
 
     ServiceUpdateId AllocateId(void) { return mServiceUpdateId++; }
 
@@ -801,11 +593,10 @@ private:
                           const Dns::UpdateHeader &aDnsHeader,
                           Host &                   aHost,
                           const Ip6::MessageInfo & aMessageInfo);
-    Error ProcessMessage(Message &aMessage, const Ip6::MessageInfo &aMessageInfo);
-    void  ProcessDnsUpdate(Message &                aMessage,
-                           const Ip6::MessageInfo & aMessageInfo,
-                           const Dns::UpdateHeader &aDnsHeader,
-                           uint16_t                 aOffset);
+    void  HandleDnsUpdate(Message &                aMessage,
+                          const Ip6::MessageInfo & aMessageInfo,
+                          const Dns::UpdateHeader &aDnsHeader,
+                          uint16_t                 aOffset);
     Error ProcessUpdateSection(Host &                   aHost,
                                const Message &          aMessage,
                                const Dns::UpdateHeader &aDnsHeader,
@@ -842,9 +633,10 @@ private:
                                                 const Dns::Zone &        aZone,
                                                 uint16_t &               aOffset) const;
 
-    static bool IsValidDeleteAllRecord(const Dns::ResourceRecord &aRecord);
+    static bool    IsValidDeleteAllRecord(const Dns::ResourceRecord &aRecord);
+    const Service *FindService(const char *aFullName) const;
 
-    void        HandleUpdate(const Dns::UpdateHeader &aDnsHeader, Host &aHost, const Ip6::MessageInfo &aMessageInfo);
+    void        HandleUpdate(const Dns::UpdateHeader &aDnsHeader, Host *aHost, const Ip6::MessageInfo &aMessageInfo);
     void        AddHost(Host &aHost);
     void        RemoveHost(Host *aHost, bool aRetainName, bool aNotifyServiceHandler);
     bool        HasNameConflictsWith(Host &aHost) const;
@@ -864,7 +656,6 @@ private:
 
     void                  HandleServiceUpdateResult(UpdateMetadata *aUpdate, Error aError);
     const UpdateMetadata *FindOutstandingUpdate(const Ip6::MessageInfo &aMessageInfo, uint16_t aDnsMessageId);
-    static const char *   AddressModeToString(AddressMode aMode);
 
     Ip6::Udp::Socket                mSocket;
     otSrpServerServiceUpdateHandler mServiceUpdateHandler;
@@ -881,10 +672,7 @@ private:
     LinkedList<UpdateMetadata> mOutstandingUpdates;
 
     ServiceUpdateId mServiceUpdateId;
-    uint16_t        mPort;
-    State           mState;
-    AddressMode     mAddressMode;
-    uint8_t         mAnycastSequenceNumber;
+    bool            mEnabled : 1;
     bool            mHasRegisteredAnyService : 1;
 };
 

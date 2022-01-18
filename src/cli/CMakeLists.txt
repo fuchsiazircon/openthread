@@ -37,13 +37,10 @@ set(COMMON_SOURCES
     cli_coap_secure.cpp
     cli_commissioner.cpp
     cli_dataset.cpp
-    cli_history.cpp
     cli_joiner.cpp
     cli_network_data.cpp
-    cli_output.cpp
     cli_srp_client.cpp
     cli_srp_server.cpp
-    cli_tcp.cpp
     cli_udp.cpp
 )
 
@@ -54,11 +51,3 @@ endif()
 if(OT_MTD)
     include(mtd.cmake)
 endif()
-
-if(OT_RCP)
-    include(radio.cmake)
-endif()
-
-set_property(SOURCE cli_joiner.cpp
-    APPEND PROPERTY COMPILE_DEFINITIONS "PACKAGE_VERSION=\"${OT_PACKAGE_VERSION}\""
-)

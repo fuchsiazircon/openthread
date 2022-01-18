@@ -55,28 +55,35 @@ DatasetLocal::DatasetLocal(Instance &aInstance, Dataset::Type aType)
     , mTimestampPresent(false)
     , mSaved(false)
 {
-    mTimestamp.Clear();
+    mTimestamp.Init();
 }
 
 void DatasetLocal::Clear(void)
 {
     IgnoreError(Get<Settings>().DeleteOperationalDataset(IsActive()));
-    mTimestamp.Clear();
+    mTimestamp.Init();
     mTimestampPresent = false;
     mSaved            = false;
 }
 
 Error DatasetLocal::Restore(Dataset &aDataset)
 {
-    Error error;
+    const Timestamp *timestamp;
+    Error            error;
 
     mTimestampPresent = false;
 
     error = Read(aDataset);
     SuccessOrExit(error);
 
-    mSaved            = true;
-    mTimestampPresent = (aDataset.GetTimestamp(mType, mTimestamp) == kErrorNone);
+    mSaved    = true;
+    timestamp = aDataset.GetTimestamp();
+
+    if (timestamp != nullptr)
+    {
+        mTimestamp        = *timestamp;
+        mTimestampPresent = true;
+    }
 
 exit:
     return error;
@@ -121,7 +128,7 @@ exit:
 
 Error DatasetLocal::Read(Dataset::Info &aDatasetInfo) const
 {
-    Dataset dataset;
+    Dataset dataset(mType);
     Error   error;
 
     aDatasetInfo.Clear();
@@ -135,7 +142,7 @@ exit:
 
 Error DatasetLocal::Read(otOperationalDatasetTlvs &aDataset) const
 {
-    Dataset dataset;
+    Dataset dataset(mType);
     Error   error;
 
     memset(&aDataset, 0, sizeof(aDataset));
@@ -150,7 +157,7 @@ exit:
 Error DatasetLocal::Save(const Dataset::Info &aDatasetInfo)
 {
     Error   error;
-    Dataset dataset;
+    Dataset dataset(mType);
 
     SuccessOrExit(error = dataset.SetFrom(aDatasetInfo));
     SuccessOrExit(error = Save(dataset));
@@ -161,7 +168,7 @@ exit:
 
 Error DatasetLocal::Save(const otOperationalDatasetTlvs &aDataset)
 {
-    Dataset dataset;
+    Dataset dataset(mType);
 
     dataset.SetFrom(aDataset);
 
@@ -170,7 +177,8 @@ Error DatasetLocal::Save(const otOperationalDatasetTlvs &aDataset)
 
 Error DatasetLocal::Save(const Dataset &aDataset)
 {
-    Error error = kErrorNone;
+    const Timestamp *timestamp;
+    Error            error = kErrorNone;
 
     if (aDataset.GetSize() == 0)
     {
@@ -186,8 +194,19 @@ Error DatasetLocal::Save(const Dataset &aDataset)
         otLogInfoMeshCoP("%s dataset set", Dataset::TypeToString(mType));
     }
 
-    mTimestampPresent = (aDataset.GetTimestamp(mType, mTimestamp) == kErrorNone);
-    mUpdateTime       = TimerMilli::GetNow();
+    timestamp = aDataset.GetTimestamp();
+
+    if (timestamp != nullptr)
+    {
+        mTimestamp        = *timestamp;
+        mTimestampPresent = true;
+    }
+    else
+    {
+        mTimestampPresent = false;
+    }
+
+    mUpdateTime = TimerMilli::GetNow();
 
 exit:
     return error;

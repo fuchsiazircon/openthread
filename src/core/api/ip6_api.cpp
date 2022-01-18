@@ -35,7 +35,7 @@
 
 #include <openthread/ip6.h>
 
-#include "common/as_core_type.hpp"
+#include "common/instance.hpp"
 #include "common/locator_getters.hpp"
 #include "common/logging.hpp"
 #if OPENTHREAD_CONFIG_IP6_SLAAC_ENABLE
@@ -47,7 +47,7 @@ using namespace ot;
 otError otIp6SetEnabled(otInstance *aInstance, bool aEnabled)
 {
     Error     error    = kErrorNone;
-    Instance &instance = AsCoreType(aInstance);
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
 #if OPENTHREAD_CONFIG_LINK_RAW_ENABLE
     VerifyOrExit(!instance.Get<Mac::LinkRaw>().IsEnabled(), error = kErrorInvalidState);
@@ -70,77 +70,108 @@ exit:
 
 bool otIp6IsEnabled(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<ThreadNetif>().IsUp();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<ThreadNetif>().IsUp();
 }
 
 const otNetifAddress *otIp6GetUnicastAddresses(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<ThreadNetif>().GetUnicastAddresses().GetHead();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<ThreadNetif>().GetUnicastAddresses();
 }
 
 otError otIp6AddUnicastAddress(otInstance *aInstance, const otNetifAddress *aAddress)
 {
-    return AsCoreType(aInstance).Get<ThreadNetif>().AddExternalUnicastAddress(AsCoreType(aAddress));
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<ThreadNetif>().AddExternalUnicastAddress(
+        *static_cast<const Ip6::NetifUnicastAddress *>(aAddress));
 }
 
 otError otIp6RemoveUnicastAddress(otInstance *aInstance, const otIp6Address *aAddress)
 {
-    return AsCoreType(aInstance).Get<ThreadNetif>().RemoveExternalUnicastAddress(AsCoreType(aAddress));
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<ThreadNetif>().RemoveExternalUnicastAddress(*static_cast<const Ip6::Address *>(aAddress));
 }
 
 const otNetifMulticastAddress *otIp6GetMulticastAddresses(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<ThreadNetif>().GetMulticastAddresses().GetHead();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<ThreadNetif>().GetMulticastAddresses();
 }
 
 otError otIp6SubscribeMulticastAddress(otInstance *aInstance, const otIp6Address *aAddress)
 {
-    return AsCoreType(aInstance).Get<ThreadNetif>().SubscribeExternalMulticast(AsCoreType(aAddress));
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<ThreadNetif>().SubscribeExternalMulticast(*static_cast<const Ip6::Address *>(aAddress));
 }
 
 otError otIp6UnsubscribeMulticastAddress(otInstance *aInstance, const otIp6Address *aAddress)
 {
-    return AsCoreType(aInstance).Get<ThreadNetif>().UnsubscribeExternalMulticast(AsCoreType(aAddress));
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<ThreadNetif>().UnsubscribeExternalMulticast(*static_cast<const Ip6::Address *>(aAddress));
 }
 
 bool otIp6IsMulticastPromiscuousEnabled(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<ThreadNetif>().IsMulticastPromiscuousEnabled();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<ThreadNetif>().IsMulticastPromiscuousEnabled();
 }
 
 void otIp6SetMulticastPromiscuousEnabled(otInstance *aInstance, bool aEnabled)
 {
-    AsCoreType(aInstance).Get<ThreadNetif>().SetMulticastPromiscuous(aEnabled);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<ThreadNetif>().SetMulticastPromiscuous(aEnabled);
 }
 
 void otIp6SetReceiveCallback(otInstance *aInstance, otIp6ReceiveCallback aCallback, void *aCallbackContext)
 {
-    AsCoreType(aInstance).Get<Ip6::Ip6>().SetReceiveDatagramCallback(aCallback, aCallbackContext);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Ip6::Ip6>().SetReceiveDatagramCallback(aCallback, aCallbackContext);
 }
 
 void otIp6SetAddressCallback(otInstance *aInstance, otIp6AddressCallback aCallback, void *aCallbackContext)
 {
-    AsCoreType(aInstance).Get<ThreadNetif>().SetAddressCallback(aCallback, aCallbackContext);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<ThreadNetif>().SetAddressCallback(aCallback, aCallbackContext);
 }
 
 bool otIp6IsReceiveFilterEnabled(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Ip6::Ip6>().IsReceiveIp6FilterEnabled();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Ip6::Ip6>().IsReceiveIp6FilterEnabled();
 }
 
 void otIp6SetReceiveFilterEnabled(otInstance *aInstance, bool aEnabled)
 {
-    AsCoreType(aInstance).Get<Ip6::Ip6>().SetReceiveIp6FilterEnabled(aEnabled);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Ip6::Ip6>().SetReceiveIp6FilterEnabled(aEnabled);
 }
 
 otError otIp6Send(otInstance *aInstance, otMessage *aMessage)
 {
-    return AsCoreType(aInstance).Get<Ip6::Ip6>().SendRaw(AsCoreType(aMessage));
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Ip6::Ip6>().SendRaw(*static_cast<Message *>(aMessage));
 }
 
 otMessage *otIp6NewMessage(otInstance *aInstance, const otMessageSettings *aSettings)
 {
-    return AsCoreType(aInstance).Get<Ip6::Ip6>().NewMessage(0, Message::Settings::From(aSettings));
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Ip6::Ip6>().NewMessage(0, Message::Settings(aSettings));
 }
 
 otMessage *otIp6NewMessageFromBuffer(otInstance *             aInstance,
@@ -148,79 +179,93 @@ otMessage *otIp6NewMessageFromBuffer(otInstance *             aInstance,
                                      uint16_t                 aDataLength,
                                      const otMessageSettings *aSettings)
 {
-    return (aSettings != nullptr)
-               ? AsCoreType(aInstance).Get<Ip6::Ip6>().NewMessage(aData, aDataLength, AsCoreType(aSettings))
-               : AsCoreType(aInstance).Get<Ip6::Ip6>().NewMessage(aData, aDataLength);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+    Message * message;
+
+    if (aSettings != nullptr)
+    {
+        message = instance.Get<Ip6::Ip6>().NewMessage(aData, aDataLength, Message::Settings(aSettings));
+    }
+    else
+    {
+        message = instance.Get<Ip6::Ip6>().NewMessage(aData, aDataLength);
+    }
+
+    return message;
 }
 
 otError otIp6AddUnsecurePort(otInstance *aInstance, uint16_t aPort)
 {
-    return AsCoreType(aInstance).Get<Ip6::Filter>().AddUnsecurePort(aPort);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Ip6::Filter>().AddUnsecurePort(aPort);
 }
 
 otError otIp6RemoveUnsecurePort(otInstance *aInstance, uint16_t aPort)
 {
-    return AsCoreType(aInstance).Get<Ip6::Filter>().RemoveUnsecurePort(aPort);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Ip6::Filter>().RemoveUnsecurePort(aPort);
 }
 
 void otIp6RemoveAllUnsecurePorts(otInstance *aInstance)
 {
-    AsCoreType(aInstance).Get<Ip6::Filter>().RemoveAllUnsecurePorts();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Ip6::Filter>().RemoveAllUnsecurePorts();
 }
 
 const uint16_t *otIp6GetUnsecurePorts(otInstance *aInstance, uint8_t *aNumEntries)
 {
-    return AsCoreType(aInstance).Get<Ip6::Filter>().GetUnsecurePorts(*aNumEntries);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Ip6::Filter>().GetUnsecurePorts(*aNumEntries);
 }
 
 bool otIp6IsAddressEqual(const otIp6Address *aFirst, const otIp6Address *aSecond)
 {
-    return AsCoreType(aFirst) == AsCoreType(aSecond);
-}
-
-bool otIp6ArePrefixesEqual(const otIp6Prefix *aFirst, const otIp6Prefix *aSecond)
-{
-    return AsCoreType(aFirst) == AsCoreType(aSecond);
+    return *static_cast<const Ip6::Address *>(aFirst) == *static_cast<const Ip6::Address *>(aSecond);
 }
 
 otError otIp6AddressFromString(const char *aString, otIp6Address *aAddress)
 {
-    return AsCoreType(aAddress).FromString(aString);
+    return static_cast<Ip6::Address *>(aAddress)->FromString(aString);
 }
 
 void otIp6AddressToString(const otIp6Address *aAddress, char *aBuffer, uint16_t aSize)
 {
-    AsCoreType(aAddress).ToString(aBuffer, aSize);
+    static_cast<const Ip6::Address *>(aAddress)->ToString(aBuffer, aSize);
 }
 
 void otIp6SockAddrToString(const otSockAddr *aSockAddr, char *aBuffer, uint16_t aSize)
 {
-    AsCoreType(aSockAddr).ToString(aBuffer, aSize);
+    static_cast<const Ip6::SockAddr *>(aSockAddr)->ToString(aBuffer, aSize);
 }
 
 void otIp6PrefixToString(const otIp6Prefix *aPrefix, char *aBuffer, uint16_t aSize)
 {
-    AsCoreType(aPrefix).ToString(aBuffer, aSize);
+    static_cast<const Ip6::Prefix *>(aPrefix)->ToString(aBuffer, aSize);
 }
 
 uint8_t otIp6PrefixMatch(const otIp6Address *aFirst, const otIp6Address *aSecond)
 {
     OT_ASSERT(aFirst != nullptr && aSecond != nullptr);
 
-    return AsCoreType(aFirst).PrefixMatch(AsCoreType(aSecond));
+    return static_cast<const Ip6::Address *>(aFirst)->PrefixMatch(*static_cast<const Ip6::Address *>(aSecond));
 }
 
 bool otIp6IsAddressUnspecified(const otIp6Address *aAddress)
 {
-    return AsCoreType(aAddress).IsUnspecified();
+    return static_cast<const Ip6::Address *>(aAddress)->IsUnspecified();
 }
 
 otError otIp6SelectSourceAddress(otInstance *aInstance, otMessageInfo *aMessageInfo)
 {
-    Error                             error = kErrorNone;
-    const Ip6::Netif::UnicastAddress *netifAddr;
+    Error                           error    = kErrorNone;
+    Instance &                      instance = *static_cast<Instance *>(aInstance);
+    const Ip6::NetifUnicastAddress *netifAddr;
 
-    netifAddr = AsCoreType(aInstance).Get<Ip6::Ip6>().SelectSourceAddress(AsCoreType(aMessageInfo));
+    netifAddr = instance.Get<Ip6::Ip6>().SelectSourceAddress(*static_cast<Ip6::MessageInfo *>(aMessageInfo));
     VerifyOrExit(netifAddr != nullptr, error = kErrorNotFound);
     aMessageInfo->mSockAddr = netifAddr->GetAddress();
 
@@ -236,8 +281,10 @@ otError otIp6RegisterMulticastListeners(otInstance *                            
                                         otIp6RegisterMulticastListenersCallback aCallback,
                                         void *                                  aContext)
 {
-    return AsCoreType(aInstance).Get<MlrManager>().RegisterMulticastListeners(aAddresses, aAddressNum, aTimeout,
-                                                                              aCallback, aContext);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<MlrManager>().RegisterMulticastListeners(aAddresses, aAddressNum, aTimeout, aCallback,
+                                                                 aContext);
 }
 #endif
 
@@ -245,12 +292,12 @@ otError otIp6RegisterMulticastListeners(otInstance *                            
 
 bool otIp6IsSlaacEnabled(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<Utils::Slaac>().IsEnabled();
+    return static_cast<Instance *>(aInstance)->Get<Utils::Slaac>().IsEnabled();
 }
 
 void otIp6SetSlaacEnabled(otInstance *aInstance, bool aEnabled)
 {
-    Instance &instance = AsCoreType(aInstance);
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
     if (aEnabled)
     {
@@ -264,7 +311,9 @@ void otIp6SetSlaacEnabled(otInstance *aInstance, bool aEnabled)
 
 void otIp6SetSlaacPrefixFilter(otInstance *aInstance, otIp6SlaacPrefixFilter aFilter)
 {
-    AsCoreType(aInstance).Get<Utils::Slaac>().SetFilter(aFilter);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<Utils::Slaac>().SetFilter(aFilter);
 }
 
 #endif // OPENTHREAD_CONFIG_IP6_SLAAC_ENABLE
@@ -273,12 +322,9 @@ void otIp6SetSlaacPrefixFilter(otInstance *aInstance, otIp6SlaacPrefixFilter aFi
 
 otError otIp6SetMeshLocalIid(otInstance *aInstance, const otIp6InterfaceIdentifier *aIid)
 {
-    return AsCoreType(aInstance).Get<Mle::MleRouter>().SetMeshLocalIid(AsCoreType(aIid));
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<Mle::MleRouter>().SetMeshLocalIid(static_cast<const Ip6::InterfaceIdentifier &>(*aIid));
 }
 
 #endif
-
-const char *otIp6ProtoToString(uint8_t aIpProto)
-{
-    return Ip6::Ip6::IpProtoToString(aIpProto);
-}

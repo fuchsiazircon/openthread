@@ -64,13 +64,15 @@ namespace Ecdsa {
 class P256
 {
 public:
-    static constexpr uint16_t kFieldBitLength = 256; ///< Prime field bit length used by the P-256 curve.
+    enum : uint16_t
+    {
+        kFieldBitLength = 256, ///< Prime field bit length used by the P-256 curve.
+    };
 
-    /**
-     * Max bytes in binary representation of an MPI (multi-precision int).
-     *
-     */
-    static constexpr uint8_t kMpiSize = kFieldBitLength / 8;
+    enum : uint8_t
+    {
+        kMpiSize = kFieldBitLength / 8, ///< Max bytes in binary representation of an MPI (multi-precision int).
+    };
 
     class PublicKey;
     class KeyPair;
@@ -89,7 +91,10 @@ public:
         friend class PublicKey;
 
     public:
-        static constexpr uint8_t kSize = 2 * kMpiSize; ///< Signature size in bytes (two times the curve MPI size).
+        enum : uint8_t
+        {
+            kSize = 2 * kMpiSize, ///< Size of the signature in bytes (two times the curve MPI size).
+        };
 
         /**
          * This method returns the signature as a byte array.
@@ -123,11 +128,10 @@ public:
     class KeyPair
     {
     public:
-        /**
-         * Max buffer size (in bytes) for representing the key-pair in DER format.
-         *
-         */
-        static constexpr uint8_t kMaxDerSize = 125;
+        enum : uint8_t
+        {
+            kMaxDerSize = 125, ///< Max buffer size (in bytes) for representing the key-pair in DER format.
+        };
 
         /**
          * This constructor initializes a `KeyPair` as empty (no key).
@@ -233,7 +237,10 @@ public:
         friend class KeyPair;
 
     public:
-        static constexpr uint8_t kSize = kMpiSize * 2; ///< Size of the public key in bytes.
+        enum
+        {
+            kSize = kMpiSize * 2, ///< Size of the public key in bytes.
+        };
 
         /**
          * This method gets the pointer to the buffer containing the public key (as an uncompressed curve point).

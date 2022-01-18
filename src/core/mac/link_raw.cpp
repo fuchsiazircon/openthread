@@ -62,21 +62,6 @@ LinkRaw::LinkRaw(Instance &aInstance)
     , mSubMac(aInstance.Get<SubMac>())
 #endif
 {
-    Init();
-}
-
-void LinkRaw::Init(void)
-{
-    mEnergyScanDoneCallback = nullptr;
-    mTransmitDoneCallback   = nullptr;
-    mReceiveDoneCallback    = nullptr;
-
-    mReceiveChannel      = OPENTHREAD_CONFIG_DEFAULT_CHANNEL;
-    mPanId               = kPanIdBroadcast;
-    mReceiveDoneCallback = nullptr;
-#if OPENTHREAD_RADIO
-    mSubMac.Init();
-#endif
 }
 
 Error LinkRaw::SetReceiveDone(otLinkRawReceiveDone aCallback)
@@ -240,18 +225,10 @@ Error LinkRaw::SetMacKey(uint8_t    aKeyIdMode,
                          const Key &aCurrKey,
                          const Key &aNextKey)
 {
-    Error       error = kErrorNone;
-    KeyMaterial prevKey;
-    KeyMaterial currKey;
-    KeyMaterial nextKey;
+    Error error = kErrorNone;
 
     VerifyOrExit(IsEnabled(), error = kErrorInvalidState);
-
-    prevKey.SetFrom(aPrevKey);
-    currKey.SetFrom(aCurrKey);
-    nextKey.SetFrom(aNextKey);
-
-    mSubMac.SetMacKey(aKeyIdMode, aKeyId, prevKey, currKey, nextKey);
+    mSubMac.SetMacKey(aKeyIdMode, aKeyId, aPrevKey, aCurrKey, aNextKey);
 
 exit:
     return error;

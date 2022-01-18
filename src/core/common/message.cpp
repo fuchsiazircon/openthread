@@ -53,9 +53,6 @@
 
 namespace ot {
 
-//---------------------------------------------------------------------------------------------------------------------
-// MessagePool
-
 MessagePool::MessagePool(Instance &aInstance)
     : InstanceLocator(aInstance)
 #if !OPENTHREAD_CONFIG_PLATFORM_MESSAGE_MANAGEMENT && !OPENTHREAD_CONFIG_MESSAGE_USE_HEAP_ENABLE
@@ -190,31 +187,25 @@ uint16_t MessagePool::GetTotalBufferCount(void) const
 #endif
 }
 
-//---------------------------------------------------------------------------------------------------------------------
-// Message::Settings
-
-const otMessageSettings Message::Settings::kDefault = {kWithLinkSecurity, kPriorityNormal};
+const Message::Settings Message::Settings::kDefault(Message::kWithLinkSecurity, Message::kPriorityNormal);
 
 Message::Settings::Settings(LinkSecurityMode aSecurityMode, Priority aPriority)
+    : mLinkSecurityEnabled(aSecurityMode == kWithLinkSecurity)
+    , mPriority(aPriority)
 {
-    mLinkSecurityEnabled = aSecurityMode;
-    mPriority            = aPriority;
 }
 
-const Message::Settings &Message::Settings::From(const otMessageSettings *aSettings)
+Message::Settings::Settings(const otMessageSettings *aSettings)
+    : mLinkSecurityEnabled((aSettings != nullptr) ? aSettings->mLinkSecurityEnabled : true)
+    , mPriority((aSettings != nullptr) ? static_cast<Priority>(aSettings->mPriority) : kPriorityNormal)
 {
-    return (aSettings == nullptr) ? GetDefault() : *static_cast<const Settings *>(aSettings);
 }
-
-//---------------------------------------------------------------------------------------------------------------------
-// Message
 
 Error Message::ResizeMessage(uint16_t aLength)
 {
-    // This method adds or frees message buffers to meet the
-    // requested length.
+    Error error = kErrorNone;
 
-    Error    error     = kErrorNone;
+    // add buffers
     Buffer * curBuffer = this;
     Buffer * lastBuffer;
     uint16_t curLength = kHeadBufferDataSize;
@@ -231,6 +222,7 @@ Error Message::ResizeMessage(uint16_t aLength)
         curLength += kBufferDataSize;
     }
 
+    // remove buffers
     lastBuffer = curBuffer;
     curBuffer  = curBuffer->GetNextBuffer();
     lastBuffer->SetNextBuffer(nullptr);
@@ -280,7 +272,7 @@ Error Message::SetLength(uint16_t aLength)
     SuccessOrExit(error = ResizeMessage(totalLengthRequest));
     GetMetadata().mLength = aLength;
 
-    // Correct the offset in case shorter length is set.
+    // Correct offset in case shorter length is set.
     if (GetOffset() > aLength)
     {
         SetOffset(aLength);
@@ -341,19 +333,18 @@ bool Message::IsSubTypeMle(void) const
 
 Error Message::SetPriority(Priority aPriority)
 {
-    Error          error    = kErrorNone;
-    uint8_t        priority = static_cast<uint8_t>(aPriority);
-    PriorityQueue *priorityQueue;
+    Error          error         = kErrorNone;
+    uint8_t        priority      = static_cast<uint8_t>(aPriority);
+    PriorityQueue *priorityQueue = nullptr;
 
     VerifyOrExit(priority < kNumPriorities, error = kErrorInvalidArgs);
 
     VerifyOrExit(IsInAQueue(), GetMetadata().mPriority = priority);
     VerifyOrExit(GetMetadata().mPriority != priority);
 
-    priorityQueue = GetPriorityQueue();
-
-    if (priorityQueue != nullptr)
+    if (GetMetadata().mInPriorityQ)
     {
+        priorityQueue = GetMetadata().mQueue.mPriority;
         priorityQueue->Dequeue(*this);
     }
 
@@ -410,7 +401,7 @@ Error Message::AppendBytesFromMessage(const Message &aMessage, uint16_t aOffset,
 
     while (chunk.GetLength() > 0)
     {
-        WriteBytes(writeOffset, chunk.GetBytes(), chunk.GetLength());
+        WriteBytes(writeOffset, chunk.GetData(), chunk.GetLength());
         writeOffset += chunk.GetLength();
         aMessage.GetNextChunk(aLength, chunk);
     }
@@ -475,12 +466,12 @@ void Message::GetFirstChunk(uint16_t aOffset, uint16_t &aLength, Chunk &aChunk) 
 {
     // This method gets the first message chunk (contiguous data
     // buffer) corresponding to a given offset and length. On exit
-    // `aChunk` is updated such that `aChunk.GetBytes()` gives the
+    // `aChunk` is updated such that `aChunk.GetData()` gives the
     // pointer to the start of chunk and `aChunk.GetLength()` gives
     // its length. The `aLength` is also decreased by the chunk
     // length.
 
-    VerifyOrExit(aOffset < GetLength(), aChunk.SetLength(0));
+    VerifyOrExit(aOffset < GetLength(), aChunk.mLength = 0);
 
     if (aOffset + aLength >= GetLength())
     {
@@ -489,13 +480,14 @@ void Message::GetFirstChunk(uint16_t aOffset, uint16_t &aLength, Chunk &aChunk) 
 
     aOffset += GetReserved();
 
-    aChunk.SetBuffer(this);
+    aChunk.mBuffer = this;
 
     // Special case for the first buffer
 
     if (aOffset < kHeadBufferDataSize)
     {
-        aChunk.Init(GetFirstData() + aOffset, kHeadBufferDataSize - aOffset);
+        aChunk.mData   = GetFirstData() + aOffset;
+        aChunk.mLength = kHeadBufferDataSize - aOffset;
         ExitNow();
     }
 
@@ -505,13 +497,13 @@ void Message::GetFirstChunk(uint16_t aOffset, uint16_t &aLength, Chunk &aChunk) 
 
     while (true)
     {
-        aChunk.SetBuffer(aChunk.GetBuffer()->GetNextBuffer());
-
-        OT_ASSERT(aChunk.GetBuffer() != nullptr);
+        aChunk.mBuffer = aChunk.mBuffer->GetNextBuffer();
+        OT_ASSERT(aChunk.mBuffer != nullptr);
 
         if (aOffset < kBufferDataSize)
         {
-            aChunk.Init(aChunk.GetBuffer()->GetData() + aOffset, kBufferDataSize - aOffset);
+            aChunk.mData   = aChunk.mBuffer->GetData() + aOffset;
+            aChunk.mLength = kBufferDataSize - aOffset;
             ExitNow();
         }
 
@@ -519,12 +511,12 @@ void Message::GetFirstChunk(uint16_t aOffset, uint16_t &aLength, Chunk &aChunk) 
     }
 
 exit:
-    if (aChunk.GetLength() > aLength)
+    if (aChunk.mLength > aLength)
     {
-        aChunk.SetLength(aLength);
+        aChunk.mLength = aLength;
     }
 
-    aLength -= aChunk.GetLength();
+    aLength -= aChunk.mLength;
 }
 
 void Message::GetNextChunk(uint16_t &aLength, Chunk &aChunk) const
@@ -535,20 +527,20 @@ void Message::GetNextChunk(uint16_t &aLength, Chunk &aChunk) const
     // is decreased by the chunk length. If there is no more
     // chunk, `aChunk.GetLength()` would be zero.
 
-    VerifyOrExit(aLength > 0, aChunk.SetLength(0));
+    VerifyOrExit(aLength > 0, aChunk.mLength = 0);
 
-    aChunk.SetBuffer(aChunk.GetBuffer()->GetNextBuffer());
+    aChunk.mBuffer = aChunk.mBuffer->GetNextBuffer();
+    OT_ASSERT(aChunk.mBuffer != nullptr);
 
-    OT_ASSERT(aChunk.GetBuffer() != nullptr);
+    aChunk.mData   = aChunk.mBuffer->GetData();
+    aChunk.mLength = kBufferDataSize;
 
-    aChunk.Init(aChunk.GetBuffer()->GetData(), kBufferDataSize);
-
-    if (aChunk.GetLength() > aLength)
+    if (aChunk.mLength > aLength)
     {
-        aChunk.SetLength(aLength);
+        aChunk.mLength = aLength;
     }
 
-    aLength -= aChunk.GetLength();
+    aLength -= aChunk.mLength;
 
 exit:
     return;
@@ -563,7 +555,7 @@ uint16_t Message::ReadBytes(uint16_t aOffset, void *aBuf, uint16_t aLength) cons
 
     while (chunk.GetLength() > 0)
     {
-        chunk.CopyBytesTo(bufPtr);
+        memcpy(bufPtr, chunk.GetData(), chunk.GetLength());
         bufPtr += chunk.GetLength();
         GetNextChunk(aLength, chunk);
     }
@@ -586,7 +578,7 @@ bool Message::CompareBytes(uint16_t aOffset, const void *aBuf, uint16_t aLength)
 
     while (chunk.GetLength() > 0)
     {
-        VerifyOrExit(chunk.MatchesBytesIn(bufPtr));
+        VerifyOrExit(memcmp(bufPtr, chunk.GetData(), chunk.GetLength()) == 0);
         bufPtr += chunk.GetLength();
         bytesToCompare -= chunk.GetLength();
         GetNextChunk(aLength, chunk);
@@ -608,7 +600,7 @@ bool Message::CompareBytes(uint16_t       aOffset,
 
     while (chunk.GetLength() > 0)
     {
-        VerifyOrExit(aOtherMessage.CompareBytes(aOtherOffset, chunk.GetBytes(), chunk.GetLength()));
+        VerifyOrExit(aOtherMessage.CompareBytes(aOtherOffset, chunk.GetData(), chunk.GetLength()));
         aOtherOffset += chunk.GetLength();
         bytesToCompare -= chunk.GetLength();
         GetNextChunk(aLength, chunk);
@@ -621,7 +613,7 @@ exit:
 void Message::WriteBytes(uint16_t aOffset, const void *aBuf, uint16_t aLength)
 {
     const uint8_t *bufPtr = reinterpret_cast<const uint8_t *>(aBuf);
-    MutableChunk   chunk;
+    WritableChunk  chunk;
 
     OT_ASSERT(aOffset + aLength <= GetLength());
 
@@ -629,7 +621,7 @@ void Message::WriteBytes(uint16_t aOffset, const void *aBuf, uint16_t aLength)
 
     while (chunk.GetLength() > 0)
     {
-        memmove(chunk.GetBytes(), bufPtr, chunk.GetLength());
+        memmove(chunk.GetData(), bufPtr, chunk.GetLength());
         bufPtr += chunk.GetLength();
         GetNextChunk(aLength, chunk);
     }
@@ -651,7 +643,7 @@ uint16_t Message::CopyTo(uint16_t aSourceOffset, uint16_t aDestinationOffset, ui
 
     while (chunk.GetLength() > 0)
     {
-        aMessage.WriteBytes(aDestinationOffset, chunk.GetBytes(), chunk.GetLength());
+        aMessage.WriteBytes(aDestinationOffset, chunk.GetData(), chunk.GetLength());
         aDestinationOffset += chunk.GetLength();
         bytesCopied += chunk.GetLength();
         GetNextChunk(aLength, chunk);
@@ -734,18 +726,15 @@ bool Message::IsTimeSync(void) const
 
 void Message::SetMessageQueue(MessageQueue *aMessageQueue)
 {
-    GetMetadata().mQueue       = aMessageQueue;
-    GetMetadata().mInPriorityQ = false;
+    GetMetadata().mQueue.mMessage = aMessageQueue;
+    GetMetadata().mInPriorityQ    = false;
 }
 
 void Message::SetPriorityQueue(PriorityQueue *aPriorityQueue)
 {
-    GetMetadata().mQueue       = aPriorityQueue;
-    GetMetadata().mInPriorityQ = true;
+    GetMetadata().mQueue.mPriority = aPriorityQueue;
+    GetMetadata().mInPriorityQ     = true;
 }
-
-//---------------------------------------------------------------------------------------------------------------------
-// MessageQueue
 
 MessageQueue::MessageQueue(void)
 {
@@ -812,22 +801,6 @@ void MessageQueue::Dequeue(Message &aMessage)
     aMessage.SetMessageQueue(nullptr);
 }
 
-void MessageQueue::DequeueAndFree(Message &aMessage)
-{
-    Dequeue(aMessage);
-    aMessage.Free();
-}
-
-void MessageQueue::DequeueAndFreeAll(void)
-{
-    Message *message;
-
-    while ((message = GetHead()) != nullptr)
-    {
-        DequeueAndFree(*message);
-    }
-}
-
 void MessageQueue::GetInfo(uint16_t &aMessageCount, uint16_t &aBufferCount) const
 {
     aMessageCount = 0;
@@ -840,9 +813,6 @@ void MessageQueue::GetInfo(uint16_t &aMessageCount, uint16_t &aBufferCount) cons
     }
 }
 
-//---------------------------------------------------------------------------------------------------------------------
-// PriorityQueue
-
 PriorityQueue::PriorityQueue(void)
 {
     for (Message *&tail : mTails)
@@ -853,10 +823,6 @@ PriorityQueue::PriorityQueue(void)
 
 Message *PriorityQueue::FindFirstNonNullTail(Message::Priority aStartPriorityLevel) const
 {
-    // Find the first non-nullptr tail starting from the given priority
-    // level and moving forward (wrapping from priority value
-    // `kNumPriorities` -1 back to 0).
-
     Message *tail = nullptr;
     uint8_t  priority;
 
@@ -971,23 +937,7 @@ void PriorityQueue::Dequeue(Message &aMessage)
     aMessage.Next()         = nullptr;
     aMessage.Prev()         = nullptr;
 
-    aMessage.SetPriorityQueue(nullptr);
-}
-
-void PriorityQueue::DequeueAndFree(Message &aMessage)
-{
-    Dequeue(aMessage);
-    aMessage.Free();
-}
-
-void PriorityQueue::DequeueAndFreeAll(void)
-{
-    Message *message;
-
-    while ((message = GetHead()) != nullptr)
-    {
-        DequeueAndFree(*message);
-    }
+    aMessage.SetMessageQueue(nullptr);
 }
 
 void PriorityQueue::GetInfo(uint16_t &aMessageCount, uint16_t &aBufferCount) const

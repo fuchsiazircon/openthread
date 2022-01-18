@@ -60,7 +60,7 @@ DuaManager::DuaManager(Instance &aInstance)
     , mLastRegistrationTime(0)
 #endif
 #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_TMF_PROXY_DUA_ENABLE
-    , mChildIndexDuaRegistering(Mle::kMaxChildren)
+    , mChildIndexDuaRegistering(0)
 #endif
 {
     mDelay.mValue = 0;
@@ -474,16 +474,17 @@ void DuaManager::PerformNextRegistration(void)
         const Ip6::Address *duaPtr = nullptr;
         Child *             child  = nullptr;
 
-        OT_ASSERT(mChildIndexDuaRegistering == Mle::kMaxChildren);
-
-        for (Child &iter : Get<ChildTable>().Iterate(Child::kInStateValid))
+        if (!mChildDuaMask.Get(mChildIndexDuaRegistering))
         {
-            uint16_t childIndex = Get<ChildTable>().GetChildIndex(iter);
-
-            if (mChildDuaMask.Get(childIndex) && !mChildDuaRegisteredMask.Get(childIndex))
+            for (Child &iter : Get<ChildTable>().Iterate(Child::kInStateValid))
             {
-                mChildIndexDuaRegistering = childIndex;
-                break;
+                uint16_t childIndex = Get<ChildTable>().GetChildIndex(iter);
+
+                if (mChildDuaMask.Get(childIndex) && !mChildDuaRegisteredMask.Get(childIndex))
+                {
+                    mChildIndexDuaRegistering = childIndex;
+                    break;
+                }
             }
         }
 
@@ -549,9 +550,6 @@ void DuaManager::HandleDuaResponse(Coap::Message *aMessage, const Ip6::MessageIn
     Error error;
 
     mIsDuaPending = false;
-#if OPENTHREAD_FTD && OPENTHREAD_CONFIG_TMF_PROXY_DUA_ENABLE
-    mChildIndexDuaRegistering = Mle::kMaxChildren;
-#endif
 
     if (aResult == kErrorResponseTimeout)
     {
@@ -613,8 +611,6 @@ Error DuaManager::ProcessDuaResponse(Coap::Message &aMessage)
         SuccessOrExit(error = Tlv::Find<ThreadTargetTlv>(aMessage, target));
     }
 
-    VerifyOrExit(Get<BackboneRouter::Leader>().IsDomainUnicast(target), error = kErrorDrop);
-
 #if OPENTHREAD_CONFIG_DUA_ENABLE
     if (Get<ThreadNetif>().HasUnicastAddress(target))
     {
@@ -649,41 +645,27 @@ Error DuaManager::ProcessDuaResponse(Coap::Message &aMessage)
 #endif
 #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_TMF_PROXY_DUA_ENABLE
     {
-        Child *  child = nullptr;
-        uint16_t childIndex;
-
-        for (Child &iter : Get<ChildTable>().Iterate(Child::kInStateValid))
-        {
-            if (iter.HasIp6Address(target))
-            {
-                child = &iter;
-                break;
-            }
-        }
+        Child *child = Get<ChildTable>().GetChildAtIndex(mChildIndexDuaRegistering);
 
         VerifyOrExit(child != nullptr, error = kErrorNotFound);
-
-        childIndex = Get<ChildTable>().GetChildIndex(*child);
+        VerifyOrExit(child->HasIp6Address(target), error = kErrorNotFound);
 
         switch (status)
         {
         case ThreadStatusTlv::kDuaSuccess:
             // Mark as Registered
-            if (mChildDuaMask.Get(childIndex))
-            {
-                mChildDuaRegisteredMask.Set(childIndex, true);
-            }
+            mChildDuaRegisteredMask.Set(mChildIndexDuaRegistering, true);
             break;
         case ThreadStatusTlv::kDuaReRegister:
             // Parent stops registering for the Child's DUA until next Child Update Request
-            mChildDuaMask.Set(childIndex, false);
-            mChildDuaRegisteredMask.Set(childIndex, false);
+            mChildDuaMask.Set(mChildIndexDuaRegistering, false);
+            mChildDuaRegisteredMask.Set(mChildIndexDuaRegistering, false);
             break;
         case ThreadStatusTlv::kDuaInvalid:
         case ThreadStatusTlv::kDuaDuplicate:
             IgnoreError(child->RemoveIp6Address(target));
-            mChildDuaMask.Set(childIndex, false);
-            mChildDuaRegisteredMask.Set(childIndex, false);
+            mChildDuaMask.Set(mChildIndexDuaRegistering, false);
+            mChildDuaRegisteredMask.Set(mChildIndexDuaRegistering, false);
             break;
         case ThreadStatusTlv::kDuaNoResources:
         case ThreadStatusTlv::kDuaNotPrimary:
@@ -749,7 +731,11 @@ void DuaManager::UpdateChildDomainUnicastAddress(const Child &aChild, Mle::Child
         mChildDuaMask.Get(childIndex))
     {
         // Abort on going proxy DUA.req for this child
-        if (mChildIndexDuaRegistering == childIndex)
+#if OPENTHREAD_CONFIG_DUA_ENABLE
+        if (mIsDuaPending && mDuaState != DuaState::kRegistering && mChildIndexDuaRegistering == childIndex)
+#else
+        if (mIsDuaPending && mChildIndexDuaRegistering == childIndex)
+#endif
         {
             IgnoreError(Get<Tmf::Agent>().AbortTransaction(&DuaManager::HandleDuaResponse, this));
         }

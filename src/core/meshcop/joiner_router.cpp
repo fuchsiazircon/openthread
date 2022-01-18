@@ -273,7 +273,8 @@ void JoinerRouter::SendDelayedJoinerEntrust(void)
     }
     else
     {
-        mDelayedJoinEnts.DequeueAndFree(*message);
+        mDelayedJoinEnts.Dequeue(*message);
+        message->Free();
 
         Get<KeyManager>().SetKek(metadata.mKek);
 
@@ -313,10 +314,10 @@ Coap::Message *JoinerRouter::PrepareJoinerEntrustMessage(void)
 {
     Error          error;
     Coap::Message *message = nullptr;
-    Dataset        dataset;
+    Dataset        dataset(Dataset::kActive);
+
     NetworkNameTlv networkName;
     const Tlv *    tlv;
-    NetworkKey     networkKey;
 
     VerifyOrExit((message = NewMeshCoPMessage(Get<Tmf::Agent>())) != nullptr, error = kErrorNoBufs);
 
@@ -325,8 +326,7 @@ Coap::Message *JoinerRouter::PrepareJoinerEntrustMessage(void)
     SuccessOrExit(error = message->SetPayloadMarker());
     message->SetSubType(Message::kSubTypeJoinerEntrust);
 
-    Get<KeyManager>().GetNetworkKey(networkKey);
-    SuccessOrExit(error = Tlv::Append<NetworkKeyTlv>(*message, networkKey));
+    SuccessOrExit(error = Tlv::Append<NetworkKeyTlv>(*message, Get<KeyManager>().GetNetworkKey()));
     SuccessOrExit(error = Tlv::Append<MeshLocalPrefixTlv>(*message, Get<Mle::MleRouter>().GetMeshLocalPrefix()));
     SuccessOrExit(error = Tlv::Append<ExtendedPanIdTlv>(*message, Get<Mac::Mac>().GetExtendedPanId()));
 

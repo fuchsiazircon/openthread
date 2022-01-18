@@ -58,10 +58,13 @@ class Tlv
 {
 public:
     /**
-     * The maximum length of the Base TLV format.
+     * Length values.
      *
      */
-    static constexpr uint8_t kBaseTlvMaxLength = OT_NETWORK_BASE_TLV_MAX_LENGTH;
+    enum
+    {
+        kBaseTlvMaxLength = OT_NETWORK_BASE_TLV_MAX_LENGTH, ///< The maximum length of the Base TLV format.
+    };
 
     /**
      * This method returns the Type value.
@@ -428,7 +431,10 @@ public:
     }
 
 protected:
-    static const uint8_t kExtendedLength = 255; // Extended Length value.
+    enum
+    {
+        kExtendedLength = 255, ///< Extended Length value
+    };
 
 private:
     static Error Find(const Message &aMessage, uint8_t aType, uint16_t *aOffset, uint16_t *aSize, bool *aIsExtendedTlv);
@@ -477,7 +483,10 @@ private:
 template <uint8_t kTlvTypeValue> class TlvInfo
 {
 public:
-    static constexpr uint8_t kType = kTlvTypeValue; ///< The TLV Type value.
+    enum : uint8_t
+    {
+        kType = kTlvTypeValue, ///< The TLV Type value.
+    };
 };
 
 /**

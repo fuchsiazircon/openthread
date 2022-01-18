@@ -313,7 +313,7 @@ Done
 
 ### init
 
-Usage: `dataset init <active|new|pending|tlvs <hex-encoded TLVs>>`
+Usage: `dataset init <active|new|pending>`
 
 Initialize operational dataset buffer.
 

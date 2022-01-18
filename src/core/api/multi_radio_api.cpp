@@ -37,8 +37,9 @@
 
 #include <openthread/multi_radio.h>
 
-#include "common/as_core_type.hpp"
 #include "common/code_utils.hpp"
+#include "common/debug.hpp"
+#include "common/instance.hpp"
 #include "common/locator_getters.hpp"
 #include "thread/radio_selector.hpp"
 
@@ -46,16 +47,17 @@ using namespace ot;
 
 otError otMultiRadioGetNeighborInfo(otInstance *              aInstance,
                                     const otExtAddress *      aExtAddress,
-                                    otMultiRadioNeighborInfo *aNeighborInfo)
+                                    otMultiRadioNeighborInfo *aInfo)
 {
-    Error     error = kErrorNone;
+    Error     error    = kErrorNone;
+    Instance &instance = *static_cast<Instance *>(aInstance);
     Neighbor *neighbor;
 
-    neighbor = AsCoreType(aInstance).Get<NeighborTable>().FindNeighbor(AsCoreType(aExtAddress),
-                                                                       Neighbor::kInStateAnyExceptInvalid);
-    VerifyOrExit(neighbor != nullptr, error = kErrorNotFound);
+    neighbor = instance.Get<NeighborTable>().FindNeighbor(*static_cast<const Mac::ExtAddress *>(aExtAddress),
+                                                          Neighbor::kInStateAnyExceptInvalid);
+    VerifyOrExit(neighbor != NULL, error = kErrorNotFound);
 
-    neighbor->PopulateMultiRadioInfo(*aNeighborInfo);
+    neighbor->PopulateMultiRadioInfo(*aInfo);
 
 exit:
     return error;

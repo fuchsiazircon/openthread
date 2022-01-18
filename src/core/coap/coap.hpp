@@ -120,11 +120,14 @@ public:
     static const TxParameters &GetDefault(void) { return static_cast<const TxParameters &>(kDefaultTxParameters); }
 
 private:
-    static constexpr uint32_t kDefaultAckTimeout                 = 2000; // in msec
-    static constexpr uint8_t  kDefaultAckRandomFactorNumerator   = 3;
-    static constexpr uint8_t  kDefaultAckRandomFactorDenominator = 2;
-    static constexpr uint8_t  kDefaultMaxRetransmit              = 4;
-    static constexpr uint32_t kDefaultMaxLatency                 = 100000; // in msec
+    enum
+    {
+        kDefaultAckTimeout                 = 2000, // in millisecond
+        kDefaultAckRandomFactorNumerator   = 3,
+        kDefaultAckRandomFactorDenominator = 2,
+        kDefaultMaxRetransmit              = 4,
+        kDefaultMaxLatency                 = 100000, // in millisecond
+    };
 
     uint32_t CalculateInitialRetransmissionTimeout(void) const;
     uint32_t CalculateExchangeLifetime(void) const;
@@ -327,7 +330,10 @@ public:
     const MessageQueue &GetResponses(void) const { return mQueue; }
 
 private:
-    static constexpr uint16_t kMaxCachedResponses = OPENTHREAD_CONFIG_COAP_SERVER_MAX_CACHED_RESPONSES;
+    enum
+    {
+        kMaxCachedResponses = OPENTHREAD_CONFIG_COAP_SERVER_MAX_CACHED_RESPONSES,
+    };
 
     struct ResponseMetadata
     {
@@ -359,7 +365,9 @@ class CoapBase : public InstanceLocator, private NonCopyable
 
 public:
 #if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
-    static constexpr uint16_t kMaxBlockLength = OPENTHREAD_CONFIG_COAP_MAX_BLOCK_LENGTH;
+    enum {
+        kMaxBlockLength = OPENTHREAD_CONFIG_COAP_MAX_BLOCK_LENGTH,
+    };
 #endif
 
     /**

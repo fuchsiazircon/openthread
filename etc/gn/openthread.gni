@@ -70,16 +70,13 @@ declare_args() {
 if (openthread_enable_core_config_args) {
   declare_args() {
     # Thread version: 1.1, 1.2
-    openthread_config_thread_version = ""
+    openthread_config_thread_version = "1.2"
 
     # Log output: none, debug_uart, app, platform
     openthread_config_log_output = ""
 
     # Enable assertions.
     openthread_config_assert_enable = true
-
-    # Enable anycast locator functionality
-    openthread_config_anycast_locator_enable = false
 
     # Enable backbone router functionality
     openthread_config_backbone_router_enable = false

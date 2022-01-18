@@ -125,7 +125,7 @@ typedef struct otJoinerPskd
 } otJoinerPskd;
 
 /**
- * This enumeration defines a Joiner Info Type.
+ * This enumeration defines a Joiner Info Typer.
  *
  */
 typedef enum otJoinerInfoType

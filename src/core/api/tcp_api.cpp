@@ -37,114 +37,156 @@
 
 #include <openthread/tcp.h>
 
-#include "common/as_core_type.hpp"
-#include "common/locator_getters.hpp"
+#include "common/instance.hpp"
+#include "net/tcp6.hpp"
 
 using namespace ot;
 
 otError otTcpEndpointInitialize(otInstance *aInstance, otTcpEndpoint *aEndpoint, otTcpEndpointInitializeArgs *aArgs)
 {
-    return AsCoreType(aEndpoint).Initialize(AsCoreType(aInstance), *aArgs);
+    Ip6::Tcp::Endpoint &endpoint = *static_cast<Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return endpoint.Initialize(*static_cast<Instance *>(aInstance), *aArgs);
 }
 
 otInstance *otTcpEndpointGetInstance(otTcpEndpoint *aEndpoint)
 {
-    return &AsCoreType(aEndpoint).GetInstance();
+    Ip6::Tcp::Endpoint &endpoint = *static_cast<Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return &endpoint.GetInstance();
 }
 
 void *otTcpEndpointGetContext(otTcpEndpoint *aEndpoint)
 {
-    return AsCoreType(aEndpoint).GetContext();
+    Ip6::Tcp::Endpoint &endpoint = *static_cast<Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return endpoint.GetContext();
 }
 
 const otSockAddr *otTcpGetLocalAddress(const otTcpEndpoint *aEndpoint)
 {
-    return &AsCoreType(aEndpoint).GetLocalAddress();
+    const Ip6::Tcp::Endpoint &endpoint = *static_cast<const Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return &endpoint.GetLocalAddress();
 }
 
 const otSockAddr *otTcpGetPeerAddress(const otTcpEndpoint *aEndpoint)
 {
-    return &AsCoreType(aEndpoint).GetPeerAddress();
+    const Ip6::Tcp::Endpoint &endpoint = *static_cast<const Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return &endpoint.GetPeerAddress();
 }
 
 otError otTcpBind(otTcpEndpoint *aEndpoint, const otSockAddr *aSockName)
 {
-    return AsCoreType(aEndpoint).Bind(AsCoreType(aSockName));
+    Ip6::Tcp::Endpoint &endpoint = *static_cast<Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return endpoint.Bind(*static_cast<const Ip6::SockAddr *>(aSockName));
 }
 
 otError otTcpConnect(otTcpEndpoint *aEndpoint, const otSockAddr *aSockName, uint32_t aFlags)
 {
-    return AsCoreType(aEndpoint).Connect(AsCoreType(aSockName), aFlags);
+    Ip6::Tcp::Endpoint &endpoint = *static_cast<Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return endpoint.Connect(*static_cast<const Ip6::SockAddr *>(aSockName), aFlags);
 }
 
 otError otTcpSendByReference(otTcpEndpoint *aEndpoint, otLinkedBuffer *aBuffer, uint32_t aFlags)
 {
-    return AsCoreType(aEndpoint).SendByReference(*aBuffer, aFlags);
+    Ip6::Tcp::Endpoint &endpoint = *static_cast<Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return endpoint.SendByReference(*aBuffer, aFlags);
 }
 
 otError otTcpSendByExtension(otTcpEndpoint *aEndpoint, size_t aNumBytes, uint32_t aFlags)
 {
-    return AsCoreType(aEndpoint).SendByExtension(aNumBytes, aFlags);
+    Ip6::Tcp::Endpoint &endpoint = *static_cast<Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return endpoint.SendByExtension(aNumBytes, aFlags);
 }
 
 otError otTcpReceiveByReference(const otTcpEndpoint *aEndpoint, const otLinkedBuffer **aBuffer)
 {
-    return AsCoreType(aEndpoint).ReceiveByReference(*aBuffer);
+    const Ip6::Tcp::Endpoint &endpoint = *static_cast<const Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return endpoint.ReceiveByReference(*aBuffer);
 }
 
 otError otTcpReceiveContiguify(otTcpEndpoint *aEndpoint)
 {
-    return AsCoreType(aEndpoint).ReceiveContiguify();
+    Ip6::Tcp::Endpoint &endpoint = *static_cast<Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return endpoint.ReceiveContiguify();
 }
 
 otError otTcpCommitReceive(otTcpEndpoint *aEndpoint, size_t aNumBytes, uint32_t aFlags)
 {
-    return AsCoreType(aEndpoint).CommitReceive(aNumBytes, aFlags);
+    Ip6::Tcp::Endpoint &endpoint = *static_cast<Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return endpoint.CommitReceive(aNumBytes, aFlags);
 }
 
 otError otTcpSendEndOfStream(otTcpEndpoint *aEndpoint)
 {
-    return AsCoreType(aEndpoint).SendEndOfStream();
+    Ip6::Tcp::Endpoint &endpoint = *static_cast<Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return endpoint.SendEndOfStream();
 }
 
 otError otTcpAbort(otTcpEndpoint *aEndpoint)
 {
-    return AsCoreType(aEndpoint).Abort();
+    Ip6::Tcp::Endpoint &endpoint = *static_cast<Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return endpoint.Abort();
 }
 
 otError otTcpEndpointDeinitialize(otTcpEndpoint *aEndpoint)
 {
-    return AsCoreType(aEndpoint).Deinitialize();
+    Ip6::Tcp::Endpoint &endpoint = *static_cast<Ip6::Tcp::Endpoint *>(aEndpoint);
+
+    return endpoint.Deinitialize();
 }
 
 otError otTcpListenerInitialize(otInstance *aInstance, otTcpListener *aListener, otTcpListenerInitializeArgs *aArgs)
 {
-    return AsCoreType(aListener).Initialize(AsCoreType(aInstance), *aArgs);
+    Ip6::Tcp::Listener &listener = *static_cast<Ip6::Tcp::Listener *>(aListener);
+
+    return listener.Initialize(*static_cast<Instance *>(aInstance), *aArgs);
 }
 
 otInstance *otTcpListenerGetInstance(otTcpListener *aListener)
 {
-    return &AsCoreType(aListener).GetInstance();
+    Ip6::Tcp::Listener &listener = *static_cast<Ip6::Tcp::Listener *>(aListener);
+
+    return &listener.GetInstance();
 }
 
 void *otTcpListenerGetContext(otTcpListener *aListener)
 {
-    return AsCoreType(aListener).GetContext();
+    Ip6::Tcp::Listener &listener = *static_cast<Ip6::Tcp::Listener *>(aListener);
+
+    return listener.GetContext();
 }
 
 otError otTcpListen(otTcpListener *aListener, const otSockAddr *aSockName)
 {
-    return AsCoreType(aListener).Listen(AsCoreType(aSockName));
+    Ip6::Tcp::Listener &listener = *static_cast<Ip6::Tcp::Listener *>(aListener);
+
+    return listener.Listen(*static_cast<const Ip6::SockAddr *>(aSockName));
 }
 
 otError otTcpStopListening(otTcpListener *aListener)
 {
-    return AsCoreType(aListener).StopListening();
+    Ip6::Tcp::Listener &listener = *static_cast<Ip6::Tcp::Listener *>(aListener);
+
+    return listener.StopListening();
 }
 
 otError otTcpListenerDeinitialize(otTcpListener *aListener)
 {
-    return AsCoreType(aListener).Deinitialize();
+    Ip6::Tcp::Listener &listener = *static_cast<Ip6::Tcp::Listener *>(aListener);
+
+    return listener.Deinitialize();
 }
 
 #endif // OPENTHREAD_CONFIG_TCP_ENABLE

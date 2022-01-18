@@ -38,10 +38,8 @@
 
 #include <stdint.h>
 
-#include <openthread/platform/crypto.h>
 #include "common/error.hpp"
 #include "crypto/aes_ecb.hpp"
-#include "crypto/storage.hpp"
 #include "mac/mac_types.hpp"
 
 namespace ot {
@@ -61,27 +59,22 @@ namespace Crypto {
 class AesCcm
 {
 public:
-    static constexpr uint8_t kMinTagLength = 4;                  ///< Minimum tag length (in bytes).
-    static constexpr uint8_t kMaxTagLength = AesEcb::kBlockSize; ///< Maximum tag length (in bytes).
-    static constexpr uint8_t kNonceSize    = 13;                 ///< Size of IEEE 802.15.4 Nonce (in bytes).
+    enum
+    {
+        kMinTagLength = 4,                  ///< Minimum tag length (in bytes).
+        kMaxTagLength = AesEcb::kBlockSize, ///< Maximum tag length (in bytes).
+        kNonceSize    = 13,                 ///< Size of IEEE 802.15.4 Nonce (in bytes).
+    };
 
     /**
      * This enumeration type represent the encryption vs decryption mode.
      *
      */
-    enum Mode : uint8_t
+    enum Mode
     {
         kEncrypt, // Encryption mode.
         kDecrypt, // Decryption mode.
     };
-
-    /**
-     * This method sets the key.
-     *
-     * @param[in]  aKey    Crypto Key used in AES operation
-     *
-     */
-    void SetKey(const Key &aKey) { mEcb.SetKey(aKey); }
 
     /**
      * This method sets the key.
@@ -95,10 +88,10 @@ public:
     /**
      * This method sets the key.
      *
-     * @param[in]  aMacKey        Key Material for AES operation.
+     * @param[in]  aMacKey        A MAC key.
      *
      */
-    void SetKey(const Mac::KeyMaterial &aMacKey);
+    void SetKey(const Mac::Key &aMacKey);
 
     /**
      * This method initializes the AES CCM computation.

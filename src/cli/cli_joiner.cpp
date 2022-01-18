@@ -50,11 +50,11 @@ otError Joiner::ProcessDiscerner(Arg aArgs[])
 
     if (aArgs[0].IsEmpty())
     {
-        const otJoinerDiscerner *discerner = otJoinerGetDiscerner(GetInstancePtr());
+        const otJoinerDiscerner *discerner = otJoinerGetDiscerner(mInterpreter.mInstance);
 
         VerifyOrExit(discerner != nullptr, error = OT_ERROR_NOT_FOUND);
 
-        OutputLine("0x%llx/%u", static_cast<unsigned long long>(discerner->mValue), discerner->mLength);
+        mInterpreter.OutputLine("0x%llx/%u", static_cast<unsigned long long>(discerner->mValue), discerner->mLength);
         error = OT_ERROR_NONE;
     }
     else
@@ -65,13 +65,12 @@ otError Joiner::ProcessDiscerner(Arg aArgs[])
 
         if (aArgs[0] == "clear")
         {
-            error = otJoinerSetDiscerner(GetInstancePtr(), nullptr);
+            error = otJoinerSetDiscerner(mInterpreter.mInstance, nullptr);
         }
         else
         {
-            VerifyOrExit(aArgs[1].IsEmpty());
             SuccessOrExit(Interpreter::ParseJoinerDiscerner(aArgs[0], discerner));
-            error = otJoinerSetDiscerner(GetInstancePtr(), &discerner);
+            error = otJoinerSetDiscerner(mInterpreter.mInstance, &discerner);
         }
     }
 
@@ -85,7 +84,7 @@ otError Joiner::ProcessHelp(Arg aArgs[])
 
     for (const Command &command : sCommands)
     {
-        OutputLine(command.mName);
+        mInterpreter.OutputLine(command.mName);
     }
 
     return OT_ERROR_NONE;
@@ -95,7 +94,8 @@ otError Joiner::ProcessId(Arg aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgs);
 
-    OutputExtAddressLine(*otJoinerGetId(GetInstancePtr()));
+    mInterpreter.OutputExtAddress(*otJoinerGetId(mInterpreter.mInstance));
+    mInterpreter.OutputLine("");
 
     return OT_ERROR_NONE;
 }
@@ -106,7 +106,7 @@ otError Joiner::ProcessStart(Arg aArgs[])
 
     VerifyOrExit(!aArgs[0].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
 
-    error = otJoinerStart(GetInstancePtr(),
+    error = otJoinerStart(mInterpreter.mInstance,
                           aArgs[0].GetCString(),           // aPskd
                           aArgs[1].GetCString(),           // aProvisioningUrl (nullptr if aArgs[1] is empty)
                           PACKAGE_NAME,                    // aVendorName
@@ -123,7 +123,7 @@ otError Joiner::ProcessStop(Arg aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgs);
 
-    otJoinerStop(GetInstancePtr());
+    otJoinerStop(mInterpreter.mInstance);
 
     return OT_ERROR_NONE;
 }
@@ -158,11 +158,11 @@ void Joiner::HandleCallback(otError aError)
     switch (aError)
     {
     case OT_ERROR_NONE:
-        OutputLine("Join success");
+        mInterpreter.OutputLine("Join success");
         break;
 
     default:
-        OutputLine("Join failed [%s]", otThreadErrorToString(aError));
+        mInterpreter.OutputLine("Join failed [%s]", otThreadErrorToString(aError));
         break;
     }
 }

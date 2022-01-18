@@ -116,24 +116,10 @@ void Client::Service::SetState(ItemState aState)
 
     if (aState == kToAdd)
     {
-        constexpr uint16_t kSubTypeLabelStringSize = 80;
-
-        String<kSubTypeLabelStringSize> string;
-
         // Log more details only when entering `kToAdd` state.
 
-        if (HasSubType())
-        {
-            const char *label;
-
-            for (uint16_t index = 0; (label = GetSubTypeLabelAt(index)) != nullptr; index++)
-            {
-                string.Append("%s\"%s\"", (index != 0) ? ", " : "", label);
-            }
-        }
-
-        otLogInfoSrp("[client] subtypes:[%s] port:%d weight:%d prio:%d txts:%d", string.AsCString(), GetPort(),
-                     GetWeight(), GetPriority(), GetNumTxtEntries());
+        otLogInfoSrp("[client] port:%d weight:%d prio:%d txts:%d", GetPort(), GetWeight(), GetPriority(),
+                     GetNumTxtEntries());
     }
 
     mState = static_cast<otSrpClientItemState>(aState);
@@ -225,17 +211,8 @@ Error Client::Start(const Ip6::SockAddr &aServerSockAddr, Requester aRequester)
 #if OPENTHREAD_CONFIG_SRP_CLIENT_AUTO_START_API_ENABLE
     mAutoStartDidSelectServer = (aRequester == kRequesterAuto);
 
-    if (mAutoStartDidSelectServer)
-    {
-#if OPENTHREAD_CONFIG_DNS_CLIENT_ENABLE && OPENTHREAD_CONFIG_DNS_CLIENT_DEFAULT_SERVER_ADDRESS_AUTO_SET_ENABLE
-        Get<Dns::Client>().UpdateDefaultConfigAddress();
-#endif
-
-        if (mAutoStartCallback != nullptr)
-        {
-            mAutoStartCallback(&aServerSockAddr, mAutoStartContext);
-        }
-    }
+    VerifyOrExit((aRequester == kRequesterAuto) && (mAutoStartCallback != nullptr));
+    mAutoStartCallback(&aServerSockAddr, mAutoStartContext);
 #endif
 
 exit:
@@ -501,7 +478,7 @@ exit:
     return error;
 }
 
-Error Client::RemoveHostAndServices(bool aShouldRemoveKeyLease, bool aSendUnregToServer)
+Error Client::RemoveHostAndServices(bool aShouldRemoveKeyLease)
 {
     Error error = kErrorNone;
 
@@ -518,12 +495,12 @@ Error Client::RemoveHostAndServices(bool aShouldRemoveKeyLease, bool aSendUnregT
 
     mShouldRemoveKeyLease = aShouldRemoveKeyLease;
 
-    for (Service &service : mServices)
+    for (Service *service = mServices.GetHead(); service != nullptr; service = service->GetNext())
     {
-        UpdateServiceStateToRemove(service);
+        UpdateServiceStateToRemove(*service);
     }
 
-    if ((mHostInfo.GetState() == kToAdd) && !aSendUnregToServer)
+    if (mHostInfo.GetState() == kToAdd)
     {
         // Host info is not added yet (not yet registered with
         // server), so we can remove it and all services immediately.
@@ -602,9 +579,9 @@ void Client::ChangeHostAndServiceStates(const ItemState *aNewStates)
 
     mHostInfo.SetState(aNewStates[mHostInfo.GetState()]);
 
-    for (Service &service : mServices)
+    for (Service *service = mServices.GetHead(); service != nullptr; service = service->GetNext())
     {
-        service.SetState(aNewStates[service.GetState()]);
+        service->SetState(aNewStates[service->GetState()]);
     }
 
 #if OPENTHREAD_CONFIG_SRP_CLIENT_AUTO_START_API_ENABLE && OPENTHREAD_CONFIG_SRP_CLIENT_SAVE_SELECTED_SERVER_ENABLE
@@ -726,7 +703,10 @@ exit:
 
 Error Client::PrepareUpdateMessage(Message &aMessage)
 {
-    constexpr uint16_t kHeaderOffset = 0;
+    enum : uint16_t
+    {
+        kHeaderOffset = 0,
+    };
 
     Error             error = kErrorNone;
     Dns::UpdateHeader header;
@@ -768,9 +748,9 @@ Error Client::PrepareUpdateMessage(Message &aMessage)
 
     if (mHostInfo.GetState() != kToRemove)
     {
-        for (Service &service : mServices)
+        for (Service *service = mServices.GetHead(); service != nullptr; service = service->GetNext())
         {
-            SuccessOrExit(error = AppendServiceInstructions(service, aMessage, info));
+            SuccessOrExit(error = AppendServiceInstructions(*service, aMessage, info));
         }
     }
 
@@ -862,38 +842,6 @@ Error Client::AppendServiceInstructions(Service &aService, Message &aMessage, In
 
     UpdateRecordLengthInMessage(rr, offset, aMessage);
     aInfo.mRecordCount++;
-
-    if (aService.HasSubType())
-    {
-        const char *subTypeLabel;
-        uint16_t    subServiceNameOffset = 0;
-
-        for (uint16_t index = 0; (subTypeLabel = aService.GetSubTypeLabelAt(index)) != nullptr; ++index)
-        {
-            // subtype label + "_sub" label + (pointer to) service name.
-
-            SuccessOrExit(error = Dns::Name::AppendLabel(subTypeLabel, aMessage));
-
-            if (index == 0)
-            {
-                subServiceNameOffset = aMessage.GetLength();
-                SuccessOrExit(error = Dns::Name::AppendLabel("_sub", aMessage));
-                SuccessOrExit(error = Dns::Name::AppendPointerLabel(serviceNameOffset, aMessage));
-            }
-            else
-            {
-                SuccessOrExit(error = Dns::Name::AppendPointerLabel(subServiceNameOffset, aMessage));
-            }
-
-            // `rr` is already initialized as PTR (add or remove).
-            offset = aMessage.GetLength();
-            SuccessOrExit(error = aMessage.Append(rr));
-
-            SuccessOrExit(error = Dns::Name::AppendPointerLabel(instanceNameOffset, aMessage));
-            UpdateRecordLengthInMessage(rr, offset, aMessage);
-            aInfo.mRecordCount++;
-        }
-    }
 
     //----------------------------------
     // Service Description Instruction
@@ -1251,7 +1199,7 @@ void Client::ProcessResponse(Message &aMessage)
             // running and auto-start is enabled and selected the
             // server.
 
-            SelectNextServer(/* aDisallowSwitchOnRegisteredHost */ true);
+            SelectNextServer();
         }
 #endif
         ExitNow(error = kErrorNone);
@@ -1260,7 +1208,7 @@ void Client::ProcessResponse(Message &aMessage)
     offset += sizeof(header);
 
     // Skip over all sections till Additional Data section
-    // SPEC ENHANCEMENT: Server can echo the request back or not
+    // SPEC ENHANCEMENT: Sever can echo the request back or not
     // include any of RRs. Would be good to explicitly require SRP server
     // to not echo back RRs.
 
@@ -1310,11 +1258,11 @@ void Client::ProcessResponse(Message &aMessage)
         mLeaseRenewTime += Time::SecToMsec(mAcceptedLeaseInterval) / 2;
     }
 
-    for (Service &service : mServices)
+    for (Service *service = mServices.GetHead(); service != nullptr; service = service->GetNext())
     {
-        if ((service.GetState() == kAdding) || (service.GetState() == kRefreshing))
+        if ((service->GetState() == kAdding) || (service->GetState() == kRefreshing))
         {
-            service.SetLeaseRenewTime(mLeaseRenewTime);
+            service->SetLeaseRenewTime(mLeaseRenewTime);
         }
     }
 
@@ -1446,7 +1394,7 @@ void Client::UpdateState(void)
     bool      shouldUpdate      = false;
 
     VerifyOrExit((GetState() != kStateStopped) && (GetState() != kStatePaused));
-    VerifyOrExit(mHostInfo.GetName() != nullptr);
+    VerifyOrExit((mHostInfo.GetName() != nullptr) && (mHostInfo.GetNumAddresses() > 0));
 
     // Go through the host info and all the services to check if there
     // are any new changes (i.e., anything new to add or remove). This
@@ -1474,11 +1422,11 @@ void Client::UpdateState(void)
 
     case kToAdd:
     case kToRefresh:
-        // Make sure we have at least one service and at least one
-        // host address, otherwise no need to send SRP update message.
-        // The exception is when removing host info where we allow
-        // for empty service list.
-        VerifyOrExit(!mServices.IsEmpty() && (mHostInfo.GetNumAddresses() > 0));
+        // Make sure we have at least one service otherwise no need to
+        // send SRP update message with host info only. The exception
+        // is when removing host info where we allow for empty
+        // service list.
+        VerifyOrExit(!mServices.IsEmpty());
 
         // Fall through
 
@@ -1499,9 +1447,9 @@ void Client::UpdateState(void)
 
     if (mHostInfo.GetState() != kRemoving)
     {
-        for (Service &service : mServices)
+        for (Service *service = mServices.GetHead(); service != nullptr; service = service->GetNext())
         {
-            switch (service.GetState())
+            switch (service->GetState())
             {
             case kToAdd:
             case kToRefresh:
@@ -1510,14 +1458,14 @@ void Client::UpdateState(void)
                 break;
 
             case kRegistered:
-                if (service.GetLeaseRenewTime() <= now)
+                if (service->GetLeaseRenewTime() <= now)
                 {
-                    service.SetState(kToRefresh);
+                    service->SetState(kToRefresh);
                     shouldUpdate = true;
                 }
-                else if (service.GetLeaseRenewTime() < earliestRenewTime)
+                else if (service->GetLeaseRenewTime() < earliestRenewTime)
                 {
-                    earliestRenewTime = service.GetLeaseRenewTime();
+                    earliestRenewTime = service->GetLeaseRenewTime();
                 }
 
                 break;
@@ -1633,7 +1581,7 @@ void Client::HandleTimer(void)
 
         if (mTimoutFailureCount >= kMaxTimeoutFailuresToSwitchServer)
         {
-            SelectNextServer(kDisallowSwitchOnRegisteredHost);
+            SelectNextServer();
         }
 #endif
         break;
@@ -1769,7 +1717,7 @@ exit:
 }
 
 #if OPENTHREAD_CONFIG_SRP_CLIENT_SWITCH_SERVER_ON_FAILURE
-void Client::SelectNextServer(bool aDisallowSwitchOnRegisteredHost)
+void Client::SelectNextServer(void)
 {
     // This method tries to find the next server info entry in the
     // Network Data after the current one selected. If found, it
@@ -1782,16 +1730,12 @@ void Client::SelectNextServer(bool aDisallowSwitchOnRegisteredHost)
     serverSockAddr.Clear();
 
     // Ensure that client is running, auto-start is enabled and
-    // auto-start selected the server.
+    // auto-start selected the server and that host info is not yet
+    // registered (indicating that no service has yet been registered
+    // either).
 
     VerifyOrExit(IsRunning() && mAutoStartModeEnabled && mAutoStartDidSelectServer);
-
-    if (aDisallowSwitchOnRegisteredHost)
-    {
-        // Ensure that host info is not yet registered (indicating that no
-        // service has yet been registered either).
-        VerifyOrExit((mHostInfo.GetState() == kAdding) || (mHostInfo.GetState() == kToAdd));
-    }
+    VerifyOrExit((mHostInfo.GetState() == kAdding) || (mHostInfo.GetState() == kToAdd));
 
     // We go through all entries to find the one matching the currently
     // selected one, then set `selectNext` to `true` so to select the
@@ -1910,7 +1854,11 @@ const char *Client::StateToString(State aState)
 
 void Client::LogRetryWaitInterval(void) const
 {
-    constexpr uint16_t kLogInMsecLimit = 5000; // Max interval (in msec) to log the value in msec unit
+    enum : uint16_t
+    {
+        kLogInMsecLimit = 5000, // Max interval (in msec) to log the value in msec unit
+        kMsecInSec      = 1000,
+    };
 
     uint32_t interval = GetRetryWaitInterval();
 

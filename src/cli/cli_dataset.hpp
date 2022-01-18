@@ -40,24 +40,25 @@
 
 #include <openthread/dataset.h>
 
-#include "cli/cli_output.hpp"
 #include "utils/lookup_table.hpp"
 #include "utils/parse_cmdline.hpp"
 
 namespace ot {
 namespace Cli {
 
+class Interpreter;
+
 /**
  * This class implements the Dataset CLI interpreter.
  *
  */
-class Dataset : private OutputWrapper
+class Dataset
 {
 public:
     typedef Utils::CmdLineParser::Arg Arg;
 
-    explicit Dataset(Output &aOutput)
-        : OutputWrapper(aOutput)
+    explicit Dataset(Interpreter &aInterpreter)
+        : mInterpreter(aInterpreter)
     {
     }
 
@@ -137,6 +138,8 @@ private:
     };
 
     static_assert(Utils::LookupTable::IsSorted(sCommands), "Command Table is not sorted");
+
+    Interpreter &mInterpreter;
 
     static otOperationalDataset sDataset;
 };

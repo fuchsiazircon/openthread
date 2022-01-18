@@ -48,7 +48,7 @@ otError Commissioner::ProcessHelp(Arg aArgs[])
 
     for (const Command &command : sCommands)
     {
-        OutputLine(command.mName);
+        mInterpreter.OutputLine(command.mName);
     }
 
     return OT_ERROR_NONE;
@@ -67,7 +67,7 @@ otError Commissioner::ProcessAnnounce(Arg aArgs[])
     SuccessOrExit(error = aArgs[2].ParseAsUint16(period));
     SuccessOrExit(error = aArgs[3].ParseAsIp6Address(address));
 
-    error = otCommissionerAnnounceBegin(GetInstancePtr(), mask, count, period, &address);
+    error = otCommissionerAnnounceBegin(mInterpreter.mInstance, mask, count, period, &address);
 
 exit:
     return error;
@@ -88,7 +88,7 @@ otError Commissioner::ProcessEnergy(Arg aArgs[])
     SuccessOrExit(error = aArgs[3].ParseAsUint16(scanDuration));
     SuccessOrExit(error = aArgs[4].ParseAsIp6Address(address));
 
-    error = otCommissionerEnergyScan(GetInstancePtr(), mask, count, period, scanDuration, &address,
+    error = otCommissionerEnergyScan(mInterpreter.mInstance, mask, count, period, scanDuration, &address,
                                      &Commissioner::HandleEnergyReport, this);
 
 exit:
@@ -136,22 +136,23 @@ otError Commissioner::ProcessJoiner(Arg aArgs[])
 
         if (discerner.mLength)
         {
-            error = otCommissionerAddJoinerWithDiscerner(GetInstancePtr(), &discerner, aArgs[2].GetCString(), timeout);
+            error = otCommissionerAddJoinerWithDiscerner(mInterpreter.mInstance, &discerner, aArgs[2].GetCString(),
+                                                         timeout);
         }
         else
         {
-            error = otCommissionerAddJoiner(GetInstancePtr(), addrPtr, aArgs[2].GetCString(), timeout);
+            error = otCommissionerAddJoiner(mInterpreter.mInstance, addrPtr, aArgs[2].GetCString(), timeout);
         }
     }
     else if (aArgs[0] == "remove")
     {
         if (discerner.mLength)
         {
-            error = otCommissionerRemoveJoinerWithDiscerner(GetInstancePtr(), &discerner);
+            error = otCommissionerRemoveJoinerWithDiscerner(mInterpreter.mInstance, &discerner);
         }
         else
         {
-            error = otCommissionerRemoveJoiner(GetInstancePtr(), addrPtr);
+            error = otCommissionerRemoveJoiner(mInterpreter.mInstance, addrPtr);
         }
     }
     else
@@ -204,7 +205,7 @@ otError Commissioner::ProcessMgmtGet(Arg aArgs[])
         }
     }
 
-    error = otCommissionerSendMgmtGet(GetInstancePtr(), tlvs, static_cast<uint8_t>(length));
+    error = otCommissionerSendMgmtGet(mInterpreter.mInstance, tlvs, static_cast<uint8_t>(length));
 
 exit:
     return error;
@@ -266,7 +267,7 @@ otError Commissioner::ProcessMgmtSet(Arg aArgs[])
         }
     }
 
-    error = otCommissionerSendMgmtSet(GetInstancePtr(), &dataset, tlvs, tlvsLength);
+    error = otCommissionerSendMgmtSet(mInterpreter.mInstance, &dataset, tlvs, tlvsLength);
 
 exit:
     return error;
@@ -283,7 +284,8 @@ otError Commissioner::ProcessPanId(Arg aArgs[])
     SuccessOrExit(error = aArgs[1].ParseAsUint32(mask));
     SuccessOrExit(error = aArgs[2].ParseAsIp6Address(address));
 
-    error = otCommissionerPanIdQuery(GetInstancePtr(), panId, mask, &address, &Commissioner::HandlePanIdConflict, this);
+    error = otCommissionerPanIdQuery(mInterpreter.mInstance, panId, mask, &address, &Commissioner::HandlePanIdConflict,
+                                     this);
 
 exit:
     return error;
@@ -293,14 +295,14 @@ otError Commissioner::ProcessProvisioningUrl(Arg aArgs[])
 {
     // If aArgs[0] is empty, `GetCString() will return `nullptr`
     /// which will correctly clear the provisioning URL.
-    return otCommissionerSetProvisioningUrl(GetInstancePtr(), aArgs[0].GetCString());
+    return otCommissionerSetProvisioningUrl(mInterpreter.mInstance, aArgs[0].GetCString());
 }
 
 otError Commissioner::ProcessSessionId(Arg aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgs);
 
-    OutputLine("%d", otCommissionerGetSessionId(GetInstancePtr()));
+    mInterpreter.OutputLine("%d", otCommissionerGetSessionId(mInterpreter.mInstance));
 
     return OT_ERROR_NONE;
 }
@@ -309,8 +311,8 @@ otError Commissioner::ProcessStart(Arg aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgs);
 
-    return otCommissionerStart(GetInstancePtr(), &Commissioner::HandleStateChanged, &Commissioner::HandleJoinerEvent,
-                               this);
+    return otCommissionerStart(mInterpreter.mInstance, &Commissioner::HandleStateChanged,
+                               &Commissioner::HandleJoinerEvent, this);
 }
 
 void Commissioner::HandleStateChanged(otCommissionerState aState, void *aContext)
@@ -320,7 +322,7 @@ void Commissioner::HandleStateChanged(otCommissionerState aState, void *aContext
 
 void Commissioner::HandleStateChanged(otCommissionerState aState)
 {
-    OutputLine("Commissioner: %s", StateToString(aState));
+    mInterpreter.OutputLine("Commissioner: %s", StateToString(aState));
 }
 
 const char *Commissioner::StateToString(otCommissionerState aState)
@@ -357,47 +359,47 @@ void Commissioner::HandleJoinerEvent(otCommissionerJoinerEvent aEvent,
 {
     OT_UNUSED_VARIABLE(aJoinerInfo);
 
-    OutputFormat("Commissioner: Joiner ");
+    mInterpreter.OutputFormat("Commissioner: Joiner ");
 
     switch (aEvent)
     {
     case OT_COMMISSIONER_JOINER_START:
-        OutputFormat("start ");
+        mInterpreter.OutputFormat("start ");
         break;
     case OT_COMMISSIONER_JOINER_CONNECTED:
-        OutputFormat("connect ");
+        mInterpreter.OutputFormat("connect ");
         break;
     case OT_COMMISSIONER_JOINER_FINALIZE:
-        OutputFormat("finalize ");
+        mInterpreter.OutputFormat("finalize ");
         break;
     case OT_COMMISSIONER_JOINER_END:
-        OutputFormat("end ");
+        mInterpreter.OutputFormat("end ");
         break;
     case OT_COMMISSIONER_JOINER_REMOVED:
-        OutputFormat("remove ");
+        mInterpreter.OutputFormat("remove ");
         break;
     }
 
     if (aJoinerId != nullptr)
     {
-        OutputExtAddress(*aJoinerId);
+        mInterpreter.OutputExtAddress(*aJoinerId);
     }
 
-    OutputLine("");
+    mInterpreter.OutputLine("");
 }
 
 otError Commissioner::ProcessStop(Arg aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgs);
 
-    return otCommissionerStop(GetInstancePtr());
+    return otCommissionerStop(mInterpreter.mInstance);
 }
 
 otError Commissioner::ProcessState(Arg aArgs[])
 {
     OT_UNUSED_VARIABLE(aArgs);
 
-    OutputLine(StateToString(otCommissionerGetState(GetInstancePtr())));
+    mInterpreter.OutputLine(StateToString(otCommissionerGetState(mInterpreter.mInstance)));
 
     return OT_ERROR_NONE;
 }
@@ -432,14 +434,14 @@ void Commissioner::HandleEnergyReport(uint32_t       aChannelMask,
 
 void Commissioner::HandleEnergyReport(uint32_t aChannelMask, const uint8_t *aEnergyList, uint8_t aEnergyListLength)
 {
-    OutputFormat("Energy: %08x ", aChannelMask);
+    mInterpreter.OutputFormat("Energy: %08x ", aChannelMask);
 
     for (uint8_t i = 0; i < aEnergyListLength; i++)
     {
-        OutputFormat("%d ", static_cast<int8_t>(aEnergyList[i]));
+        mInterpreter.OutputFormat("%d ", static_cast<int8_t>(aEnergyList[i]));
     }
 
-    OutputLine("");
+    mInterpreter.OutputLine("");
 }
 
 void Commissioner::HandlePanIdConflict(uint16_t aPanId, uint32_t aChannelMask, void *aContext)
@@ -449,7 +451,7 @@ void Commissioner::HandlePanIdConflict(uint16_t aPanId, uint32_t aChannelMask, v
 
 void Commissioner::HandlePanIdConflict(uint16_t aPanId, uint32_t aChannelMask)
 {
-    OutputLine("Conflict: %04x, %08x", aPanId, aChannelMask);
+    mInterpreter.OutputLine("Conflict: %04x, %08x", aPanId, aChannelMask);
 }
 
 } // namespace Cli

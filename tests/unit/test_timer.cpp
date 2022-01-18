@@ -48,15 +48,13 @@ uint32_t sPlatDt;
 bool     sTimerOn;
 uint32_t sCallCount[kCallCountIndexMax];
 
-extern "C" {
-
-void otPlatAlarmMilliStop(otInstance *)
+void testTimerAlarmStop(otInstance *)
 {
     sTimerOn = false;
     sCallCount[kCallCountIndexAlarmStop]++;
 }
 
-void otPlatAlarmMilliStartAt(otInstance *, uint32_t aT0, uint32_t aDt)
+void testTimerAlarmStartAt(otInstance *, uint32_t aT0, uint32_t aDt)
 {
     sTimerOn = true;
     sCallCount[kCallCountIndexAlarmStart]++;
@@ -64,33 +62,17 @@ void otPlatAlarmMilliStartAt(otInstance *, uint32_t aT0, uint32_t aDt)
     sPlatDt = aDt;
 }
 
-uint32_t otPlatAlarmMilliGetNow(void)
+uint32_t testTimerAlarmGetNow(void)
 {
     return sNow;
 }
 
-#if OPENTHREAD_CONFIG_PLATFORM_USEC_TIMER_ENABLE
-void otPlatAlarmMicroStop(otInstance *)
+void InitTestTimer(void)
 {
-    sTimerOn = false;
-    sCallCount[kCallCountIndexAlarmStop]++;
+    g_testPlatAlarmStop    = testTimerAlarmStop;
+    g_testPlatAlarmStartAt = testTimerAlarmStartAt;
+    g_testPlatAlarmGetNow  = testTimerAlarmGetNow;
 }
-
-void otPlatAlarmMicroStartAt(otInstance *, uint32_t aT0, uint32_t aDt)
-{
-    sTimerOn = true;
-    sCallCount[kCallCountIndexAlarmStart]++;
-    sPlatT0 = aT0;
-    sPlatDt = aDt;
-}
-
-uint32_t otPlatAlarmMicroGetNow(void)
-{
-    return sNow;
-}
-#endif
-
-} // extern "C"
 
 void InitCounters(void)
 {
@@ -122,8 +104,6 @@ public:
 
     void ResetFiredCounter(void) { mFiredCounter = 0; }
 
-    static void RemoveAll(ot::Instance &aInstance) { TimerType::RemoveAll(aInstance); }
-
 private:
     uint32_t mFiredCounter; //< Number of times timer has been fired so far
 };
@@ -154,7 +134,7 @@ template <typename TimerType> int TestOneTimer(void)
 
     // Test one Timer basic operation.
 
-    TestTimer<TimerType>::RemoveAll(*instance);
+    InitTestTimer();
     InitCounters();
 
     printf("TestOneTimer() ");
@@ -279,7 +259,7 @@ template <typename TimerType> int TestTwoTimers(void)
     TestTimer<TimerType> timer1(*instance);
     TestTimer<TimerType> timer2(*instance);
 
-    TestTimer<TimerType>::RemoveAll(*instance);
+    InitTestTimer();
     printf("TestTwoTimers() ");
 
     // Test when second timer stars at the fire time of first timer (before alarm callback).
@@ -511,7 +491,7 @@ template <typename TimerType> static void TenTimers(uint32_t aTimeShift)
 
     // Start the Ten timers.
 
-    TestTimer<TimerType>::RemoveAll(*instance);
+    InitTestTimer();
     InitCounters();
 
     for (i = 0; i < kNumTimers; i++)

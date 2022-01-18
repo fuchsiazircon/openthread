@@ -53,7 +53,6 @@ AM_CPPFLAGS                                                         = \
     -DOPENTHREAD_FTD=1                                                \
     -DOPENTHREAD_MTD=0                                                \
     -DOPENTHREAD_RADIO=0                                              \
-    -DOPENTHREAD_RADIO_CLI=0                                          \
     -DOPENTHREAD_SPINEL_CONFIG_OPENTHREAD_MESSAGE_ENABLE=1            \
     -I$(top_srcdir)/include                                           \
     -I$(top_srcdir)/src                                               \
@@ -74,7 +73,6 @@ AM_CPPFLAGS                                                        += \
 endif
 
 COMMON_LDADD                                                        = \
-    $(top_builddir)/third_party/tcplp/libtcplp.a                      \
     $(NULL)
 
 if OPENTHREAD_ENABLE_NCP
@@ -109,12 +107,10 @@ check_PROGRAMS                                                      = \
 if OPENTHREAD_ENABLE_FTD
 check_PROGRAMS                                                     += \
     ot-test-aes                                                       \
-    ot-test-array                                                     \
     ot-test-checksum                                                  \
     ot-test-child                                                     \
     ot-test-child-table                                               \
     ot-test-cmd-line-parser                                           \
-    ot-test-data                                                      \
     ot-test-dns                                                       \
     ot-test-ecdsa                                                     \
     ot-test-flash                                                     \
@@ -184,9 +180,6 @@ COMMON_SOURCES               = test_platform.cpp test_util.cpp
 ot_test_aes_LDADD               = $(COMMON_LDADD)
 ot_test_aes_SOURCES             = $(COMMON_SOURCES) test_aes.cpp
 
-ot_test_array_LDADD             = $(COMMON_LDADD)
-ot_test_array_SOURCES           = $(COMMON_SOURCES) test_array.cpp
-
 ot_test_checksum_LDADD          = $(COMMON_LDADD)
 ot_test_checksum_SOURCES        = $(COMMON_SOURCES) test_checksum.cpp
 
@@ -198,9 +191,6 @@ ot_test_child_table_SOURCES     = $(COMMON_SOURCES) test_child_table.cpp
 
 ot_test_cmd_line_parser_LDADD   = $(COMMON_LDADD)
 ot_test_cmd_line_parser_SOURCES = $(COMMON_SOURCES) test_cmd_line_parser.cpp
-
-ot_test_data_LDADD              = $(COMMON_LDADD)
-ot_test_data_SOURCES            = $(COMMON_SOURCES) test_data.cpp
 
 ot_test_dns_LDADD               = $(COMMON_LDADD)
 ot_test_dns_SOURCES             = $(COMMON_SOURCES) test_dns.cpp
@@ -302,3 +292,4 @@ endif # OPENTHREAD_BUILD_COVERAGE
 endif # OPENTHREAD_BUILD_TESTS
 
 include $(abs_top_nlbuild_autotools_dir)/automake/post.am
+

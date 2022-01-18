@@ -662,11 +662,7 @@ exit:
 
 template <> otError NcpBase::HandlePropertyGet<SPINEL_PROP_NET_NETWORK_KEY>(void)
 {
-    otNetworkKey networkKey;
-
-    otThreadGetNetworkKey(mInstance, &networkKey);
-
-    return mEncoder.WriteData(networkKey.m8, OT_NETWORK_KEY_SIZE);
+    return mEncoder.WriteData(otThreadGetNetworkKey(mInstance)->m8, OT_NETWORK_KEY_SIZE);
 }
 
 template <> otError NcpBase::HandlePropertySet<SPINEL_PROP_NET_NETWORK_KEY>(void)
@@ -1676,8 +1672,7 @@ template <> otError NcpBase::HandlePropertySet<SPINEL_PROP_THREAD_MGMT_SET_ACTIV
     uint8_t              extraTlvsLength;
 
     SuccessOrExit(error = DecodeOperationalDataset(dataset, &extraTlvs, &extraTlvsLength));
-    error = otDatasetSendMgmtActiveSet(mInstance, &dataset, extraTlvs, extraTlvsLength, /* aCallback */ nullptr,
-                                       /* aContext */ nullptr);
+    error = otDatasetSendMgmtActiveSet(mInstance, &dataset, extraTlvs, extraTlvsLength);
 
 exit:
     return error;
@@ -1691,8 +1686,7 @@ template <> otError NcpBase::HandlePropertySet<SPINEL_PROP_THREAD_MGMT_SET_PENDI
     uint8_t              extraTlvsLength;
 
     SuccessOrExit(error = DecodeOperationalDataset(dataset, &extraTlvs, &extraTlvsLength));
-    error = otDatasetSendMgmtPendingSet(mInstance, &dataset, extraTlvs, extraTlvsLength, /* aCallback */ nullptr,
-                                        /* aContext */ nullptr);
+    error = otDatasetSendMgmtPendingSet(mInstance, &dataset, extraTlvs, extraTlvsLength);
 
 exit:
     return error;
@@ -3936,12 +3930,10 @@ template <> otError NcpBase::HandlePropertySet<SPINEL_PROP_SRP_CLIENT_HOST_SERVI
 {
     otError error = OT_ERROR_NONE;
     bool    removeKeyLease;
-    bool    sendUnregToServer;
 
     SuccessOrExit(error = mDecoder.ReadBool(removeKeyLease));
-    SuccessOrExit(error = mDecoder.ReadBool(sendUnregToServer));
 
-    error = otSrpClientRemoveHostAndServices(mInstance, removeKeyLease, sendUnregToServer);
+    error = otSrpClientRemoveHostAndServices(mInstance, removeKeyLease);
 
 exit:
     return error;
@@ -4737,7 +4729,7 @@ void NcpBase::ProcessThreadChangedFlags(void)
 
     // Convert OT_CHANGED flags to corresponding NCP property update.
 
-    for (auto &flag : kFlags)
+    for (auto flag : kFlags)
     {
         uint32_t threadFlag = flag.mThreadFlag;
 

@@ -64,8 +64,11 @@ namespace MeshCoP {
 class JoinerPskd : public otJoinerPskd, public Clearable<JoinerPskd>, public Unequatable<JoinerPskd>
 {
 public:
-    static constexpr uint8_t kMinLength = 6;                         ///< Min PSKd string length (excludes null char)
-    static constexpr uint8_t kMaxLength = OT_JOINER_MAX_PSKD_LENGTH; ///< Max PSKd string length (excludes null char)
+    enum
+    {
+        kMinLength = 6,                         ///< Minimum PSKd string length (excluding null char).
+        kMaxLength = OT_JOINER_MAX_PSKD_LENGTH, ///< Maximum PSKd string length (excluding null char)
+    };
 
     /**
      * This method indicates whether the PSKd if well-formed and valid.
@@ -143,9 +146,11 @@ class JoinerDiscerner : public otJoinerDiscerner, public Unequatable<JoinerDisce
     friend class SteeringData;
 
 public:
-    static constexpr uint8_t kMaxLength = OT_JOINER_MAX_DISCERNER_LENGTH; ///< Max length of a Discerner in bits.
-
-    static constexpr uint16_t kInfoStringSize = 45; ///< Size of `InfoString` to use with `ToString()
+    enum
+    {
+        kMaxLength      = OT_JOINER_MAX_DISCERNER_LENGTH, ///< Maximum length of a Joiner Discerner in bits.
+        kInfoStringSize = 45,                             ///< Size of `InfoString` to use with `ToString()
+    };
 
     /**
      * This type defines the fixed-length `String` object returned from `ToString()`.
@@ -241,7 +246,10 @@ private:
 class SteeringData : public otSteeringData
 {
 public:
-    static constexpr uint8_t kMaxLength = OT_STEERING_DATA_MAX_LENGTH; ///< Maximum Steering Data length (in bytes).
+    enum
+    {
+        kMaxLength = OT_STEERING_DATA_MAX_LENGTH, ///< Maximum Steering Data length (in bytes).
+    };
 
     /**
      * This structure represents the hash bit index values for the bloom filter calculated from a Joiner ID.
@@ -251,7 +259,10 @@ public:
      */
     struct HashBitIndexes
     {
-        static constexpr uint8_t kNumIndexes = 2; ///< Number of hash bit indexes.
+        enum
+        {
+            kNumIndexes = 2, ///< Number of hash bit indexes.
+        };
 
         uint16_t mIndex[kNumIndexes]; ///< The hash bit index array.
     };
@@ -389,7 +400,10 @@ public:
     static void CalculateHashBitIndexes(const JoinerDiscerner &aDiscerner, HashBitIndexes &aIndexes);
 
 private:
-    static constexpr uint8_t kPermitAll = 0xff;
+    enum
+    {
+        kPermitAll = 0xff,
+    };
 
     uint8_t GetNumBits(void) const { return (mLength * CHAR_BIT); }
 

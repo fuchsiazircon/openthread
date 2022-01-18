@@ -37,23 +37,26 @@
 
 #include <openthread/network_time.h>
 
-#include "common/as_core_type.hpp"
+#include "common/instance.hpp"
 #include "common/locator_getters.hpp"
 
 using namespace ot;
 
 otNetworkTimeStatus otNetworkTimeGet(otInstance *aInstance, uint64_t *aNetworkTime)
 {
-    return AsCoreType(aInstance).Get<TimeSync>().GetTime(*aNetworkTime);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<TimeSync>().GetTime(*aNetworkTime);
 }
 
 otError otNetworkTimeSetSyncPeriod(otInstance *aInstance, uint16_t aTimeSyncPeriod)
 {
-    Error error = kErrorNone;
+    Error     error    = kErrorNone;
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
-    VerifyOrExit(AsCoreType(aInstance).Get<Mle::MleRouter>().IsDisabled(), error = kErrorInvalidState);
+    VerifyOrExit(instance.Get<Mle::MleRouter>().IsDisabled(), error = kErrorInvalidState);
 
-    AsCoreType(aInstance).Get<TimeSync>().SetTimeSyncPeriod(aTimeSyncPeriod);
+    instance.Get<TimeSync>().SetTimeSyncPeriod(aTimeSyncPeriod);
 
 exit:
     return error;
@@ -61,16 +64,19 @@ exit:
 
 uint16_t otNetworkTimeGetSyncPeriod(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<TimeSync>().GetTimeSyncPeriod();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<TimeSync>().GetTimeSyncPeriod();
 }
 
 otError otNetworkTimeSetXtalThreshold(otInstance *aInstance, uint16_t aXtalThreshold)
 {
-    Error error = kErrorNone;
+    Error     error    = kErrorNone;
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
-    VerifyOrExit(AsCoreType(aInstance).Get<Mle::MleRouter>().IsDisabled(), error = kErrorInvalidState);
+    VerifyOrExit(instance.Get<Mle::MleRouter>().IsDisabled(), error = kErrorInvalidState);
 
-    AsCoreType(aInstance).Get<TimeSync>().SetXtalThreshold(aXtalThreshold);
+    instance.Get<TimeSync>().SetXtalThreshold(aXtalThreshold);
 
 exit:
     return error;
@@ -78,12 +84,16 @@ exit:
 
 uint16_t otNetworkTimeGetXtalThreshold(otInstance *aInstance)
 {
-    return AsCoreType(aInstance).Get<TimeSync>().GetXtalThreshold();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<TimeSync>().GetXtalThreshold();
 }
 
 void otNetworkTimeSyncSetCallback(otInstance *aInstance, otNetworkTimeSyncCallbackFn aCallback, void *aCallbackContext)
 {
-    return AsCoreType(aInstance).Get<TimeSync>().SetTimeSyncCallback(aCallback, aCallbackContext);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    return instance.Get<TimeSync>().SetTimeSyncCallback(aCallback, aCallbackContext);
 }
 
 #endif // OPENTHREAD_CONFIG_TIME_SYNC_ENABLE

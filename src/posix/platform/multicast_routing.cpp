@@ -46,27 +46,18 @@
 
 #include <openthread/backbone_router_ftd.h>
 
-#include "core/common/debug.hpp"
 #include "core/common/logging.hpp"
 
 namespace ot {
 namespace Posix {
 
-void MulticastRoutingManager::SetUp(void)
+void MulticastRoutingManager::Init(otInstance *aInstance)
 {
-    OT_ASSERT(gInstance != nullptr);
+    mInstance = aInstance;
 
-    otBackboneRouterSetMulticastListenerCallback(gInstance,
+    otBackboneRouterSetMulticastListenerCallback(aInstance,
                                                  &MulticastRoutingManager::HandleBackboneMulticastListenerEvent, this);
     Mainloop::Manager::Get().Add(*this);
-}
-
-void MulticastRoutingManager::TearDown(void)
-{
-    OT_ASSERT(gInstance != nullptr);
-
-    otBackboneRouterSetMulticastListenerCallback(gInstance, nullptr, nullptr);
-    Mainloop::Manager::Get().Remove(*this);
 }
 
 void MulticastRoutingManager::HandleBackboneMulticastListenerEvent(void *                                 aContext,
@@ -139,7 +130,7 @@ bool MulticastRoutingManager::HasMulticastListener(const Ip6::Address &aAddress)
     otBackboneRouterMulticastListenerIterator iter  = OT_BACKBONE_ROUTER_MULTICAST_LISTENER_ITERATOR_INIT;
     otBackboneRouterMulticastListenerInfo     listenerInfo;
 
-    while (otBackboneRouterMulticastListenerGetNext(gInstance, &iter, &listenerInfo) == OT_ERROR_NONE)
+    while (otBackboneRouterMulticastListenerGetNext(mInstance, &iter, &listenerInfo) == OT_ERROR_NONE)
     {
         VerifyOrExit(static_cast<const Ip6::Address &>(listenerInfo.mAddress) != aAddress, found = true);
     }

@@ -35,8 +35,8 @@
 
 #include <openthread/tasklet.h>
 
-#include "common/as_core_type.hpp"
 #include "common/code_utils.hpp"
+#include "common/instance.hpp"
 #include "common/locator_getters.hpp"
 #include "common/logging.hpp"
 
@@ -44,8 +44,10 @@ using namespace ot;
 
 void otTaskletsProcess(otInstance *aInstance)
 {
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
     VerifyOrExit(otInstanceIsInitialized(aInstance));
-    AsCoreType(aInstance).Get<Tasklet::Scheduler>().ProcessQueuedTasklets();
+    instance.Get<TaskletScheduler>().ProcessQueuedTasklets();
 
 exit:
     return;
@@ -53,9 +55,11 @@ exit:
 
 bool otTaskletsArePending(otInstance *aInstance)
 {
-    bool retval = false;
+    bool      retval   = false;
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
     VerifyOrExit(otInstanceIsInitialized(aInstance));
-    retval = AsCoreType(aInstance).Get<Tasklet::Scheduler>().AreTaskletsPending();
+    retval = instance.Get<TaskletScheduler>().AreTaskletsPending();
 
 exit:
     return retval;

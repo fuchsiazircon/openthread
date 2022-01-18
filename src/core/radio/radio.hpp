@@ -38,29 +38,21 @@
 
 #include <openthread/platform/radio.h>
 
-#include <openthread/platform/crypto.h>
 #include "common/locator.hpp"
 #include "common/non_copyable.hpp"
 #include "mac/mac_frame.hpp"
 
 namespace ot {
 
-static constexpr uint32_t kUsPerTenSymbols = OT_US_PER_TEN_SYMBOLS; ///< The microseconds per 10 symbols.
-
+enum
+{
+    kUsPerTenSymbols = OT_US_PER_TEN_SYMBOLS, ///< The microseconds per 10 symbols.
 #if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
-/**
- * Minimum CSL period supported in units of 10 symbols.
- *
- */
-static constexpr uint64_t kMinCslPeriod  = OPENTHREAD_CONFIG_MAC_CSL_MIN_PERIOD * 1000 / kUsPerTenSymbols;
-static constexpr uint64_t kMaxCslTimeout = OPENTHREAD_CONFIG_MAC_CSL_MAX_TIMEOUT;
+    kMinCslPeriod = OPENTHREAD_CONFIG_MAC_CSL_MIN_PERIOD * 1000 /
+                    kUsPerTenSymbols, ///< Minimum CSL period supported in units of 10 symbols.
+    kMaxCslTimeout = OPENTHREAD_CONFIG_MAC_CSL_MAX_TIMEOUT
 #endif
-
-#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
-static constexpr uint8_t kCslWorstCrystalPpm  = 255; ///< Worst possible crystal accuracy, in units of ± ppm.
-static constexpr uint8_t kCslWorstUncertainty = 255; ///< Worst possible scheduling uncertainty, in units of 10 us.
-static constexpr uint8_t kUsPerUncertUnit     = 10;  ///< Number of microseconds by uncertainty unit.
-#endif
+};
 
 /**
  * @addtogroup core-radio
@@ -81,32 +73,38 @@ class Radio : public InstanceLocator, private NonCopyable
     friend class Instance;
 
 public:
+    /**
+     * This enumeration defines the IEEE 802.15.4 channel related parameters. It also
+     * supports proprietary channel parameters defined by platform.
+     */
+    enum
+    {
 #if (OPENTHREAD_CONFIG_RADIO_2P4GHZ_OQPSK_SUPPORT && OPENTHREAD_CONFIG_RADIO_915MHZ_OQPSK_SUPPORT)
-    static constexpr uint16_t kNumChannelPages = 2;
-    static constexpr uint32_t kSupportedChannels =
-        OT_RADIO_915MHZ_OQPSK_CHANNEL_MASK | OT_RADIO_2P4GHZ_OQPSK_CHANNEL_MASK;
-    static constexpr uint8_t  kChannelMin            = OT_RADIO_915MHZ_OQPSK_CHANNEL_MIN;
-    static constexpr uint8_t  kChannelMax            = OT_RADIO_2P4GHZ_OQPSK_CHANNEL_MAX;
-    static constexpr uint32_t kSupportedChannelPages = OT_RADIO_CHANNEL_PAGE_0_MASK | OT_RADIO_CHANNEL_PAGE_2_MASK;
+        kNumChannelPages       = 2,
+        kSupportedChannels     = OT_RADIO_915MHZ_OQPSK_CHANNEL_MASK | OT_RADIO_2P4GHZ_OQPSK_CHANNEL_MASK,
+        kChannelMin            = OT_RADIO_915MHZ_OQPSK_CHANNEL_MIN,
+        kChannelMax            = OT_RADIO_2P4GHZ_OQPSK_CHANNEL_MAX,
+        kSupportedChannelPages = OT_RADIO_CHANNEL_PAGE_0_MASK | OT_RADIO_CHANNEL_PAGE_2_MASK,
 #elif OPENTHREAD_CONFIG_RADIO_915MHZ_OQPSK_SUPPORT
-    static constexpr uint16_t kNumChannelPages       = 1;
-    static constexpr uint32_t kSupportedChannels     = OT_RADIO_915MHZ_OQPSK_CHANNEL_MASK;
-    static constexpr uint8_t  kChannelMin            = OT_RADIO_915MHZ_OQPSK_CHANNEL_MIN;
-    static constexpr uint8_t  kChannelMax            = OT_RADIO_915MHZ_OQPSK_CHANNEL_MAX;
-    static constexpr uint32_t kSupportedChannelPages = OT_RADIO_CHANNEL_PAGE_2_MASK;
+        kNumChannelPages       = 1,
+        kSupportedChannels     = OT_RADIO_915MHZ_OQPSK_CHANNEL_MASK,
+        kChannelMin            = OT_RADIO_915MHZ_OQPSK_CHANNEL_MIN,
+        kChannelMax            = OT_RADIO_915MHZ_OQPSK_CHANNEL_MAX,
+        kSupportedChannelPages = OT_RADIO_CHANNEL_PAGE_2_MASK,
 #elif OPENTHREAD_CONFIG_RADIO_2P4GHZ_OQPSK_SUPPORT
-    static constexpr uint16_t kNumChannelPages       = 1;
-    static constexpr uint32_t kSupportedChannels     = OT_RADIO_2P4GHZ_OQPSK_CHANNEL_MASK;
-    static constexpr uint8_t  kChannelMin            = OT_RADIO_2P4GHZ_OQPSK_CHANNEL_MIN;
-    static constexpr uint8_t  kChannelMax            = OT_RADIO_2P4GHZ_OQPSK_CHANNEL_MAX;
-    static constexpr uint32_t kSupportedChannelPages = OT_RADIO_CHANNEL_PAGE_0_MASK;
+        kNumChannelPages       = 1,
+        kSupportedChannels     = OT_RADIO_2P4GHZ_OQPSK_CHANNEL_MASK,
+        kChannelMin            = OT_RADIO_2P4GHZ_OQPSK_CHANNEL_MIN,
+        kChannelMax            = OT_RADIO_2P4GHZ_OQPSK_CHANNEL_MAX,
+        kSupportedChannelPages = OT_RADIO_CHANNEL_PAGE_0_MASK,
 #elif OPENTHREAD_CONFIG_PLATFORM_RADIO_PROPRIETARY_SUPPORT
-    static constexpr uint16_t kNumChannelPages       = 1;
-    static constexpr uint32_t kSupportedChannels     = OPENTHREAD_CONFIG_PLATFORM_RADIO_PROPRIETARY_CHANNEL_MASK;
-    static constexpr uint8_t  kChannelMin            = OPENTHREAD_CONFIG_PLATFORM_RADIO_PROPRIETARY_CHANNEL_MIN;
-    static constexpr uint8_t  kChannelMax            = OPENTHREAD_CONFIG_PLATFORM_RADIO_PROPRIETARY_CHANNEL_MAX;
-    static constexpr uint32_t kSupportedChannelPages = (1 << OPENTHREAD_CONFIG_PLATFORM_RADIO_PROPRIETARY_CHANNEL_PAGE);
+        kNumChannelPages       = 1,
+        kSupportedChannels     = OPENTHREAD_CONFIG_PLATFORM_RADIO_PROPRIETARY_CHANNEL_MASK,
+        kChannelMin            = OPENTHREAD_CONFIG_PLATFORM_RADIO_PROPRIETARY_CHANNEL_MIN,
+        kChannelMax            = OPENTHREAD_CONFIG_PLATFORM_RADIO_PROPRIETARY_CHANNEL_MAX,
+        kSupportedChannelPages = (1U << OPENTHREAD_CONFIG_PLATFORM_RADIO_PROPRIETARY_CHANNEL_PAGE),
 #endif
+    };
 
     static_assert((OPENTHREAD_CONFIG_RADIO_2P4GHZ_OQPSK_SUPPORT || OPENTHREAD_CONFIG_RADIO_915MHZ_OQPSK_SUPPORT ||
                    OPENTHREAD_CONFIG_PLATFORM_RADIO_PROPRIETARY_SUPPORT),
@@ -244,14 +242,6 @@ public:
      */
     int8_t GetReceiveSensitivity(void);
 
-#if OPENTHREAD_RADIO
-    /**
-     * This method initializes the states of the Thread radio.
-     *
-     */
-    void Init(void);
-#endif
-
     /**
      * This method sets the PAN ID for address filtering.
      *
@@ -286,11 +276,11 @@ public:
      * @param[in] aNextKey    The next MAC key.
      *
      */
-    void SetMacKey(uint8_t                 aKeyIdMode,
-                   uint8_t                 aKeyId,
-                   const Mac::KeyMaterial &aPrevKey,
-                   const Mac::KeyMaterial &aCurrKey,
-                   const Mac::KeyMaterial &aNextKey);
+    void SetMacKey(uint8_t         aKeyIdMode,
+                   uint8_t         aKeyId,
+                   const Mac::Key &aPrevKey,
+                   const Mac::Key &aCurrKey,
+                   const Mac::Key &aNextKey);
 
     /**
      * This method sets the current MAC Frame Counter value.
@@ -459,9 +449,7 @@ public:
      *
      */
     Error EnableCsl(uint32_t aCslPeriod, otShortAddress aShortAddr, const otExtAddress *aExtAddr);
-#endif // OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
 
-#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE || OPENTHREAD_CONFIG_MAC_CSL_TRANSMITTER_ENABLE
     /**
      * Get the current accuracy, in units of ± ppm, of the clock used for scheduling CSL operations.
      *
@@ -471,17 +459,7 @@ public:
      *
      */
     uint8_t GetCslAccuracy(void);
-
-    /**
-     * Get the current uncertainty, in units of 10 us, of the clock used for scheduling CSL operations.
-     *
-     * @param[in]   aInstance    A pointer to an OpenThread instance.
-     *
-     * @returns The current CSL Clock Uncertainty in units of 10 us.
-     *
-     */
-    uint8_t GetCslClockUncertainty(void);
-#endif // OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE || OPENTHREAD_CONFIG_MAC_CSL_TRANSMITTER_ENABLE
+#endif // OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
 
     /**
      * This method gets the radio transmit frame buffer.
@@ -713,21 +691,13 @@ inline void Radio::SetPanId(Mac::PanId aPanId)
     otPlatRadioSetPanId(GetInstancePtr(), aPanId);
 }
 
-inline void Radio::SetMacKey(uint8_t                 aKeyIdMode,
-                             uint8_t                 aKeyId,
-                             const Mac::KeyMaterial &aPrevKey,
-                             const Mac::KeyMaterial &aCurrKey,
-                             const Mac::KeyMaterial &aNextKey)
+inline void Radio::SetMacKey(uint8_t         aKeyIdMode,
+                             uint8_t         aKeyId,
+                             const Mac::Key &aPrevKey,
+                             const Mac::Key &aCurrKey,
+                             const Mac::Key &aNextKey)
 {
-    otRadioKeyType aKeyType;
-
-#if OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE
-    aKeyType = OT_KEY_TYPE_KEY_REF;
-#else
-    aKeyType = OT_KEY_TYPE_LITERAL_KEY;
-#endif
-
-    otPlatRadioSetMacKey(GetInstancePtr(), aKeyIdMode, aKeyId, &aPrevKey, &aCurrKey, &aNextKey, aKeyType);
+    otPlatRadioSetMacKey(GetInstancePtr(), aKeyIdMode, aKeyId, &aPrevKey, &aCurrKey, &aNextKey);
 }
 
 inline Error Radio::GetTransmitPower(int8_t &aPower)
@@ -805,17 +775,10 @@ inline Error Radio::EnableCsl(uint32_t aCslPeriod, otShortAddress aShortAddr, co
 {
     return otPlatRadioEnableCsl(GetInstancePtr(), aCslPeriod, aShortAddr, aExtAddr);
 }
-#endif
 
-#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE || OPENTHREAD_CONFIG_MAC_CSL_TRANSMITTER_ENABLE
-inline uint8_t Radio::GetCslAccuracy(void)
+inline uint8_t Radio::GetCslAccuracy()
 {
     return otPlatRadioGetCslAccuracy(GetInstancePtr());
-}
-
-inline uint8_t Radio::GetCslClockUncertainty(void)
-{
-    return otPlatRadioGetCslClockUncertainty(GetInstancePtr());
 }
 #endif
 
@@ -893,11 +856,7 @@ inline void Radio::SetShortAddress(Mac::ShortAddress)
 {
 }
 
-inline void Radio::SetMacKey(uint8_t,
-                             uint8_t,
-                             const Mac::KeyMaterial &,
-                             const Mac::KeyMaterial &,
-                             const Mac::KeyMaterial &)
+inline void Radio::SetMacKey(uint8_t, uint8_t, const Mac::Key &, const Mac::Key &, const Mac::Key &)
 {
 }
 
@@ -974,15 +933,8 @@ inline Error Radio::EnableCsl(uint32_t, otShortAddress aShortAddr, const otExtAd
 {
     return kErrorNotImplemented;
 }
-#endif
 
-#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE || OPENTHREAD_CONFIG_MAC_CSL_TRANSMITTER_ENABLE
 inline uint8_t Radio::GetCslAccuracy(void)
-{
-    return UINT8_MAX;
-}
-
-inline uint8_t Radio::GetCslClockUncertainty(void)
 {
     return UINT8_MAX;
 }

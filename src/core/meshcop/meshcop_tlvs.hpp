@@ -41,7 +41,6 @@
 #include <openthread/dataset.h>
 #include <openthread/platform/radio.h>
 
-#include "common/const_cast.hpp"
 #include "common/encoding.hpp"
 #include "common/message.hpp"
 #include "common/string.hpp"
@@ -73,7 +72,7 @@ public:
      * MeshCoP TLV Types.
      *
      */
-    enum Type : uint8_t
+    enum Type
     {
         kChannel                 = OT_MESHCOP_TLV_CHANNEL,                  ///< Channel TLV
         kPanId                   = OT_MESHCOP_TLV_PANID,                    ///< PAN ID TLV
@@ -208,7 +207,7 @@ public:
      */
     static Tlv *FindTlv(uint8_t *aTlvsStart, uint16_t aTlvsLength, Type aType)
     {
-        return AsNonConst(FindTlv(AsConst(aTlvsStart), aTlvsLength, aType));
+        return const_cast<Tlv *>(FindTlv(const_cast<const uint8_t *>(aTlvsStart), aTlvsLength, aType));
     }
 
     /**
@@ -844,7 +843,10 @@ OT_TOOL_PACKED_BEGIN
 class CommissionerIdTlv : public Tlv, public TlvInfo<Tlv::kCommissionerId>
 {
 public:
-    static constexpr uint8_t kMaxLength = 64; ///< maximum length (bytes)
+    enum
+    {
+        kMaxLength = 64, ///< maximum length (bytes)
+    };
 
     /**
      * This method initializes the TLV.
@@ -900,6 +902,11 @@ OT_TOOL_PACKED_BEGIN
 class CommissionerSessionIdTlv : public Tlv, public UintTlvInfo<Tlv::kCommissionerSessionId, uint16_t>
 {
 public:
+    enum
+    {
+        kType = kCommissionerSessionId, ///< The TLV Type.
+    };
+
     /**
      * This method initializes the TLV.
      *
@@ -983,8 +990,11 @@ public:
     void SetSecurityPolicy(const SecurityPolicy &aSecurityPolicy);
 
 private:
-    static constexpr uint8_t kThread11FlagsLength = 1; // The Thread 1.1 Security Policy Flags length.
-    static constexpr uint8_t kThread12FlagsLength = 2; // The Thread 1.2 Security Policy Flags length.
+    enum : uint8_t
+    {
+        kThread11FlagsLength = 1, ///< The Thread 1.1 Security Policy Flags length.
+        kThread12FlagsLength = 2, ///< The Thread 1.2 Security Policy Flags length.
+    };
 
     void     SetRotationTime(uint16_t aRotationTime) { mRotationTime = HostSwap16(aRotationTime); }
     uint16_t GetRotationTime(void) const { return HostSwap16(mRotationTime); }
@@ -1003,7 +1013,7 @@ private:
  *
  */
 OT_TOOL_PACKED_BEGIN
-class ActiveTimestampTlv : public Tlv, public SimpleTlvInfo<Tlv::kActiveTimestamp, Timestamp>
+class ActiveTimestampTlv : public Tlv, public Timestamp, public SimpleTlvInfo<Tlv::kActiveTimestamp, Timestamp>
 {
 public:
     /**
@@ -1014,7 +1024,7 @@ public:
     {
         SetType(kActiveTimestamp);
         SetLength(sizeof(*this) - sizeof(Tlv));
-        mTimestamp.Clear();
+        Timestamp::Init();
     }
 
     /**
@@ -1025,33 +1035,6 @@ public:
      *
      */
     bool IsValid(void) const { return GetLength() >= sizeof(*this) - sizeof(Tlv); }
-
-    /**
-     * This method gets the timestamp.
-     *
-     * @returns The timestamp.
-     *
-     */
-    const Timestamp &GetTimestamp(void) const { return mTimestamp; }
-
-    /**
-     * This method returns a reference to the timestamp.
-     *
-     * @returns A reference to the timestamp.
-     *
-     */
-    Timestamp &GetTimestamp(void) { return mTimestamp; }
-
-    /**
-     * This method sets the timestamp.
-     *
-     * @param[in] aTimestamp   The new timestamp.
-     *
-     */
-    void SetTimestamp(const Timestamp &aTimestamp) { mTimestamp = aTimestamp; }
-
-private:
-    Timestamp mTimestamp;
 } OT_TOOL_PACKED_END;
 
 /**
@@ -1164,7 +1147,7 @@ private:
  *
  */
 OT_TOOL_PACKED_BEGIN
-class PendingTimestampTlv : public Tlv, public SimpleTlvInfo<Tlv::kPendingTimestamp, Timestamp>
+class PendingTimestampTlv : public Tlv, public Timestamp, public SimpleTlvInfo<Tlv::kPendingTimestamp, Timestamp>
 {
 public:
     /**
@@ -1175,7 +1158,7 @@ public:
     {
         SetType(kPendingTimestamp);
         SetLength(sizeof(*this) - sizeof(Tlv));
-        mTimestamp.Clear();
+        Timestamp::Init();
     }
 
     /**
@@ -1186,33 +1169,6 @@ public:
      *
      */
     bool IsValid(void) const { return GetLength() >= sizeof(*this) - sizeof(Tlv); }
-
-    /**
-     * This method gets the timestamp.
-     *
-     * @returns The timestamp.
-     *
-     */
-    const Timestamp &GetTimestamp(void) const { return mTimestamp; }
-
-    /**
-     * This method returns a reference to the timestamp.
-     *
-     * @returns A reference to the timestamp.
-     *
-     */
-    Timestamp &GetTimestamp(void) { return mTimestamp; }
-
-    /**
-     * This method sets the timestamp.
-     *
-     * @param[in] aTimestamp   The new timestamp.
-     *
-     */
-    void SetTimestamp(const Timestamp &aTimestamp) { mTimestamp = aTimestamp; }
-
-private:
-    Timestamp mTimestamp;
 } OT_TOOL_PACKED_END;
 
 /**
@@ -1258,19 +1214,22 @@ public:
      */
     void SetDelayTimer(uint32_t aDelayTimer) { mDelayTimer = HostSwap32(aDelayTimer); }
 
-    static constexpr uint32_t kMaxDelayTimer = 259200; ///< Maximum delay timer value for a Pending Dataset in seconds
+    enum
+    {
+        kMaxDelayTimer = 259200, ///< maximum delay timer value for a Pending Dataset in seconds
 
-    /**
-     * Minimum Delay Timer value for a Pending Operational Dataset (ms)
-     *
-     */
-    static constexpr uint32_t kDelayTimerMinimal = OPENTHREAD_CONFIG_TMF_PENDING_DATASET_MINIMUM_DELAY;
+        /**
+         * Minimum Delay Timer value for a Pending Operational Dataset (ms)
+         *
+         */
+        kDelayTimerMinimal = OPENTHREAD_CONFIG_TMF_PENDING_DATASET_MINIMUM_DELAY,
 
-    /**
-     * Default Delay Timer value for a Pending Operational Dataset (ms)
-     *
-     */
-    static constexpr uint32_t kDelayTimerDefault = OPENTHREAD_CONFIG_TMF_PENDING_DATASET_DEFAULT_DELAY;
+        /**
+         * Default Delay Timer value for a Pending Operational Dataset (ms)
+         *
+         */
+        kDelayTimerDefault = OPENTHREAD_CONFIG_TMF_PENDING_DATASET_DEFAULT_DELAY,
+    };
 
 private:
     uint32_t mDelayTimer;
@@ -1380,7 +1339,10 @@ public:
      * @returns A pointer to next Channel Mask Entry.
      *
      */
-    ChannelMaskEntryBase *GetNext(void) { return AsNonConst(AsConst(this)->GetNext()); }
+    ChannelMaskEntryBase *GetNext(void)
+    {
+        return const_cast<ChannelMaskEntryBase *>(static_cast<const ChannelMaskEntryBase *>(this)->GetNext());
+    }
 
 private:
     uint8_t mChannelPage;
@@ -1524,7 +1486,10 @@ public:
     static uint32_t GetChannelMask(const Message &aMessage);
 
 private:
-    static constexpr uint8_t kNumMaskEntries = Radio::kNumChannelPages;
+    enum
+    {
+        kNumMaskEntries = Radio::kNumChannelPages,
+    };
 
     ChannelMaskEntry mEntries[kNumMaskEntries];
 } OT_TOOL_PACKED_END;
@@ -1565,11 +1530,10 @@ OT_TOOL_PACKED_BEGIN
 class ProvisioningUrlTlv : public Tlv, public TlvInfo<Tlv::kProvisioningUrl>
 {
 public:
-    /**
-     * Maximum number of chars in the Provisioning URL string.
-     *
-     */
-    static constexpr uint16_t kMaxLength = OT_PROVISIONING_URL_MAX_SIZE;
+    enum
+    {
+        kMaxLength = OT_PROVISIONING_URL_MAX_SIZE, ///< Maximum number of chars in the Provisioning URL string.
+    };
 
     /**
      * This method initializes the TLV.
@@ -1690,7 +1654,10 @@ public:
     }
 
 private:
-    static constexpr uint8_t kMaxLength = 32;
+    enum
+    {
+        kMaxLength = 32,
+    };
 
     char mVendorName[kMaxLength];
 } OT_TOOL_PACKED_END;
@@ -1751,7 +1718,10 @@ public:
     }
 
 private:
-    static constexpr uint8_t kMaxLength = 32;
+    enum
+    {
+        kMaxLength = 32,
+    };
 
     char mVendorModel[kMaxLength];
 } OT_TOOL_PACKED_END;
@@ -1812,7 +1782,10 @@ public:
     }
 
 private:
-    static constexpr uint8_t kMaxLength = 16;
+    enum
+    {
+        kMaxLength = 16,
+    };
 
     char mVendorSwVersion[kMaxLength];
 } OT_TOOL_PACKED_END;
@@ -1873,7 +1846,10 @@ public:
     }
 
 private:
-    static constexpr uint8_t kMaxLength = 64;
+    enum
+    {
+        kMaxLength = 64,
+    };
 
     char mVendorData[kMaxLength];
 } OT_TOOL_PACKED_END;
@@ -2009,21 +1985,25 @@ public:
     }
 
 private:
-    // For `mBuildRevision`
-    static constexpr uint8_t  kBuildOffset = 4;
-    static constexpr uint16_t kBuildMask   = 0xfff << kBuildOffset;
-    static constexpr uint8_t  kRevOffset   = 0;
-    static constexpr uint16_t kRevMask     = 0xf << kBuildOffset;
+    uint8_t mOui[3];
 
-    // For `mMinorMajor`
-    static constexpr uint8_t kMinorOffset = 4;
-    static constexpr uint8_t kMinorMask   = 0xf << kMinorOffset;
-    static constexpr uint8_t kMajorOffset = 0;
-    static constexpr uint8_t kMajorMask   = 0xf << kMajorOffset;
-
-    uint8_t  mOui[3];
+    enum
+    {
+        kBuildOffset = 4,
+        kBuildMask   = 0xfff << kBuildOffset,
+        kRevOffset   = 0,
+        kRevMask     = 0xf << kBuildOffset,
+    };
     uint16_t mBuildRevision;
-    uint8_t  mMinorMajor;
+
+    enum
+    {
+        kMinorOffset = 4,
+        kMinorMask   = 0xf << kMinorOffset,
+        kMajorOffset = 0,
+        kMajorMask   = 0xf << kMajorOffset,
+    };
+    uint8_t mMinorMajor;
 } OT_TOOL_PACKED_END;
 
 /**
@@ -2182,11 +2162,13 @@ public:
     }
 
 private:
-    static constexpr uint8_t kVersionOffset = 4;
-    static constexpr uint8_t kVersionMask   = 0xf << kVersionOffset;
-    static constexpr uint8_t kJoinerOffset  = 3;
-    static constexpr uint8_t kJoinerMask    = 1 << kJoinerOffset;
-
+    enum
+    {
+        kVersionOffset = 4,
+        kVersionMask   = 0xf << kVersionOffset,
+        kJoinerOffset  = 3,
+        kJoinerMask    = 1 << kJoinerOffset,
+    };
     uint8_t mFlags;
     uint8_t mReserved;
 } OT_TOOL_PACKED_END;
@@ -2266,41 +2248,14 @@ public:
         }
     }
 
-    /**
-     * This method indicates whether or not the Commercial Commissioning Mode flag is set.
-     *
-     * @retval TRUE   If the Commercial Commissioning Mode flag is set.
-     * @retval FALSE  If the Commercial Commissioning Mode flag is not set.
-     *
-     */
-    bool IsCommercialCommissioningMode(void) const { return (mFlags & kCCMMask) != 0; }
-
-    /**
-     * This method sets the Commercial Commissioning Mode flag.
-     *
-     * @param[in]  aCCM  TRUE if set, FALSE otherwise.
-     *
-     */
-    void SetCommercialCommissioningMode(bool aCCM)
-    {
-        if (aCCM)
-        {
-            mFlags |= kCCMMask;
-        }
-        else
-        {
-            mFlags &= ~kCCMMask;
-        }
-    }
-
 private:
-    static constexpr uint8_t kVersionOffset = 4;
-    static constexpr uint8_t kVersionMask   = 0xf << kVersionOffset;
-    static constexpr uint8_t kNativeOffset  = 3;
-    static constexpr uint8_t kNativeMask    = 1 << kNativeOffset;
-    static constexpr uint8_t kCCMOffset     = 2;
-    static constexpr uint8_t kCCMMask       = 1 << kCCMOffset;
-
+    enum
+    {
+        kVersionOffset = 4,
+        kVersionMask   = 0xf << kVersionOffset,
+        kNativeOffset  = 3,
+        kNativeMask    = 1 << kNativeOffset,
+    };
     uint8_t mFlags;
     uint8_t mReserved;
 } OT_TOOL_PACKED_END;
@@ -2313,7 +2268,10 @@ OT_TOOL_PACKED_BEGIN
 class JoinerAdvertisementTlv : public Tlv, public TlvInfo<Tlv::kJoinerAdvertisement>
 {
 public:
-    static constexpr uint8_t kAdvDataMaxLength = OT_JOINER_ADVDATA_MAX_LENGTH; ///< The Max Length of AdvData
+    enum
+    {
+        kAdvDataMaxLength = OT_JOINER_ADVDATA_MAX_LENGTH, ///< The Max Length of AdvData
+    };
 
     /**
      * This method initializes the TLV.

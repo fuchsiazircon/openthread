@@ -105,7 +105,7 @@ void DatasetUpdater::HandleTimer(void)
 
 void DatasetUpdater::PreparePendingDataset(void)
 {
-    Dataset                dataset;
+    Dataset                dataset(Dataset::kPending);
     MeshCoP::Dataset::Info requestedDataset;
     Error                  error;
 
@@ -145,13 +145,12 @@ void DatasetUpdater::PreparePendingDataset(void)
         }
 
         timestamp.AdvanceRandomTicks();
-        dataset.SetTimestamp(Dataset::kPending, timestamp);
+        dataset.SetTimestamp(timestamp);
     }
 
     {
         ActiveTimestampTlv *tlv = dataset.GetTlv<ActiveTimestampTlv>();
-
-        tlv->GetTimestamp().AdvanceRandomTicks();
+        tlv->AdvanceRandomTicks();
     }
 
     SuccessOrExit(error = Get<PendingDataset>().Save(dataset));

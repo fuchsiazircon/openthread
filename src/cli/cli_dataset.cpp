@@ -52,68 +52,73 @@ otError Dataset::Print(otOperationalDataset &aDataset)
 {
     if (aDataset.mComponents.mIsPendingTimestampPresent)
     {
-        OutputLine("Pending Timestamp: %lu", aDataset.mPendingTimestamp);
+        mInterpreter.OutputLine("Pending Timestamp: %lu", aDataset.mPendingTimestamp);
     }
 
     if (aDataset.mComponents.mIsActiveTimestampPresent)
     {
-        OutputLine("Active Timestamp: %lu", aDataset.mActiveTimestamp);
+        mInterpreter.OutputLine("Active Timestamp: %lu", aDataset.mActiveTimestamp);
     }
 
     if (aDataset.mComponents.mIsChannelPresent)
     {
-        OutputLine("Channel: %d", aDataset.mChannel);
+        mInterpreter.OutputLine("Channel: %d", aDataset.mChannel);
     }
 
     if (aDataset.mComponents.mIsChannelMaskPresent)
     {
-        OutputLine("Channel Mask: 0x%08x", aDataset.mChannelMask);
+        mInterpreter.OutputLine("Channel Mask: 0x%08x", aDataset.mChannelMask);
     }
 
     if (aDataset.mComponents.mIsDelayPresent)
     {
-        OutputLine("Delay: %d", aDataset.mDelay);
+        mInterpreter.OutputLine("Delay: %d", aDataset.mDelay);
     }
 
     if (aDataset.mComponents.mIsExtendedPanIdPresent)
     {
-        OutputFormat("Ext PAN ID: ");
-        OutputBytesLine(aDataset.mExtendedPanId.m8);
+        mInterpreter.OutputFormat("Ext PAN ID: ");
+        mInterpreter.OutputBytes(aDataset.mExtendedPanId.m8);
+        mInterpreter.OutputLine("");
     }
 
     if (aDataset.mComponents.mIsMeshLocalPrefixPresent)
     {
-        OutputFormat("Mesh Local Prefix: ");
-        OutputIp6PrefixLine(aDataset.mMeshLocalPrefix);
+        mInterpreter.OutputFormat("Mesh Local Prefix: ");
+        mInterpreter.OutputPrefix(aDataset.mMeshLocalPrefix);
+        mInterpreter.OutputLine("");
     }
 
     if (aDataset.mComponents.mIsNetworkKeyPresent)
     {
-        OutputFormat("Network Key: ");
-        OutputBytesLine(aDataset.mNetworkKey.m8);
+        mInterpreter.OutputFormat("Network Key: ");
+        mInterpreter.OutputBytes(aDataset.mNetworkKey.m8);
+        mInterpreter.OutputLine("");
     }
 
     if (aDataset.mComponents.mIsNetworkNamePresent)
     {
-        OutputFormat("Network Name: ");
-        OutputLine("%s", aDataset.mNetworkName.m8);
+        mInterpreter.OutputFormat("Network Name: ");
+        mInterpreter.OutputLine("%s", aDataset.mNetworkName.m8);
     }
 
     if (aDataset.mComponents.mIsPanIdPresent)
     {
-        OutputLine("PAN ID: 0x%04x", aDataset.mPanId);
+        mInterpreter.OutputLine("PAN ID: 0x%04x", aDataset.mPanId);
     }
 
     if (aDataset.mComponents.mIsPskcPresent)
     {
-        OutputFormat("PSKc: ");
-        OutputBytesLine(aDataset.mPskc.m8);
+        mInterpreter.OutputFormat("PSKc: ");
+        mInterpreter.OutputBytes(aDataset.mPskc.m8);
+        mInterpreter.OutputLine("");
     }
 
     if (aDataset.mComponents.mIsSecurityPolicyPresent)
     {
-        OutputFormat("Security Policy: ");
+        mInterpreter.OutputFormat("Security Policy: ");
         OutputSecurityPolicy(aDataset.mSecurityPolicy);
+        mInterpreter.OutputLine("");
     }
 
     return OT_ERROR_NONE;
@@ -144,7 +149,7 @@ otError Dataset::ProcessHelp(Arg aArgs[])
 
     for (const Command &command : sCommands)
     {
-        OutputLine(command.mName);
+        mInterpreter.OutputLine(command.mName);
     }
 
     return OT_ERROR_NONE;
@@ -156,30 +161,19 @@ otError Dataset::ProcessInit(Arg aArgs[])
 
     if (aArgs[0] == "active")
     {
-        error = otDatasetGetActive(GetInstancePtr(), &sDataset);
+        error = otDatasetGetActive(mInterpreter.mInstance, &sDataset);
     }
     else if (aArgs[0] == "pending")
     {
-        error = otDatasetGetPending(GetInstancePtr(), &sDataset);
+        error = otDatasetGetPending(mInterpreter.mInstance, &sDataset);
     }
 #if OPENTHREAD_FTD
     else if (aArgs[0] == "new")
     {
-        error = otDatasetCreateNewNetwork(GetInstancePtr(), &sDataset);
+        error = otDatasetCreateNewNetwork(mInterpreter.mInstance, &sDataset);
     }
 #endif
-    else if (aArgs[0] == "tlvs")
-    {
-        otOperationalDatasetTlvs datasetTlvs;
-        uint16_t                 size = sizeof(datasetTlvs.mTlvs);
 
-        SuccessOrExit(error = aArgs[1].ParseAsHexString(size, datasetTlvs.mTlvs));
-        datasetTlvs.mLength = static_cast<uint8_t>(size);
-
-        SuccessOrExit(error = otDatasetParseTlvs(&datasetTlvs, &sDataset));
-    }
-
-exit:
     return error;
 }
 
@@ -191,15 +185,16 @@ otError Dataset::ProcessActive(Arg aArgs[])
     {
         otOperationalDataset dataset;
 
-        SuccessOrExit(error = otDatasetGetActive(GetInstancePtr(), &dataset));
+        SuccessOrExit(error = otDatasetGetActive(mInterpreter.mInstance, &dataset));
         error = Print(dataset);
     }
     else if (aArgs[0] == "-x")
     {
         otOperationalDatasetTlvs dataset;
 
-        SuccessOrExit(error = otDatasetGetActiveTlvs(GetInstancePtr(), &dataset));
-        OutputBytesLine(dataset.mTlvs, dataset.mLength);
+        SuccessOrExit(error = otDatasetGetActiveTlvs(mInterpreter.mInstance, &dataset));
+        mInterpreter.OutputBytes(dataset.mTlvs, dataset.mLength);
+        mInterpreter.OutputLine("");
     }
 
 exit:
@@ -214,15 +209,16 @@ otError Dataset::ProcessPending(Arg aArgs[])
     {
         otOperationalDataset dataset;
 
-        SuccessOrExit(error = otDatasetGetPending(GetInstancePtr(), &dataset));
+        SuccessOrExit(error = otDatasetGetPending(mInterpreter.mInstance, &dataset));
         error = Print(dataset);
     }
     else if (aArgs[0] == "-x")
     {
         otOperationalDatasetTlvs dataset;
 
-        SuccessOrExit(error = otDatasetGetPendingTlvs(GetInstancePtr(), &dataset));
-        OutputBytesLine(dataset.mTlvs, dataset.mLength);
+        SuccessOrExit(error = otDatasetGetPendingTlvs(mInterpreter.mInstance, &dataset));
+        mInterpreter.OutputBytes(dataset.mTlvs, dataset.mLength);
+        mInterpreter.OutputLine("");
     }
 
 exit:
@@ -237,7 +233,7 @@ otError Dataset::ProcessActiveTimestamp(Arg aArgs[])
     {
         if (sDataset.mComponents.mIsActiveTimestampPresent)
         {
-            OutputLine("%lu", sDataset.mActiveTimestamp);
+            mInterpreter.OutputLine("%lu", sDataset.mActiveTimestamp);
         }
     }
     else
@@ -258,7 +254,7 @@ otError Dataset::ProcessChannel(Arg aArgs[])
     {
         if (sDataset.mComponents.mIsChannelPresent)
         {
-            OutputLine("%d", sDataset.mChannel);
+            mInterpreter.OutputLine("%d", sDataset.mChannel);
         }
     }
     else
@@ -279,7 +275,7 @@ otError Dataset::ProcessChannelMask(Arg aArgs[])
     {
         if (sDataset.mComponents.mIsChannelMaskPresent)
         {
-            OutputLine("0x%08x", sDataset.mChannelMask);
+            mInterpreter.OutputLine("0x%08x", sDataset.mChannelMask);
         }
     }
     else
@@ -306,11 +302,11 @@ otError Dataset::ProcessCommit(Arg aArgs[])
 
     if (aArgs[0] == "active")
     {
-        error = otDatasetSetActive(GetInstancePtr(), &sDataset);
+        error = otDatasetSetActive(mInterpreter.mInstance, &sDataset);
     }
     else if (aArgs[0] == "pending")
     {
-        error = otDatasetSetPending(GetInstancePtr(), &sDataset);
+        error = otDatasetSetPending(mInterpreter.mInstance, &sDataset);
     }
 
     return error;
@@ -324,7 +320,7 @@ otError Dataset::ProcessDelay(Arg aArgs[])
     {
         if (sDataset.mComponents.mIsDelayPresent)
         {
-            OutputLine("%d", sDataset.mDelay);
+            mInterpreter.OutputLine("%d", sDataset.mDelay);
         }
     }
     else
@@ -345,7 +341,8 @@ otError Dataset::ProcessExtPanId(Arg aArgs[])
     {
         if (sDataset.mComponents.mIsExtendedPanIdPresent)
         {
-            OutputBytesLine(sDataset.mExtendedPanId.m8);
+            mInterpreter.OutputBytes(sDataset.mExtendedPanId.m8);
+            mInterpreter.OutputLine("");
         }
     }
     else
@@ -366,8 +363,9 @@ otError Dataset::ProcessMeshLocalPrefix(Arg aArgs[])
     {
         if (sDataset.mComponents.mIsMeshLocalPrefixPresent)
         {
-            OutputFormat("Mesh Local Prefix: ");
-            OutputIp6PrefixLine(sDataset.mMeshLocalPrefix);
+            mInterpreter.OutputFormat("Mesh Local Prefix: ");
+            mInterpreter.OutputPrefix(sDataset.mMeshLocalPrefix);
+            mInterpreter.OutputLine("");
         }
     }
     else
@@ -392,7 +390,8 @@ otError Dataset::ProcessNetworkKey(Arg aArgs[])
     {
         if (sDataset.mComponents.mIsNetworkKeyPresent)
         {
-            OutputBytesLine(sDataset.mNetworkKey.m8);
+            mInterpreter.OutputBytes(sDataset.mNetworkKey.m8);
+            mInterpreter.OutputLine("");
         }
     }
     else
@@ -413,7 +412,7 @@ otError Dataset::ProcessNetworkName(Arg aArgs[])
     {
         if (sDataset.mComponents.mIsNetworkNamePresent)
         {
-            OutputLine("%s", sDataset.mNetworkName.m8);
+            mInterpreter.OutputLine("%s", sDataset.mNetworkName.m8);
         }
     }
     else
@@ -434,7 +433,7 @@ otError Dataset::ProcessPanId(Arg aArgs[])
     {
         if (sDataset.mComponents.mIsPanIdPresent)
         {
-            OutputLine("0x%04x", sDataset.mPanId);
+            mInterpreter.OutputLine("0x%04x", sDataset.mPanId);
         }
     }
     else
@@ -455,7 +454,7 @@ otError Dataset::ProcessPendingTimestamp(Arg aArgs[])
     {
         if (sDataset.mComponents.mIsPendingTimestampPresent)
         {
-            OutputLine("%lu", sDataset.mPendingTimestamp);
+            mInterpreter.OutputLine("%lu", sDataset.mPendingTimestamp);
         }
     }
     else
@@ -566,13 +565,11 @@ otError Dataset::ProcessMgmtSetCommand(Arg aArgs[])
 
     if (aArgs[0] == "active")
     {
-        error = otDatasetSendMgmtActiveSet(GetInstancePtr(), &dataset, tlvs, tlvsLength, /* aCallback */ nullptr,
-                                           /* aContext */ nullptr);
+        error = otDatasetSendMgmtActiveSet(mInterpreter.mInstance, &dataset, tlvs, tlvsLength);
     }
     else if (aArgs[0] == "pending")
     {
-        error = otDatasetSendMgmtPendingSet(GetInstancePtr(), &dataset, tlvs, tlvsLength, /* aCallback */ nullptr,
-                                            /* aContext */ nullptr);
+        error = otDatasetSendMgmtPendingSet(mInterpreter.mInstance, &dataset, tlvs, tlvsLength);
     }
     else
     {
@@ -659,12 +656,12 @@ otError Dataset::ProcessMgmtGetCommand(Arg aArgs[])
 
     if (aArgs[0] == "active")
     {
-        error = otDatasetSendMgmtActiveGet(GetInstancePtr(), &datasetComponents, tlvs, tlvsLength,
+        error = otDatasetSendMgmtActiveGet(mInterpreter.mInstance, &datasetComponents, tlvs, tlvsLength,
                                            destAddrSpecified ? &address : nullptr);
     }
     else if (aArgs[0] == "pending")
     {
-        error = otDatasetSendMgmtPendingGet(GetInstancePtr(), &datasetComponents, tlvs, tlvsLength,
+        error = otDatasetSendMgmtPendingGet(mInterpreter.mInstance, &datasetComponents, tlvs, tlvsLength,
                                             destAddrSpecified ? &address : nullptr);
     }
     else
@@ -682,11 +679,10 @@ otError Dataset::ProcessPskc(Arg aArgs[])
 
     if (aArgs[0].IsEmpty())
     {
-        // sDataset holds the key as a literal string, we don't
-        // need to export it from PSA ITS.
         if (sDataset.mComponents.mIsPskcPresent)
         {
-            OutputBytesLine(sDataset.mPskc.m8);
+            mInterpreter.OutputBytes(sDataset.mPskc.m8);
+            mInterpreter.OutputLine("");
         }
     }
     else
@@ -701,9 +697,9 @@ otError Dataset::ProcessPskc(Arg aArgs[])
                     aArgs[1].GetCString(),
                     (sDataset.mComponents.mIsNetworkNamePresent
                          ? &sDataset.mNetworkName
-                         : reinterpret_cast<const otNetworkName *>(otThreadGetNetworkName(GetInstancePtr()))),
+                         : reinterpret_cast<const otNetworkName *>(otThreadGetNetworkName(mInterpreter.mInstance))),
                     (sDataset.mComponents.mIsExtendedPanIdPresent ? &sDataset.mExtendedPanId
-                                                                  : otThreadGetExtendedPanId(GetInstancePtr())),
+                                                                  : otThreadGetExtendedPanId(mInterpreter.mInstance)),
                     &sDataset.mPskc));
         }
         else
@@ -721,54 +717,52 @@ exit:
 
 void Dataset::OutputSecurityPolicy(const otSecurityPolicy &aSecurityPolicy)
 {
-    OutputFormat("%d ", aSecurityPolicy.mRotationTime);
+    mInterpreter.OutputFormat("%d ", aSecurityPolicy.mRotationTime);
 
     if (aSecurityPolicy.mObtainNetworkKeyEnabled)
     {
-        OutputFormat("o");
+        mInterpreter.OutputFormat("o");
     }
 
     if (aSecurityPolicy.mNativeCommissioningEnabled)
     {
-        OutputFormat("n");
+        mInterpreter.OutputFormat("n");
     }
 
     if (aSecurityPolicy.mRoutersEnabled)
     {
-        OutputFormat("r");
+        mInterpreter.OutputFormat("r");
     }
 
     if (aSecurityPolicy.mExternalCommissioningEnabled)
     {
-        OutputFormat("c");
+        mInterpreter.OutputFormat("c");
     }
 
     if (aSecurityPolicy.mBeaconsEnabled)
     {
-        OutputFormat("b");
+        mInterpreter.OutputFormat("b");
     }
 
     if (aSecurityPolicy.mCommercialCommissioningEnabled)
     {
-        OutputFormat("C");
+        mInterpreter.OutputFormat("C");
     }
 
     if (aSecurityPolicy.mAutonomousEnrollmentEnabled)
     {
-        OutputFormat("e");
+        mInterpreter.OutputFormat("e");
     }
 
     if (aSecurityPolicy.mNetworkKeyProvisioningEnabled)
     {
-        OutputFormat("p");
+        mInterpreter.OutputFormat("p");
     }
 
     if (aSecurityPolicy.mNonCcmRoutersEnabled)
     {
-        OutputFormat("R");
+        mInterpreter.OutputFormat("R");
     }
-
-    OutputLine("");
 }
 
 otError Dataset::ParseSecurityPolicy(otSecurityPolicy &aSecurityPolicy, Arg *&aArgs)
@@ -848,6 +842,7 @@ otError Dataset::ProcessSecurityPolicy(Arg aArgs[])
         if (sDataset.mComponents.mIsSecurityPolicyPresent)
         {
             OutputSecurityPolicy(sDataset.mSecurityPolicy);
+            mInterpreter.OutputLine("");
         }
     }
     else
@@ -881,7 +876,7 @@ otError Dataset::ProcessSet(Arg aArgs[])
     }
 
     {
-        MeshCoP::Dataset       dataset;
+        MeshCoP::Dataset       dataset(datasetType);
         MeshCoP::Dataset::Info datasetInfo;
         uint16_t               tlvsLength = MeshCoP::Dataset::kMaxSize;
 
@@ -893,10 +888,10 @@ otError Dataset::ProcessSet(Arg aArgs[])
         switch (datasetType)
         {
         case MeshCoP::Dataset::Type::kActive:
-            SuccessOrExit(error = otDatasetSetActive(GetInstancePtr(), &datasetInfo));
+            SuccessOrExit(error = otDatasetSetActive(mInterpreter.mInstance, &datasetInfo));
             break;
         case MeshCoP::Dataset::Type::kPending:
-            SuccessOrExit(error = otDatasetSetPending(GetInstancePtr(), &datasetInfo));
+            SuccessOrExit(error = otDatasetSetPending(mInterpreter.mInstance, &datasetInfo));
             break;
         }
     }
@@ -913,15 +908,15 @@ otError Dataset::ProcessUpdater(Arg aArgs[])
 
     if (aArgs[0].IsEmpty())
     {
-        OutputEnabledDisabledStatus(otDatasetUpdaterIsUpdateOngoing(GetInstancePtr()));
+        mInterpreter.OutputEnabledDisabledStatus(otDatasetUpdaterIsUpdateOngoing(mInterpreter.mInstance));
     }
     else if (aArgs[0] == "start")
     {
-        error = otDatasetUpdaterRequestUpdate(GetInstancePtr(), &sDataset, &Dataset::HandleDatasetUpdater, this);
+        error = otDatasetUpdaterRequestUpdate(mInterpreter.mInstance, &sDataset, &Dataset::HandleDatasetUpdater, this);
     }
     else if (aArgs[0] == "cancel")
     {
-        otDatasetUpdaterCancelUpdate(GetInstancePtr());
+        otDatasetUpdaterCancelUpdate(mInterpreter.mInstance);
     }
     else
     {
@@ -938,7 +933,7 @@ void Dataset::HandleDatasetUpdater(otError aError, void *aContext)
 
 void Dataset::HandleDatasetUpdater(otError aError)
 {
-    OutputLine("Dataset update complete: %s", otThreadErrorToString(aError));
+    mInterpreter.OutputLine("Dataset update complete: %s", otThreadErrorToString(aError));
 }
 
 #endif // OPENTHREAD_CONFIG_DATASET_UPDATER_ENABLE && OPENTHREAD_FTD

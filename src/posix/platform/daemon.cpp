@@ -147,7 +147,7 @@ exit:
     }
 }
 
-void Daemon::SetUp(void)
+void Daemon::Enable(otInstance *aInstance)
 {
     struct sockaddr_un sockname;
     int                ret;
@@ -205,7 +205,7 @@ void Daemon::SetUp(void)
     }
 
     otCliInit(
-        gInstance,
+        aInstance,
         [](void *aContext, const char *aFormat, va_list aArguments) -> int {
             return static_cast<Daemon *>(aContext)->OutputFormatV(aFormat, aArguments);
         },
@@ -217,7 +217,7 @@ exit:
     return;
 }
 
-void Daemon::TearDown(void)
+void Daemon::Disable(void)
 {
     Mainloop::Manager::Get().Remove(*this);
 
@@ -311,6 +311,7 @@ void Daemon::Process(const otSysMainloopContext &aContext)
             buffer[rval] = '\0';
             otLogInfoPlat("> %s", reinterpret_cast<const char *>(buffer));
             otCliInputLine(reinterpret_cast<char *>(buffer));
+            otCliOutputFormat("> ");
         }
         else
         {

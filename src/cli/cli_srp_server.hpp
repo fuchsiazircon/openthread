@@ -38,7 +38,6 @@
 
 #include <openthread/srp_server.h>
 
-#include "cli/cli_output.hpp"
 #include "utils/lookup_table.hpp"
 #include "utils/parse_cmdline.hpp"
 
@@ -47,11 +46,13 @@
 namespace ot {
 namespace Cli {
 
+class Interpreter;
+
 /**
  * This class implements the SRP Server CLI interpreter.
  *
  */
-class SrpServer : private OutputWrapper
+class SrpServer
 {
 public:
     typedef Utils::CmdLineParser::Arg Arg;
@@ -59,11 +60,11 @@ public:
     /**
      * Constructor
      *
-     * @param[in]  aOutput  The CLI console output context.
+     * @param[in]  aInterpreter  The CLI interpreter.
      *
      */
-    explicit SrpServer(Output &aOutput)
-        : OutputWrapper(aOutput)
+    explicit SrpServer(Interpreter &aInterpreter)
+        : mInterpreter(aInterpreter)
     {
     }
 
@@ -79,36 +80,32 @@ public:
     otError Process(Arg aArgs[]);
 
 private:
-    static constexpr uint8_t kIndentSize = 4;
-
     struct Command
     {
         const char *mName;
         otError (SrpServer::*mHandler)(Arg aArgs[]);
     };
 
-    otError ProcessAddrMode(Arg aArgs[]);
     otError ProcessDomain(Arg aArgs[]);
-    otError ProcessState(Arg aArgs[]);
     otError ProcessEnable(Arg aArgs[]);
     otError ProcessDisable(Arg aArgs[]);
     otError ProcessLease(Arg aArgs[]);
     otError ProcessHost(Arg aArgs[]);
     otError ProcessService(Arg aArgs[]);
-    otError ProcessSeqNum(Arg aArgs[]);
     otError ProcessHelp(Arg aArgs[]);
 
     void OutputHostAddresses(const otSrpServerHost *aHost);
 
     static constexpr Command sCommands[] = {
-        {"addrmode", &SrpServer::ProcessAddrMode}, {"disable", &SrpServer::ProcessDisable},
-        {"domain", &SrpServer::ProcessDomain},     {"enable", &SrpServer::ProcessEnable},
-        {"help", &SrpServer::ProcessHelp},         {"host", &SrpServer::ProcessHost},
-        {"lease", &SrpServer::ProcessLease},       {"seqnum", &SrpServer::ProcessSeqNum},
-        {"service", &SrpServer::ProcessService},   {"state", &SrpServer::ProcessState},
+        {"disable", &SrpServer::ProcessDisable}, {"domain", &SrpServer::ProcessDomain},
+        {"enable", &SrpServer::ProcessEnable},   {"help", &SrpServer::ProcessHelp},
+        {"host", &SrpServer::ProcessHost},       {"lease", &SrpServer::ProcessLease},
+        {"service", &SrpServer::ProcessService},
     };
 
     static_assert(Utils::LookupTable::IsSorted(sCommands), "Command Table is not sorted");
+
+    Interpreter &mInterpreter;
 };
 
 } // namespace Cli

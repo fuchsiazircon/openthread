@@ -395,9 +395,9 @@ void AddressResolver::UpdateSnoopedCacheEntry(const Ip6::Address &aEid,
     entry = NewCacheEntry(/* aSnoopedEntry */ true);
     VerifyOrExit(entry != nullptr);
 
-    for (CacheEntry &snooped : mSnoopedList)
+    for (CacheEntry *snooped = mSnoopedList.GetHead(); snooped != nullptr; snooped = snooped->GetNext())
     {
-        if (!snooped.CanEvict())
+        if (!snooped->CanEvict())
         {
             numNonEvictable++;
         }
@@ -448,13 +448,13 @@ void AddressResolver::RestartAddressQueries(void)
 
     mQueryRetryList.Clear();
 
-    for (CacheEntry &entry : mQueryList)
+    for (CacheEntry *entry = mQueryList.GetHead(); entry != nullptr; entry = entry->GetNext())
     {
-        IgnoreError(SendAddressQuery(entry.GetTarget()));
+        IgnoreError(SendAddressQuery(entry->GetTarget()));
 
-        entry.SetTimeout(kAddressQueryTimeout);
-        entry.SetRetryDelay(kAddressQueryInitialRetryDelay);
-        entry.SetCanEvict(false);
+        entry->SetTimeout(kAddressQueryTimeout);
+        entry->SetRetryDelay(kAddressQueryInitialRetryDelay);
+        entry->SetCanEvict(false);
     }
 }
 
@@ -726,22 +726,22 @@ void AddressResolver::HandleAddressError(Coap::Message &aMessage, const Ip6::Mes
     SuccessOrExit(error = Tlv::Find<ThreadTargetTlv>(aMessage, target));
     SuccessOrExit(error = Tlv::Find<ThreadMeshLocalEidTlv>(aMessage, meshLocalIid));
 
-    for (const Ip6::Netif::UnicastAddress &address : Get<ThreadNetif>().GetUnicastAddresses())
+    for (const Ip6::NetifUnicastAddress *address = Get<ThreadNetif>().GetUnicastAddresses(); address;
+         address                                 = address->GetNext())
     {
-        if (address.GetAddress() == target && Get<Mle::MleRouter>().GetMeshLocal64().GetIid() != meshLocalIid)
+        if (address->GetAddress() == target && Get<Mle::MleRouter>().GetMeshLocal64().GetIid() != meshLocalIid)
         {
             // Target EID matches address and Mesh Local EID differs
 #if OPENTHREAD_CONFIG_DUA_ENABLE
-            if (Get<BackboneRouter::Leader>().IsDomainUnicast(address.GetAddress()))
+            if (Get<BackboneRouter::Leader>().IsDomainUnicast(address->GetAddress()))
             {
                 Get<DuaManager>().NotifyDuplicateDomainUnicastAddress();
             }
             else
 #endif
             {
-                Get<ThreadNetif>().RemoveUnicastAddress(address);
+                Get<ThreadNetif>().RemoveUnicastAddress(*address);
             }
-
             ExitNow();
         }
     }
@@ -871,78 +871,77 @@ exit:
 
 void AddressResolver::HandleTimeTick(void)
 {
-    bool continueRxingTicks = false;
+    bool        continueRxingTicks = false;
+    CacheEntry *prev;
+    CacheEntry *entry;
 
-    for (CacheEntry &entry : mSnoopedList)
+    for (entry = mSnoopedList.GetHead(); entry != nullptr; entry = entry->GetNext())
     {
-        if (entry.IsTimeoutZero())
+        if (entry->IsTimeoutZero())
         {
             continue;
         }
 
         continueRxingTicks = true;
-        entry.DecrementTimeout();
+        entry->DecrementTimeout();
 
-        if (entry.IsTimeoutZero())
+        if (entry->IsTimeoutZero())
         {
-            entry.SetCanEvict(true);
+            entry->SetCanEvict(true);
         }
     }
 
-    for (CacheEntry &entry : mQueryRetryList)
+    for (entry = mQueryRetryList.GetHead(); entry != nullptr; entry = entry->GetNext())
     {
-        if (entry.IsTimeoutZero())
+        if (entry->IsTimeoutZero())
         {
             continue;
         }
 
         continueRxingTicks = true;
-        entry.DecrementTimeout();
+        entry->DecrementTimeout();
     }
 
+    prev = nullptr;
+
+    while ((entry = GetEntryAfter(prev, mQueryList)) != nullptr)
     {
-        CacheEntry *prev = nullptr;
-        CacheEntry *entry;
+        OT_ASSERT(!entry->IsTimeoutZero());
 
-        while ((entry = GetEntryAfter(prev, mQueryList)) != nullptr)
+        continueRxingTicks = true;
+        entry->DecrementTimeout();
+
+        if (entry->IsTimeoutZero())
         {
-            OT_ASSERT(!entry->IsTimeoutZero());
+            uint16_t retryDelay = entry->GetRetryDelay();
 
-            continueRxingTicks = true;
-            entry->DecrementTimeout();
+            entry->SetTimeout(retryDelay);
 
-            if (entry->IsTimeoutZero())
+            retryDelay <<= 1;
+
+            if (retryDelay > kAddressQueryMaxRetryDelay)
             {
-                uint16_t retryDelay = entry->GetRetryDelay();
-
-                entry->SetTimeout(retryDelay);
-
-                retryDelay <<= 1;
-
-                if (retryDelay > kAddressQueryMaxRetryDelay)
-                {
-                    retryDelay = kAddressQueryMaxRetryDelay;
-                }
-
-                entry->SetRetryDelay(retryDelay);
-                entry->SetCanEvict(true);
-
-                // Move the entry from `mQueryList` to `mQueryRetryList`
-                mQueryList.PopAfter(prev);
-                mQueryRetryList.Push(*entry);
-
-                otLogInfoArp("Timed out waiting for address notification for %s, retry: %d",
-                             entry->GetTarget().ToString().AsCString(), entry->GetTimeout());
-
-                Get<MeshForwarder>().HandleResolved(entry->GetTarget(), kErrorDrop);
-
-                // When the entry is removed from `mQueryList`
-                // we keep the `prev` pointer same as before.
+                retryDelay = kAddressQueryMaxRetryDelay;
             }
-            else
-            {
-                prev = entry;
-            }
+
+            entry->SetRetryDelay(retryDelay);
+            entry->SetCanEvict(true);
+
+            // Move the entry from `mQueryList` to `mQueryRetryList`
+            mQueryList.PopAfter(prev);
+            mQueryRetryList.Push(*entry);
+
+            otLogInfoArp("Timed out waiting for address notification for %s, retry: %d",
+                         entry->GetTarget().ToString().AsCString(), entry->GetTimeout());
+
+            Get<MeshForwarder>().HandleResolved(entry->GetTarget(), kErrorDrop);
+
+            // When the entry is removed from `mQueryList`
+            // we keep the `prev` pointer same as before.
+        }
+        else
+        {
+            prev = entry;
         }
     }
 

@@ -37,26 +37,28 @@
 
 #include <openthread/server.h>
 
-#include "common/as_core_type.hpp"
+#include "common/instance.hpp"
 #include "common/locator_getters.hpp"
 
 using namespace ot;
 
 otError otServerGetNetDataLocal(otInstance *aInstance, bool aStable, uint8_t *aData, uint8_t *aDataLength)
 {
-    return AsCoreType(aInstance).Get<NetworkData::Local>().CopyNetworkData(aStable, aData, *aDataLength);
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    OT_ASSERT(aData != nullptr && aDataLength != nullptr);
+
+    return instance.Get<NetworkData::Local>().GetNetworkData(aStable, aData, *aDataLength);
 }
 
 otError otServerAddService(otInstance *aInstance, const otServiceConfig *aConfig)
 {
-    NetworkData::ServiceData serviceData;
-    NetworkData::ServerData  serverData;
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
-    serviceData.Init(&aConfig->mServiceData[0], aConfig->mServiceDataLength);
-    serverData.Init(&aConfig->mServerConfig.mServerData[0], aConfig->mServerConfig.mServerDataLength);
-
-    return AsCoreType(aInstance).Get<NetworkData::Local>().AddService(aConfig->mEnterpriseNumber, serviceData,
-                                                                      aConfig->mServerConfig.mStable, serverData);
+    return instance.Get<NetworkData::Local>().AddService(aConfig->mEnterpriseNumber, &aConfig->mServiceData[0],
+                                                         aConfig->mServiceDataLength, aConfig->mServerConfig.mStable,
+                                                         &aConfig->mServerConfig.mServerData[0],
+                                                         aConfig->mServerConfig.mServerDataLength);
 }
 
 otError otServerRemoveService(otInstance *   aInstance,
@@ -64,20 +66,20 @@ otError otServerRemoveService(otInstance *   aInstance,
                               const uint8_t *aServiceData,
                               uint8_t        aServiceDataLength)
 {
-    NetworkData::ServiceData serviceData;
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
-    serviceData.Init(aServiceData, aServiceDataLength);
-
-    return AsCoreType(aInstance).Get<NetworkData::Local>().RemoveService(aEnterpriseNumber, serviceData);
+    return instance.Get<NetworkData::Local>().RemoveService(aEnterpriseNumber, aServiceData, aServiceDataLength);
 }
 
 otError otServerGetNextService(otInstance *aInstance, otNetworkDataIterator *aIterator, otServiceConfig *aConfig)
 {
-    Error error = kErrorNone;
+    Error     error    = kErrorNone;
+    Instance &instance = *static_cast<Instance *>(aInstance);
 
     VerifyOrExit(aIterator && aConfig, error = kErrorInvalidArgs);
 
-    error = AsCoreType(aInstance).Get<NetworkData::Local>().GetNextService(*aIterator, AsCoreType(aConfig));
+    error = instance.Get<NetworkData::Local>().GetNextService(*aIterator,
+                                                              *static_cast<NetworkData::ServiceConfig *>(aConfig));
 
 exit:
     return error;
@@ -85,7 +87,9 @@ exit:
 
 otError otServerRegister(otInstance *aInstance)
 {
-    AsCoreType(aInstance).Get<NetworkData::Notifier>().HandleServerDataUpdated();
+    Instance &instance = *static_cast<Instance *>(aInstance);
+
+    instance.Get<NetworkData::Notifier>().HandleServerDataUpdated();
 
     return kErrorNone;
 }

@@ -303,12 +303,9 @@ void MeshForwarder::RemoveMessages(Child &aChild, Message::SubType aSubType)
 void MeshForwarder::RemoveDataResponseMessages(void)
 {
     Ip6::Header ip6Header;
-    Message *   next;
 
-    for (Message *message = mSendQueue.GetHead(); message != nullptr; message = next)
+    for (Message *message = mSendQueue.GetHead(); message; message = message->GetNext())
     {
-        next = message->GetNext();
-
         if (message->GetSubType() != Message::kSubTypeMleDataResponse)
         {
             continue;
@@ -329,8 +326,9 @@ void MeshForwarder::RemoveDataResponseMessages(void)
             mSendMessage = nullptr;
         }
 
+        mSendQueue.Dequeue(*message);
         LogMessage(kMessageDrop, *message, nullptr, kErrorNone);
-        mSendQueue.DequeueAndFree(*message);
+        message->Free();
     }
 }
 

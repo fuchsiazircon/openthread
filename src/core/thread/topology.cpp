@@ -163,26 +163,27 @@ void Neighbor::GenerateChallenge(void)
 #if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE || OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
 void Neighbor::AggregateLinkMetrics(uint8_t aSeriesId, uint8_t aFrameType, uint8_t aLqi, int8_t aRss)
 {
-    for (LinkMetrics::SeriesInfo &entry : mLinkMetricsSeriesInfoList)
+    for (LinkMetricsSeriesInfo *entry = mLinkMetricsSeriesInfoList.GetHead(); entry != nullptr;
+         entry                        = entry->GetNext())
     {
-        if (aSeriesId == 0 || aSeriesId == entry.GetSeriesId())
+        if (aSeriesId == 0 || aSeriesId == entry->GetSeriesId())
         {
-            entry.AggregateLinkMetrics(aFrameType, aLqi, aRss);
+            entry->AggregateLinkMetrics(aFrameType, aLqi, aRss);
         }
     }
 }
 
-LinkMetrics::SeriesInfo *Neighbor::GetForwardTrackingSeriesInfo(const uint8_t &aSeriesId)
+LinkMetricsSeriesInfo *Neighbor::GetForwardTrackingSeriesInfo(const uint8_t &aSeriesId)
 {
     return mLinkMetricsSeriesInfoList.FindMatching(aSeriesId);
 }
 
-void Neighbor::AddForwardTrackingSeriesInfo(LinkMetrics::SeriesInfo &aSeriesInfo)
+void Neighbor::AddForwardTrackingSeriesInfo(LinkMetricsSeriesInfo &aLinkMetricsSeriesInfo)
 {
-    mLinkMetricsSeriesInfoList.Push(aSeriesInfo);
+    mLinkMetricsSeriesInfoList.Push(aLinkMetricsSeriesInfo);
 }
 
-LinkMetrics::SeriesInfo *Neighbor::RemoveForwardTrackingSeriesInfo(const uint8_t &aSeriesId)
+LinkMetricsSeriesInfo *Neighbor::RemoveForwardTrackingSeriesInfo(const uint8_t &aSeriesId)
 {
     return mLinkMetricsSeriesInfoList.RemoveMatching(aSeriesId);
 }
@@ -191,8 +192,8 @@ void Neighbor::RemoveAllForwardTrackingSeriesInfo(void)
 {
     while (!mLinkMetricsSeriesInfoList.IsEmpty())
     {
-        LinkMetrics::SeriesInfo *seriesInfo = mLinkMetricsSeriesInfoList.Pop();
-        Get<LinkMetrics::LinkMetrics>().mSeriesInfoPool.Free(*seriesInfo);
+        LinkMetricsSeriesInfo *seriesInfo = mLinkMetricsSeriesInfoList.Pop();
+        Get<LinkMetrics>().mLinkMetricsSeriesInfoPool.Free(*seriesInfo);
     }
 }
 #endif // OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE || OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
@@ -291,19 +292,6 @@ void Child::ClearIp6Addresses(void)
     mMlrToRegisterMask.Clear();
     mMlrRegisteredMask.Clear();
 #endif
-}
-
-void Child::SetDeviceMode(Mle::DeviceMode aMode)
-{
-    VerifyOrExit(aMode != GetDeviceMode());
-
-    Neighbor::SetDeviceMode(aMode);
-
-    VerifyOrExit(IsStateValid());
-    Get<NeighborTable>().Signal(NeighborTable::kChildModeChanged, *this);
-
-exit:
-    return;
 }
 
 Error Child::GetMeshLocalIp6Address(Ip6::Address &aAddress) const

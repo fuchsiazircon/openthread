@@ -97,7 +97,7 @@ PingSender::PingSender(Instance &aInstance)
 
 Error PingSender::Ping(const Config &aConfig)
 {
-    Error error = kErrorNone;
+    Error error = kErrorPending;
 
     VerifyOrExit(!mTimer.IsRunning(), error = kErrorBusy);
 

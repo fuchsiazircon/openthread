@@ -130,7 +130,7 @@ Mle::Mle(Instance &aInstance)
     mLeaderAloc.InitAsThreadOriginRealmLocalScope();
 
 #if OPENTHREAD_CONFIG_TMF_NETDATA_SERVICE_ENABLE
-    for (Ip6::Netif::UnicastAddress &serviceAloc : mServiceAlocs)
+    for (Ip6::NetifUnicastAddress &serviceAloc : mServiceAlocs)
     {
         serviceAloc.InitAsThreadOriginRealmLocalScope();
         serviceAloc.GetAddress().GetIid().SetLocator(Mac::kShortAddrInvalid);
@@ -188,7 +188,7 @@ Error Mle::Disable(void)
 {
     Error error = kErrorNone;
 
-    Stop(kKeepNetworkDatasets);
+    Stop(false);
     SuccessOrExit(error = mSocket.Close());
     Get<ThreadNetif>().RemoveUnicastAddress(mLinkLocal64);
 
@@ -196,7 +196,7 @@ exit:
     return error;
 }
 
-Error Mle::Start(StartMode aMode)
+Error Mle::Start(bool aAnnounceAttach)
 {
     Error error = kErrorNone;
 
@@ -218,12 +218,12 @@ Error Mle::Start(StartMode aMode)
 
     Get<KeyManager>().Start();
 
-    if (aMode == kNormalAttach)
+    if (!aAnnounceAttach)
     {
         mReattachState = kReattachStart;
     }
 
-    if ((aMode == kAnnounceAttach) || (GetRloc16() == Mac::kShortAddrInvalid))
+    if (aAnnounceAttach || (GetRloc16() == Mac::kShortAddrInvalid))
     {
         IgnoreError(BecomeChild(kAttachAny));
     }
@@ -246,9 +246,9 @@ exit:
     return error;
 }
 
-void Mle::Stop(StopMode aMode)
+void Mle::Stop(bool aClearNetworkDatasets)
 {
-    if (aMode == kUpdateNetworkDatasets)
+    if (aClearNetworkDatasets)
     {
         Get<MeshCoP::ActiveDataset>().HandleDetach();
         Get<MeshCoP::PendingDataset>().HandleDetach();
@@ -619,12 +619,6 @@ bool Mle::IsRouterOrLeader(void) const
 
 void Mle::SetStateDetached(void)
 {
-#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
-    if (Get<Mac::Mac>().IsCslEnabled())
-    {
-        IgnoreError(Get<Radio>().EnableCsl(0, GetParent().GetRloc16(), &GetParent().GetExtAddress()));
-    }
-#endif
 #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
     Get<BackboneRouter::Local>().Reset();
 #endif
@@ -698,10 +692,10 @@ void Mle::SetStateChild(uint16_t aRloc16)
 #endif
 
 #if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
-    if (Get<Mac::Mac>().IsCslCapable())
+    if (Get<Mac::Mac>().IsCslEnabled())
     {
-        uint32_t period = IsRxOnWhenIdle() ? 0 : Get<Mac::Mac>().GetCslPeriod();
-        IgnoreError(Get<Radio>().EnableCsl(period, GetParent().GetRloc16(), &GetParent().GetExtAddress()));
+        IgnoreError(Get<Radio>().EnableCsl(Get<Mac::Mac>().GetCslPeriod(), GetParent().GetRloc16(),
+                                           &GetParent().GetExtAddress()));
         ScheduleChildUpdateRequest();
     }
 #endif
@@ -753,10 +747,6 @@ Error Mle::SetDeviceMode(DeviceMode aDeviceMode)
     VerifyOrExit(aDeviceMode.IsValid(), error = kErrorInvalidArgs);
     VerifyOrExit(mDeviceMode != aDeviceMode);
     mDeviceMode = aDeviceMode;
-
-#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
-    Get<Utils::HistoryTracker>().RecordNetworkInfo();
-#endif
 
 #if OPENTHREAD_CONFIG_OTNS_ENABLE
     Get<Utils::Otns>().EmitDeviceMode(mDeviceMode);
@@ -888,7 +878,7 @@ void Mle::ApplyMeshLocalPrefix(void)
 
 #if OPENTHREAD_CONFIG_TMF_NETDATA_SERVICE_ENABLE
 
-    for (Ip6::Netif::UnicastAddress &serviceAloc : mServiceAlocs)
+    for (Ip6::NetifUnicastAddress &serviceAloc : mServiceAlocs)
     {
         if (serviceAloc.GetAddress().GetIid().GetLocator() != Mac::kShortAddrInvalid)
         {
@@ -921,23 +911,22 @@ void Mle::SetRloc16(uint16_t aRloc16)
     if (aRloc16 != oldRloc16)
     {
         otLogNoteMle("RLOC16 %04x -> %04x", oldRloc16, aRloc16);
+
+        // Clear cached CoAP with old RLOC source
+        if (oldRloc16 != Mac::kShortAddrInvalid)
+        {
+            Get<Tmf::Agent>().ClearRequests(mMeshLocal16.GetAddress());
+        }
     }
 
-    if (Get<ThreadNetif>().HasUnicastAddress(mMeshLocal16) &&
-        (mMeshLocal16.GetAddress().GetIid().GetLocator() != aRloc16))
-    {
-        Get<ThreadNetif>().RemoveUnicastAddress(mMeshLocal16);
-        Get<Tmf::Agent>().ClearRequests(mMeshLocal16.GetAddress());
-    }
+    Get<ThreadNetif>().RemoveUnicastAddress(mMeshLocal16);
 
     Get<Mac::Mac>().SetShortAddress(aRloc16);
     Get<Ip6::Mpl>().SetSeedId(aRloc16);
 
     if (aRloc16 != Mac::kShortAddrInvalid)
     {
-        // We can always call `AddUnicastAddress(mMeshLocat16)` and if
-        // the address is already added, it will perform no action.
-
+        // mesh-local 16
         mMeshLocal16.GetAddress().GetIid().SetLocator(aRloc16);
         Get<ThreadNetif>().AddUnicastAddress(mMeshLocal16);
 #if OPENTHREAD_FTD
@@ -1199,7 +1188,7 @@ Error Mle::AppendNetworkData(Message &aMessage, bool aStableOnly)
     VerifyOrExit(!mRetrieveNewNetworkData, error = kErrorInvalidState);
 
     length = sizeof(networkData);
-    IgnoreError(Get<NetworkData::Leader>().CopyNetworkData(aStableOnly, networkData, length));
+    IgnoreError(Get<NetworkData::Leader>().GetNetworkData(aStableOnly, networkData, length));
 
     error = Tlv::Append<NetworkDataTlv>(aMessage, networkData, length);
 
@@ -1254,10 +1243,10 @@ bool Mle::HasUnregisteredAddress(void)
     // Checks whether there are any addresses in addition to the mesh-local
     // address that need to be registered.
 
-    for (const Ip6::Netif::UnicastAddress &addr : Get<ThreadNetif>().GetUnicastAddresses())
+    for (const Ip6::NetifUnicastAddress *addr = Get<ThreadNetif>().GetUnicastAddresses(); addr; addr = addr->GetNext())
     {
-        if (!addr.GetAddress().IsLinkLocal() && !IsRoutingLocator(addr.GetAddress()) &&
-            !IsAnycastLocator(addr.GetAddress()) && addr.GetAddress() != GetMeshLocal64())
+        if (!addr->GetAddress().IsLinkLocal() && !IsRoutingLocator(addr->GetAddress()) &&
+            !IsAnycastLocator(addr->GetAddress()) && addr->GetAddress() != GetMeshLocal64())
         {
             ExitNow(retval = true);
         }
@@ -1320,33 +1309,33 @@ Error Mle::AppendAddressRegistration(Message &aMessage, AddressRegistrationMode 
     }
 #endif // OPENTHREAD_CONFIG_DUA_ENABLE
 
-    for (const Ip6::Netif::UnicastAddress &addr : Get<ThreadNetif>().GetUnicastAddresses())
+    for (const Ip6::NetifUnicastAddress *addr = Get<ThreadNetif>().GetUnicastAddresses(); addr; addr = addr->GetNext())
     {
-        if (addr.GetAddress().IsLinkLocal() || IsRoutingLocator(addr.GetAddress()) ||
-            IsAnycastLocator(addr.GetAddress()) || addr.GetAddress() == GetMeshLocal64())
+        if (addr->GetAddress().IsLinkLocal() || IsRoutingLocator(addr->GetAddress()) ||
+            IsAnycastLocator(addr->GetAddress()) || addr->GetAddress() == GetMeshLocal64())
         {
             continue;
         }
 
 #if OPENTHREAD_CONFIG_DUA_ENABLE
         // Skip DUA that was already appended above.
-        if (addr.GetAddress() == domainUnicastAddress)
+        if (addr->GetAddress() == domainUnicastAddress)
         {
             continue;
         }
 #endif
 
-        if (Get<NetworkData::Leader>().GetContext(addr.GetAddress(), context) == kErrorNone)
+        if (Get<NetworkData::Leader>().GetContext(addr->GetAddress(), context) == kErrorNone)
         {
             // compressed entry
             entry.SetContextId(context.mContextId);
-            entry.SetIid(addr.GetAddress().GetIid());
+            entry.SetIid(addr->GetAddress().GetIid());
         }
         else
         {
             // uncompressed entry
             entry.SetUncompressed();
-            entry.SetIp6Address(addr.GetAddress());
+            entry.SetIp6Address(addr->GetAddress());
         }
 
         SuccessOrExit(error = aMessage.AppendBytes(&entry, entry.GetLength()));
@@ -1367,7 +1356,7 @@ Error Mle::AppendAddressRegistration(Message &aMessage, AddressRegistrationMode 
 #endif
     )
     {
-        for (const Ip6::Netif::MulticastAddress &addr : Get<ThreadNetif>().IterateExternalMulticastAddresses())
+        for (const Ip6::NetifMulticastAddress &addr : Get<ThreadNetif>().IterateExternalMulticastAddresses())
         {
 #if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2)
             // For Thread 1.2 MED, skip multicast address with scope not
@@ -1426,11 +1415,16 @@ Error Mle::AppendXtalAccuracy(Message &aMessage)
 
 Error Mle::AppendActiveTimestamp(Message &aMessage)
 {
-    Error                     error     = kErrorNone;
-    const MeshCoP::Timestamp *timestamp = Get<MeshCoP::ActiveDataset>().GetTimestamp();
+    Error                     error;
+    ActiveTimestampTlv        timestampTlv;
+    const MeshCoP::Timestamp *timestamp;
 
-    VerifyOrExit(timestamp != nullptr);
-    error = Tlv::Append<ActiveTimestampTlv>(aMessage, *timestamp);
+    timestamp = Get<MeshCoP::ActiveDataset>().GetTimestamp();
+    VerifyOrExit(timestamp, error = kErrorNone);
+
+    timestampTlv.Init();
+    *static_cast<MeshCoP::Timestamp *>(&timestampTlv) = *timestamp;
+    error                                             = timestampTlv.AppendTo(aMessage);
 
 exit:
     return error;
@@ -1438,11 +1432,16 @@ exit:
 
 Error Mle::AppendPendingTimestamp(Message &aMessage)
 {
-    Error                     error     = kErrorNone;
-    const MeshCoP::Timestamp *timestamp = Get<MeshCoP::PendingDataset>().GetTimestamp();
+    Error                     error;
+    PendingTimestampTlv       timestampTlv;
+    const MeshCoP::Timestamp *timestamp;
 
-    VerifyOrExit(timestamp != nullptr && timestamp->GetSeconds() != 0);
-    error = Tlv::Append<PendingTimestampTlv>(aMessage, *timestamp);
+    timestamp = Get<MeshCoP::PendingDataset>().GetTimestamp();
+    VerifyOrExit(timestamp && timestamp->GetSeconds() != 0, error = kErrorNone);
+
+    timestampTlv.Init();
+    *static_cast<MeshCoP::Timestamp *>(&timestampTlv) = *timestamp;
+    error                                             = timestampTlv.AppendTo(aMessage);
 
 exit:
     return error;
@@ -1493,24 +1492,6 @@ exit:
     return;
 }
 #endif // OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
-
-#if OPENTHREAD_CONFIG_MAC_CSL_TRANSMITTER_ENABLE
-Error Mle::AppendCslClockAccuracy(Message &aMessage)
-{
-    Error               error = kErrorNone;
-    CslClockAccuracyTlv cslClockAccuracy;
-
-    cslClockAccuracy.Init();
-
-    cslClockAccuracy.SetCslClockAccuracy(Get<Radio>().GetCslAccuracy());
-    cslClockAccuracy.SetCslUncertainty(Get<Radio>().GetCslClockUncertainty());
-
-    SuccessOrExit(error = aMessage.Append(cslClockAccuracy));
-
-exit:
-    return error;
-}
-#endif
 
 void Mle::HandleNotifierEvents(Events aEvents)
 {
@@ -1690,7 +1671,7 @@ void Mle::HandleAttachTimer(void)
     bool     shouldAnnounce = true;
 
     if (mAttachState == kAttachStateParentRequestRouter || mAttachState == kAttachStateParentRequestReed ||
-        (mAttachState == kAttachStateAnnounce && !HasMoreChannelsToAnnouce()))
+        mAttachState == kAttachStateAnnounce)
     {
         uint8_t linkQuality;
 
@@ -1778,14 +1759,6 @@ void Mle::HandleAttachTimer(void)
 
         if (shouldAnnounce)
         {
-            // We send an extra "Parent Request" as we switch to
-            // `kAttachStateAnnounce` and start sending Announce on
-            // all channels. This gives an additional chance to find
-            // a parent during this phase. Note that we can stay in
-            // `kAttachStateAnnounce` for multiple iterations, each
-            // time sending an Announce on a different channel
-            // (with `mAnnounceDelay` wait between them).
-
             SetAttachState(kAttachStateAnnounce);
             IgnoreError(SendParentRequest(kParentRequestTypeRoutersAndReeds));
             mAnnounceChannel = Mac::ChannelMask::kChannelIteratorFirst;
@@ -1796,11 +1769,13 @@ void Mle::HandleAttachTimer(void)
         OT_FALL_THROUGH;
 
     case kAttachStateAnnounce:
-        if (shouldAnnounce && (GetNextAnnouceChannel(mAnnounceChannel) == kErrorNone))
+        if (shouldAnnounce)
         {
-            SendAnnounce(mAnnounceChannel, kOrphanAnnounce);
-            delay = mAnnounceDelay;
-            break;
+            if (SendOrphanAnnounce() == kErrorNone)
+            {
+                delay = mAnnounceDelay;
+                break;
+            }
         }
 
         OT_FALL_THROUGH;
@@ -1949,20 +1924,10 @@ void Mle::HandleDelayedResponseTimer(void)
         }
         else
         {
-            Error error = kErrorNone;
-
             mDelayedResponses.Dequeue(*message);
             metadata.RemoveFrom(*message);
 
-            if (message->GetSubType() == Message::kSubTypeMleDataRequest)
-            {
-                error = AppendActiveTimestamp(*message);
-                error = (error == kErrorNone) ? AppendPendingTimestamp(*message) : error;
-            }
-
-            error = (error == kErrorNone) ? SendMessage(*message, metadata.mDestination) : error;
-
-            if (error == kErrorNone)
+            if (SendMessage(*message, metadata.mDestination) == kErrorNone)
             {
                 Log(kMessageSend, kTypeGenericDelayed, metadata.mDestination);
 
@@ -2000,7 +1965,8 @@ void Mle::RemoveDelayedDataResponseMessage(void)
 
         if (message->GetSubType() == Message::kSubTypeMleDataResponse)
         {
-            mDelayedResponses.DequeueAndFree(*message);
+            mDelayedResponses.Dequeue(*message);
+            message->Free();
             Log(kMessageRemoveDelayed, kTypeDataResponse, metadata.mDestination);
 
             // no more than one multicast MLE Data Response in Delayed Message Queue.
@@ -2008,25 +1974,6 @@ void Mle::RemoveDelayedDataResponseMessage(void)
         }
 
         message = message->GetNext();
-    }
-}
-
-void Mle::RemoveDelayedDataRequestMessage(const Ip6::Address &aDestination)
-{
-    for (Message *message = mDelayedResponses.GetHead(); message != nullptr; message = message->GetNext())
-    {
-        DelayedResponseMetadata metadata;
-
-        metadata.ReadFrom(*message);
-
-        if (message->GetSubType() == Message::kSubTypeMleDataRequest && metadata.mDestination == aDestination)
-        {
-            mDelayedResponses.DequeueAndFree(*message);
-            Log(kMessageRemoveDelayed, kTypeDataRequest, metadata.mDestination);
-
-            // no more than one MLE Data Request for the destination in Delayed Message Queue.
-            break;
-        }
     }
 }
 
@@ -2169,12 +2116,11 @@ Error Mle::SendDataRequest(const Ip6::Address &aDestination,
     Error    error = kErrorNone;
     Message *message;
 
-    RemoveDelayedDataRequestMessage(aDestination);
-
     VerifyOrExit((message = NewMleMessage()) != nullptr, error = kErrorNoBufs);
-    message->SetSubType(Message::kSubTypeMleDataRequest);
     SuccessOrExit(error = AppendHeader(*message, kCommandDataRequest));
     SuccessOrExit(error = AppendTlvRequest(*message, aTlvs, aTlvsLength));
+    SuccessOrExit(error = AppendActiveTimestamp(*message));
+    SuccessOrExit(error = AppendPendingTimestamp(*message));
 
     if (aExtraTlvs != nullptr && aExtraTlvsLength > 0)
     {
@@ -2188,9 +2134,6 @@ Error Mle::SendDataRequest(const Ip6::Address &aDestination,
     }
     else
     {
-        SuccessOrExit(error = AppendActiveTimestamp(*message));
-        SuccessOrExit(error = AppendPendingTimestamp(*message));
-
         SuccessOrExit(error = SendMessage(*message, aDestination));
         Log(kMessageSend, kTypeDataRequest, aDestination);
 
@@ -2231,11 +2174,7 @@ void Mle::ScheduleMessageTransmissionTimer(void)
     case kChildUpdateRequestActive:
 #if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
         // CSL transmitter may respond in next CSL cycle.
-        // This condition IsCslCapable() && !IsRxOnWhenIdle() is used instead of
-        // IsCslEnabled because during transitions SSED -> MED and MED -> SSED
-        // there is a delay in synchronisation of IsRxOnWhenIdle residing in MAC
-        // and in MLE, which causes below datapoll interval to be calculated incorrectly.
-        if (Get<Mac::Mac>().IsCslCapable() && !IsRxOnWhenIdle())
+        if (Get<Mac::Mac>().IsCslEnabled())
         {
             ExitNow(interval = Get<Mac::Mac>().GetCslPeriod() * kUsPerTenSymbols / 1000 +
                                static_cast<uint32_t>(kUnicastRetransmissionDelay));
@@ -2401,12 +2340,12 @@ Error Mle::SendChildUpdateRequest(void)
 
     if (!IsRxOnWhenIdle())
     {
-        Get<MeshForwarder>().SetRxOnWhenIdle(false);
 #if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
         Get<DataPollSender>().SetAttachMode(!Get<Mac::Mac>().IsCslEnabled());
 #else
         Get<DataPollSender>().SetAttachMode(true);
 #endif
+        Get<MeshForwarder>().SetRxOnWhenIdle(false);
     }
     else
     {
@@ -2485,20 +2424,20 @@ exit:
     return error;
 }
 
-void Mle::SendAnnounce(uint8_t aChannel, AnnounceMode aMode)
+void Mle::SendAnnounce(uint8_t aChannel, bool aOrphanAnnounce)
 {
     Ip6::Address destination;
 
     destination.SetToLinkLocalAllNodesMulticast();
 
-    SendAnnounce(aChannel, destination, aMode);
+    SendAnnounce(aChannel, aOrphanAnnounce, destination);
 }
 
-void Mle::SendAnnounce(uint8_t aChannel, const Ip6::Address &aDestination, AnnounceMode aMode)
+void Mle::SendAnnounce(uint8_t aChannel, bool aOrphanAnnounce, const Ip6::Address &aDestination)
 {
     Error              error = kErrorNone;
     ChannelTlv         channel;
-    MeshCoP::Timestamp activeTimestamp;
+    ActiveTimestampTlv activeTimestamp;
     Message *          message = nullptr;
 
     VerifyOrExit(Get<Mac::Mac>().GetSupportedChannelMask().ContainsChannel(aChannel), error = kErrorInvalidArgs);
@@ -2512,17 +2451,18 @@ void Mle::SendAnnounce(uint8_t aChannel, const Ip6::Address &aDestination, Annou
     channel.SetChannel(Get<Mac::Mac>().GetPanChannel());
     SuccessOrExit(error = channel.AppendTo(*message));
 
-    switch (aMode)
+    if (aOrphanAnnounce)
     {
-    case kOrphanAnnounce:
-        activeTimestamp.Clear();
+        activeTimestamp.Init();
+        activeTimestamp.SetSeconds(0);
+        activeTimestamp.SetTicks(0);
         activeTimestamp.SetAuthoritative(true);
-        SuccessOrExit(error = Tlv::Append<ActiveTimestampTlv>(*message, activeTimestamp));
-        break;
 
-    case kNormalAnnounce:
+        SuccessOrExit(error = activeTimestamp.AppendTo(*message));
+    }
+    else
+    {
         SuccessOrExit(error = AppendActiveTimestamp(*message));
-        break;
     }
 
     SuccessOrExit(error = Tlv::Append<PanIdTlv>(*message, Get<Mac::Mac>().GetPanId()));
@@ -2535,12 +2475,9 @@ exit:
     FreeMessageOnError(message, error);
 }
 
-Error Mle::GetNextAnnouceChannel(uint8_t &aChannel) const
+Error Mle::SendOrphanAnnounce(void)
 {
-    // This method gets the next channel to send announce on after
-    // `aChannel`. Returns `kErrorNotFound` if no more channel in the
-    // channel mask after `aChannel`.
-
+    Error            error;
     Mac::ChannelMask channelMask;
 
     if (Get<MeshCoP::ActiveDataset>().GetChannelMask(channelMask) != kErrorNone)
@@ -2548,18 +2485,16 @@ Error Mle::GetNextAnnouceChannel(uint8_t &aChannel) const
         channelMask = Get<Mac::Mac>().GetSupportedChannelMask();
     }
 
-    return channelMask.GetNextChannel(aChannel);
-}
+    SuccessOrExit(error = channelMask.GetNextChannel(mAnnounceChannel));
 
-bool Mle::HasMoreChannelsToAnnouce(void) const
-{
-    uint8_t channel = mAnnounceChannel;
+    SendAnnounce(mAnnounceChannel, true);
 
-    return GetNextAnnouceChannel(channel) == kErrorNone;
+exit:
+    return error;
 }
 
 #if OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
-Error Mle::SendLinkMetricsManagementResponse(const Ip6::Address &aDestination, LinkMetrics::Status aStatus)
+Error Mle::SendLinkMetricsManagementResponse(const Ip6::Address &aDestination, LinkMetrics::LinkMetricsStatus aStatus)
 {
     Error    error = kErrorNone;
     Message *message;
@@ -2570,7 +2505,7 @@ Error Mle::SendLinkMetricsManagementResponse(const Ip6::Address &aDestination, L
     SuccessOrExit(error = AppendHeader(*message, kCommandLinkMetricsManagementResponse));
 
     tlv.SetType(Tlv::kLinkMetricsManagement);
-    statusSubTlv.SetType(LinkMetrics::SubTlv::kStatus);
+    statusSubTlv.SetType(kLinkMetricsStatus);
     statusSubTlv.SetLength(sizeof(aStatus));
     tlv.SetLength(statusSubTlv.GetSize());
 
@@ -2579,9 +2514,7 @@ Error Mle::SendLinkMetricsManagementResponse(const Ip6::Address &aDestination, L
     SuccessOrExit(error = message->Append(aStatus));
 
     SuccessOrExit(error = SendMessage(*message, aDestination));
-
 exit:
-    FreeMessageOnError(message, error);
     return error;
 }
 #endif
@@ -2604,9 +2537,7 @@ Error Mle::SendLinkProbe(const Ip6::Address &aDestination, uint8_t aSeriesId, ui
     SuccessOrExit(error = message->AppendBytes(aBuf, aLength));
 
     SuccessOrExit(error = SendMessage(*message, aDestination));
-
 exit:
-    FreeMessageOnError(message, error);
     return error;
 }
 #endif
@@ -2697,21 +2628,21 @@ void Mle::HandleUdpReceive(void *aContext, otMessage *aMessage, const otMessageI
 
 void Mle::HandleUdpReceive(Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
-    Error              error = kErrorNone;
-    Header             header;
-    uint32_t           keySequence;
-    const KeyMaterial *mleKey;
-    uint32_t           frameCounter;
-    uint8_t            messageTag[kMleSecurityTagSize];
-    uint8_t            nonce[Crypto::AesCcm::kNonceSize];
-    Mac::ExtAddress    extAddr;
-    Crypto::AesCcm     aesCcm;
-    uint16_t           mleOffset;
-    uint8_t            buf[64];
-    uint16_t           length;
-    uint8_t            tag[kMleSecurityTagSize];
-    uint8_t            command;
-    Neighbor *         neighbor;
+    Error           error = kErrorNone;
+    Header          header;
+    uint32_t        keySequence;
+    const Key *     mleKey;
+    uint32_t        frameCounter;
+    uint8_t         messageTag[kMleSecurityTagSize];
+    uint8_t         nonce[Crypto::AesCcm::kNonceSize];
+    Mac::ExtAddress extAddr;
+    Crypto::AesCcm  aesCcm;
+    uint16_t        mleOffset;
+    uint8_t         buf[64];
+    uint16_t        length;
+    uint8_t         tag[kMleSecurityTagSize];
+    uint8_t         command;
+    Neighbor *      neighbor;
 
     otLogDebgMle("Receive UDP message");
 
@@ -3082,8 +3013,8 @@ void Mle::HandleDataResponse(const Message &aMessage, const Ip6::MessageInfo &aM
 #if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE
     if (Tlv::FindTlvValueOffset(aMessage, Tlv::kLinkMetricsReport, metricsReportValueOffset, length) == kErrorNone)
     {
-        Get<LinkMetrics::LinkMetrics>().HandleReport(aMessage, metricsReportValueOffset, length,
-                                                     aMessageInfo.GetPeerAddr());
+        Get<LinkMetrics>().HandleLinkMetricsReport(aMessage, metricsReportValueOffset, length,
+                                                   aMessageInfo.GetPeerAddr());
     }
 #endif
 
@@ -3121,18 +3052,15 @@ bool Mle::IsNetworkDataNewer(const LeaderData &aLeaderData)
 
 Error Mle::HandleLeaderData(const Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
-    Error                     error = kErrorNone;
-    LeaderData                leaderData;
-    MeshCoP::Timestamp        activeTimestamp;
-    MeshCoP::Timestamp        pendingTimestamp;
-    const MeshCoP::Timestamp *timestamp;
-    bool                      hasActiveTimestamp   = false;
-    bool                      hasPendingTimestamp  = false;
-    uint16_t                  networkDataOffset    = 0;
-    uint16_t                  activeDatasetOffset  = 0;
-    uint16_t                  pendingDatasetOffset = 0;
-    bool                      dataRequest          = false;
-    Tlv                       tlv;
+    Error               error = kErrorNone;
+    LeaderData          leaderData;
+    ActiveTimestampTlv  activeTimestamp;
+    PendingTimestampTlv pendingTimestamp;
+    uint16_t            networkDataOffset    = 0;
+    uint16_t            activeDatasetOffset  = 0;
+    uint16_t            pendingDatasetOffset = 0;
+    bool                dataRequest          = false;
+    Tlv                 tlv;
 
     // Leader Data
     SuccessOrExit(error = ReadLeaderData(aMessage, leaderData));
@@ -3156,11 +3084,11 @@ Error Mle::HandleLeaderData(const Message &aMessage, const Ip6::MessageInfo &aMe
     }
 
     // Active Timestamp
-    switch (Tlv::Find<ActiveTimestampTlv>(aMessage, activeTimestamp))
+    if (Tlv::FindTlv(aMessage, activeTimestamp) == kErrorNone)
     {
-    case kErrorNone:
-        hasActiveTimestamp = true;
+        const MeshCoP::Timestamp *timestamp;
 
+        VerifyOrExit(activeTimestamp.IsValid(), error = kErrorParse);
         timestamp = Get<MeshCoP::ActiveDataset>().GetTimestamp();
 
         // if received timestamp does not match the local value and message does not contain the dataset,
@@ -3170,22 +3098,18 @@ Error Mle::HandleLeaderData(const Message &aMessage, const Ip6::MessageInfo &aMe
         {
             ExitNow(dataRequest = true);
         }
-
-        break;
-
-    case kErrorNotFound:
-        break;
-
-    default:
-        ExitNow(error = kErrorParse);
+    }
+    else
+    {
+        activeTimestamp.SetLength(0);
     }
 
     // Pending Timestamp
-    switch (Tlv::Find<PendingTimestampTlv>(aMessage, pendingTimestamp))
+    if (Tlv::FindTlv(aMessage, pendingTimestamp) == kErrorNone)
     {
-    case kErrorNone:
-        hasPendingTimestamp = true;
+        const MeshCoP::Timestamp *timestamp;
 
+        VerifyOrExit(pendingTimestamp.IsValid(), error = kErrorParse);
         timestamp = Get<MeshCoP::PendingDataset>().GetTimestamp();
 
         // if received timestamp does not match the local value and message does not contain the dataset,
@@ -3195,14 +3119,10 @@ Error Mle::HandleLeaderData(const Message &aMessage, const Ip6::MessageInfo &aMe
         {
             ExitNow(dataRequest = true);
         }
-
-        break;
-
-    case kErrorNotFound:
-        break;
-
-    default:
-        ExitNow(error = kErrorParse);
+    }
+    else
+    {
+        pendingTimestamp.SetLength(0);
     }
 
     if (Tlv::FindTlvOffset(aMessage, Tlv::kNetworkData, networkDataOffset) == kErrorNone)
@@ -3226,7 +3146,7 @@ Error Mle::HandleLeaderData(const Message &aMessage, const Ip6::MessageInfo &aMe
 #endif
     {
         // Active Dataset
-        if (hasActiveTimestamp)
+        if (activeTimestamp.GetLength() > 0)
         {
             if (activeDatasetOffset > 0)
             {
@@ -3237,7 +3157,7 @@ Error Mle::HandleLeaderData(const Message &aMessage, const Ip6::MessageInfo &aMe
         }
 
         // Pending Dataset
-        if (hasPendingTimestamp)
+        if (pendingTimestamp.GetLength() > 0)
         {
             if (pendingDatasetOffset > 0)
             {
@@ -3291,9 +3211,7 @@ bool Mle::IsBetterParent(uint16_t               aRloc16,
                          uint8_t                aLinkQuality,
                          uint8_t                aLinkMargin,
                          const ConnectivityTlv &aConnectivityTlv,
-                         uint8_t                aVersion,
-                         uint8_t                aCslClockAccuracy,
-                         uint8_t                aCslUncertainty)
+                         uint8_t                aVersion)
 {
     bool rval = false;
 
@@ -3301,13 +3219,6 @@ bool Mle::IsBetterParent(uint16_t               aRloc16,
     uint8_t candidateTwoWayLinkQuality = (candidateLinkQualityIn < mParentCandidate.GetLinkQualityOut())
                                              ? candidateLinkQualityIn
                                              : mParentCandidate.GetLinkQualityOut();
-#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
-    uint64_t candidateCslMetric = 0;
-    uint64_t cslMetric          = 0;
-#else
-    OT_UNUSED_VARIABLE(aCslClockAccuracy);
-    OT_UNUSED_VARIABLE(aCslUncertainty);
-#endif
 
     // Mesh Impacting Criteria
     if (aLinkQuality != candidateTwoWayLinkQuality)
@@ -3358,20 +3269,6 @@ bool Mle::IsBetterParent(uint16_t               aRloc16,
         ExitNow(rval = (aConnectivityTlv.GetLinkQuality1() > mParentLinkQuality1));
     }
 
-#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
-    // CSL metric
-    if (!IsRxOnWhenIdle())
-    {
-        cslMetric = CalcParentCslMetric(aCslClockAccuracy, aCslUncertainty);
-        candidateCslMetric =
-            CalcParentCslMetric(mParentCandidate.GetCslClockAccuracy(), mParentCandidate.GetCslClockUncertainty());
-        if (candidateCslMetric != cslMetric)
-        {
-            ExitNow(rval = (cslMetric < candidateCslMetric));
-        }
-    }
-#endif
-
     rval = (aLinkMargin > mParentLinkMargin);
 
 exit:
@@ -3395,9 +3292,6 @@ void Mle::HandleParentResponse(const Message &aMessage, const Ip6::MessageInfo &
     Mac::ExtAddress       extAddress;
 #if OPENTHREAD_CONFIG_TIME_SYNC_ENABLE
     TimeParameterTlv timeParameter;
-#endif
-#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
-    CslClockAccuracyTlv clockAccuracy;
 #endif
 
     // Source Address
@@ -3438,15 +3332,6 @@ void Mle::HandleParentResponse(const Message &aMessage, const Ip6::MessageInfo &
     // Connectivity
     SuccessOrExit(error = Tlv::FindTlv(aMessage, connectivity));
     VerifyOrExit(connectivity.IsValid(), error = kErrorParse);
-
-#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
-    // CSL Accuracy
-    if (Tlv::FindTlv(aMessage, clockAccuracy) != kErrorNone)
-    {
-        clockAccuracy.SetCslClockAccuracy(kCslWorstCrystalPpm);
-        clockAccuracy.SetCslUncertainty(kCslWorstUncertainty);
-    }
-#endif
 
     // Share data with application, if requested.
     if (mParentResponseCb)
@@ -3518,14 +3403,8 @@ void Mle::HandleParentResponse(const Message &aMessage, const Ip6::MessageInfo &
 #endif
 
         // only consider better parents if the partitions are the same
-#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
-        VerifyOrExit(compare != 0 ||
-                     IsBetterParent(sourceAddress, linkQuality, linkMargin, connectivity, static_cast<uint8_t>(version),
-                                    clockAccuracy.GetCslClockAccuracy(), clockAccuracy.GetCslUncertainty()));
-#else
         VerifyOrExit(compare != 0 || IsBetterParent(sourceAddress, linkQuality, linkMargin, connectivity,
-                                                    static_cast<uint8_t>(version), 0, 0));
-#endif
+                                                    static_cast<uint8_t>(version)));
     }
 
     // Link/MLE Frame Counters
@@ -3569,10 +3448,6 @@ void Mle::HandleParentResponse(const Message &aMessage, const Ip6::MessageInfo &
     mParentCandidate.SetLinkQualityOut(LinkQualityInfo::ConvertLinkMarginToLinkQuality(linkMarginFromTlv));
     mParentCandidate.SetState(Neighbor::kStateParentResponse);
     mParentCandidate.SetKeySequence(aKeySequence);
-#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
-    mParentCandidate.SetCslClockAccuracy(clockAccuracy.GetCslClockAccuracy());
-    mParentCandidate.SetCslClockUncertainty(clockAccuracy.GetCslUncertainty());
-#endif
 
     mParentPriority         = connectivity.GetParentPriority();
     mParentLinkQuality3     = connectivity.GetLinkQuality3();
@@ -3595,14 +3470,15 @@ void Mle::HandleChildIdResponse(const Message &         aMessage,
 {
     OT_UNUSED_VARIABLE(aMessageInfo);
 
-    Error              error = kErrorNone;
-    LeaderData         leaderData;
-    uint16_t           sourceAddress;
-    uint16_t           shortAddress;
-    MeshCoP::Timestamp timestamp;
-    Tlv                tlv;
-    uint16_t           networkDataOffset;
-    uint16_t           offset;
+    Error               error = kErrorNone;
+    LeaderData          leaderData;
+    uint16_t            sourceAddress;
+    uint16_t            shortAddress;
+    ActiveTimestampTlv  activeTimestamp;
+    PendingTimestampTlv pendingTimestamp;
+    Tlv                 tlv;
+    uint16_t            networkDataOffset;
+    uint16_t            offset;
 
     // Source Address
     SuccessOrExit(error = Tlv::Find<SourceAddressTlv>(aMessage, sourceAddress));
@@ -3624,22 +3500,17 @@ void Mle::HandleChildIdResponse(const Message &         aMessage,
     SuccessOrExit(error);
 
     // Active Timestamp
-    switch (Tlv::Find<ActiveTimestampTlv>(aMessage, timestamp))
+    if (Tlv::FindTlv(aMessage, activeTimestamp) == kErrorNone)
     {
-    case kErrorNone:
+        VerifyOrExit(activeTimestamp.IsValid(), error = kErrorParse);
+
         // Active Dataset
         if (Tlv::FindTlvOffset(aMessage, Tlv::kActiveDataset, offset) == kErrorNone)
         {
             IgnoreError(aMessage.Read(offset, tlv));
-            IgnoreError(Get<MeshCoP::ActiveDataset>().Save(timestamp, aMessage, offset + sizeof(tlv), tlv.GetLength()));
+            IgnoreError(
+                Get<MeshCoP::ActiveDataset>().Save(activeTimestamp, aMessage, offset + sizeof(tlv), tlv.GetLength()));
         }
-        break;
-
-    case kErrorNotFound:
-        break;
-
-    default:
-        ExitNow(error = kErrorParse);
     }
 
     // clear Pending Dataset if device succeed to reattach using stored Pending Dataset
@@ -3649,24 +3520,21 @@ void Mle::HandleChildIdResponse(const Message &         aMessage,
     }
 
     // Pending Timestamp
-    switch (Tlv::Find<PendingTimestampTlv>(aMessage, timestamp))
+    if (Tlv::FindTlv(aMessage, pendingTimestamp) == kErrorNone)
     {
-    case kErrorNone:
+        VerifyOrExit(pendingTimestamp.IsValid(), error = kErrorParse);
+
         // Pending Dataset
         if (Tlv::FindTlvOffset(aMessage, Tlv::kPendingDataset, offset) == kErrorNone)
         {
             IgnoreError(aMessage.Read(offset, tlv));
             IgnoreError(
-                Get<MeshCoP::PendingDataset>().Save(timestamp, aMessage, offset + sizeof(tlv), tlv.GetLength()));
+                Get<MeshCoP::PendingDataset>().Save(pendingTimestamp, aMessage, offset + sizeof(tlv), tlv.GetLength()));
         }
-        break;
-
-    case kErrorNotFound:
+    }
+    else
+    {
         Get<MeshCoP::PendingDataset>().ClearNetwork();
-        break;
-
-    default:
-        ExitNow(error = kErrorParse);
     }
 
 #if OPENTHREAD_CONFIG_TIME_SYNC_ENABLE
@@ -3707,11 +3575,6 @@ void Mle::HandleChildIdResponse(const Message &         aMessage,
 
     mParent = mParentCandidate;
     mParentCandidate.Clear();
-
-#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
-    Get<Mac::Mac>().SetCslParentUncertainty(mParent.GetCslClockUncertainty());
-    Get<Mac::Mac>().SetCslParentClockAccuracy(mParent.GetCslClockAccuracy());
-#endif
 
     mParent.SetRloc16(sourceAddress);
 
@@ -3941,7 +3804,7 @@ void Mle::HandleAnnounce(const Message &aMessage, const Ip6::MessageInfo &aMessa
 
     Error                     error = kErrorNone;
     ChannelTlv                channelTlv;
-    MeshCoP::Timestamp        timestamp;
+    ActiveTimestampTlv        timestamp;
     const MeshCoP::Timestamp *localTimestamp;
     uint8_t                   channel;
     uint16_t                  panId;
@@ -3953,7 +3816,9 @@ void Mle::HandleAnnounce(const Message &aMessage, const Ip6::MessageInfo &aMessa
 
     channel = static_cast<uint8_t>(channelTlv.GetChannel());
 
-    SuccessOrExit(error = Tlv::Find<ActiveTimestampTlv>(aMessage, timestamp));
+    SuccessOrExit(error = Tlv::FindTlv(aMessage, timestamp));
+    VerifyOrExit(timestamp.IsValid(), error = kErrorParse);
+
     SuccessOrExit(error = Tlv::Find<PanIdTlv>(aMessage, panId));
 
     localTimestamp = Get<MeshCoP::ActiveDataset>().GetTimestamp();
@@ -3983,10 +3848,10 @@ void Mle::HandleAnnounce(const Message &aMessage, const Ip6::MessageInfo &aMessa
     }
     else if (localTimestamp->Compare(timestamp) < 0)
     {
-        SendAnnounce(channel);
+        SendAnnounce(channel, false);
 
 #if OPENTHREAD_CONFIG_MLE_SEND_UNICAST_ANNOUNCE_RESPONSE
-        SendAnnounce(channel, aMessageInfo.GetPeerAddr());
+        SendAnnounce(channel, false, aMessageInfo.GetPeerAddr());
 #endif
     }
     else
@@ -4010,14 +3875,14 @@ void Mle::HandleLinkMetricsManagementRequest(const Message &         aMessage,
                                              const Ip6::MessageInfo &aMessageInfo,
                                              Neighbor *              aNeighbor)
 {
-    Error               error = kErrorNone;
-    LinkMetrics::Status status;
+    Error                          error = kErrorNone;
+    LinkMetrics::LinkMetricsStatus status;
 
     Log(kMessageReceive, kTypeLinkMetricsManagementRequest, aMessageInfo.GetPeerAddr());
 
     VerifyOrExit(aNeighbor != nullptr, error = kErrorInvalidState);
 
-    SuccessOrExit(error = Get<LinkMetrics::LinkMetrics>().HandleManagementRequest(aMessage, *aNeighbor, status));
+    SuccessOrExit(error = Get<LinkMetrics>().HandleLinkMetricsManagementRequest(aMessage, *aNeighbor, status));
     error = SendLinkMetricsManagementResponse(aMessageInfo.GetPeerAddr(), status);
 
 exit:
@@ -4037,7 +3902,7 @@ void Mle::HandleLinkMetricsManagementResponse(const Message &         aMessage,
 
     VerifyOrExit(aNeighbor != nullptr, error = kErrorInvalidState);
 
-    error = Get<LinkMetrics::LinkMetrics>().HandleManagementResponse(aMessage, aMessageInfo.GetPeerAddr());
+    error = Get<LinkMetrics>().HandleLinkMetricsManagementResponse(aMessage, aMessageInfo.GetPeerAddr());
 
 exit:
     LogProcessError(kTypeLinkMetricsManagementResponse, error);
@@ -4052,8 +3917,8 @@ void Mle::HandleLinkProbe(const Message &aMessage, const Ip6::MessageInfo &aMess
 
     Log(kMessageReceive, kTypeLinkProbe, aMessageInfo.GetPeerAddr());
 
-    SuccessOrExit(error = Get<LinkMetrics::LinkMetrics>().HandleLinkProbe(aMessage, seriesId));
-    aNeighbor->AggregateLinkMetrics(seriesId, LinkMetrics::SeriesInfo::kSeriesTypeLinkProbe, aMessage.GetAverageLqi(),
+    SuccessOrExit(error = Get<LinkMetrics>().HandleLinkProbe(aMessage, seriesId));
+    aNeighbor->AggregateLinkMetrics(seriesId, LinkMetricsSeriesInfo::kSeriesTypeLinkProbe, aMessage.GetAverageLqi(),
                                     aMessage.GetAverageRss());
 
 exit:
@@ -4070,7 +3935,7 @@ void Mle::ProcessAnnounce(void)
 
     otLogNoteMle("Processing Announce - channel %d, panid 0x%02x", newChannel, newPanId);
 
-    Stop(kKeepNetworkDatasets);
+    Stop(/* aClearNetworkDatasets */ false);
 
     // Save the current/previous channel and pan-id
     mAlternateChannel   = Get<Mac::Mac>().GetPanChannel();
@@ -4080,7 +3945,7 @@ void Mle::ProcessAnnounce(void)
     IgnoreError(Get<Mac::Mac>().SetPanChannel(newChannel));
     Get<Mac::Mac>().SetPanId(newPanId);
 
-    IgnoreError(Start(kAnnounceAttach));
+    IgnoreError(Start(/* aAnnounceAttach */ true));
 }
 
 uint16_t Mle::GetNextHop(uint16_t aDestination) const
@@ -4460,11 +4325,11 @@ const char *Mle::MessageTypeActionToSuffixString(MessageType aType, MessageActio
 const char *Mle::RoleToString(DeviceRole aRole)
 {
     static const char *const kRoleStrings[] = {
-        "disabled", // (0) kRoleDisabled
-        "detached", // (1) kRoleDetached
-        "child",    // (2) kRoleChild
-        "router",   // (3) kRoleRouter
-        "leader",   // (4) kRoleLeader
+        "Disabled", // (0) kRoleDisabled
+        "Detached", // (1) kRoleDetached
+        "Child",    // (2) kRoleChild
+        "Router",   // (3) kRoleRouter
+        "Leader",   // (4) kRoleLeader
     };
 
     static_assert(kRoleDisabled == 0, "kRoleDisabled value is incorrect");
@@ -4473,7 +4338,7 @@ const char *Mle::RoleToString(DeviceRole aRole)
     static_assert(kRoleRouter == 3, "kRoleRouter value is incorrect");
     static_assert(kRoleLeader == 4, "kRoleLeader value is incorrect");
 
-    return (aRole <= OT_ARRAY_LENGTH(kRoleStrings)) ? kRoleStrings[aRole] : "invalid";
+    return kRoleStrings[aRole];
 }
 
 // LCOV_EXCL_START
@@ -4563,7 +4428,6 @@ Error Mle::SendLinkMetricsManagementRequest(const Ip6::Address &aDestination, co
     SuccessOrExit(error = SendMessage(*message, aDestination));
 
 exit:
-    FreeMessageOnError(message, error);
     return error;
 }
 #endif
@@ -4573,22 +4437,6 @@ void Mle::RegisterParentResponseStatsCallback(otThreadParentResponseCallback aCa
     mParentResponseCb        = aCallback;
     mParentResponseCbContext = aContext;
 }
-
-#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
-uint64_t Mle::CalcParentCslMetric(uint8_t aCslClockAccuracy, uint8_t aCslUncertainty)
-{
-    /*
-     * This function calculates the overall time that device will operate on battery
-     * by summming sequence of "ON quants" over a period of time.
-     */
-    const uint64_t usInSecond   = 1000000;
-    uint64_t       cslPeriodUs  = kMinCslPeriod * kUsPerTenSymbols;
-    uint64_t       cslTimeoutUs = GetCslTimeout() * usInSecond;
-    uint64_t       k            = cslTimeoutUs / cslPeriodUs;
-
-    return k * (k + 1) * cslPeriodUs / usInSecond * aCslClockAccuracy + aCslUncertainty * k * kUsPerUncertUnit;
-}
-#endif
 
 void Mle::Challenge::GenerateRandom(void)
 {

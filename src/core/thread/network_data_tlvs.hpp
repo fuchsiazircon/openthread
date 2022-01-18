@@ -38,7 +38,6 @@
 
 #include <openthread/netdata.h>
 
-#include "common/const_cast.hpp"
 #include "common/debug.hpp"
 #include "common/encoding.hpp"
 #include "common/equatable.hpp"
@@ -222,7 +221,8 @@ public:
      */
     static NetworkDataTlv *Find(NetworkDataTlv *aStart, NetworkDataTlv *aEnd, Type aType)
     {
-        return AsNonConst(Find(AsConst(aStart), AsConst(aEnd), aType));
+        return const_cast<NetworkDataTlv *>(
+            Find(const_cast<const NetworkDataTlv *>(aStart), const_cast<const NetworkDataTlv *>(aEnd), aType));
     }
 
     /**
@@ -283,7 +283,8 @@ public:
      */
     static NetworkDataTlv *Find(NetworkDataTlv *aStart, NetworkDataTlv *aEnd, Type aType, bool aStable)
     {
-        return AsNonConst(Find(AsConst(aStart), AsConst(aEnd), aType, aStable));
+        return const_cast<NetworkDataTlv *>(
+            Find(const_cast<const NetworkDataTlv *>(aStart), const_cast<const NetworkDataTlv *>(aEnd), aType, aStable));
     }
 
     /**
@@ -341,10 +342,12 @@ public:
     }
 
 private:
-    static constexpr uint8_t kTypeOffset = 1;
-    static constexpr uint8_t kTypeMask   = 0x7f << kTypeOffset;
-    static constexpr uint8_t kStableMask = 1 << 0;
-
+    enum
+    {
+        kTypeOffset = 1,
+        kTypeMask   = 0x7f << kTypeOffset,
+        kStableMask = 1 << 0,
+    };
     uint8_t mType;
     uint8_t mLength;
 } OT_TOOL_PACKED_END;
@@ -390,7 +393,7 @@ public:
      * @returns The preference value.
      *
      */
-    int8_t GetPreference(void) const { return PreferenceFromFlags(GetFlags()); }
+    int8_t GetPreference(void) const { return static_cast<int8_t>(mFlags) >> kPreferenceOffset; }
 
     /**
      * This method gets the Flags value.
@@ -433,31 +436,13 @@ public:
      */
     const HasRouteEntry *GetNext(void) const { return (this + 1); }
 
-    /**
-     * This static method returns an updated flags bitmask by removing the preference bits (sets them to zero) from a
-     * given flags bitmask.
-     *
-     * @param[in] aFlags  The flags bitmask.
-     *
-     * @returns An updated version @p aFlags with preference bits cleared.
-     *
-     */
-    static uint8_t FlagsWithoutPreference(uint8_t aFlags) { return (aFlags & ~kPreferenceMask); }
-
-    /**
-     * This static method gets the preference field from a flags bitmask.
-     *
-     * @param[in] aFlags  The flags.
-     *
-     * @returns The preference field from the @p aFlags.
-     *
-     */
-    static int8_t PreferenceFromFlags(uint8_t aFlags) { return RoutePreferenceFromValue(aFlags >> kPreferenceOffset); }
-
 private:
-    static constexpr uint8_t kPreferenceOffset = 6;
-    static constexpr uint8_t kPreferenceMask   = 3 << kPreferenceOffset;
-    static constexpr uint8_t kNat64Flag        = 1 << 5;
+    enum : uint8_t
+    {
+        kPreferenceOffset = 6,
+        kPreferenceMask   = 3 << kPreferenceOffset,
+        kNat64Flag        = 1 << 5,
+    };
 
     uint16_t mRloc;
     uint8_t  mFlags;
@@ -792,7 +777,10 @@ public:
      * @returns A pointer to the TLV if found, or nullptr if not found.
      *
      */
-    NetworkDataTlv *FindSubTlv(Type aType) { return AsNonConst(AsConst(this)->FindSubTlv(aType)); }
+    NetworkDataTlv *FindSubTlv(Type aType)
+    {
+        return const_cast<NetworkDataTlv *>(const_cast<const PrefixTlv *>(this)->FindSubTlv(aType));
+    }
 
     /**
      * This method searches in the sub-TLVs to find the first one matching a given TLV type.
@@ -815,7 +803,7 @@ public:
      */
     NetworkDataTlv *FindSubTlv(Type aType, bool aStable)
     {
-        return AsNonConst(AsConst(this)->FindSubTlv(aType, aStable));
+        return const_cast<NetworkDataTlv *>(const_cast<const PrefixTlv *>(this)->FindSubTlv(aType, aStable));
     }
 
     /**
@@ -907,7 +895,10 @@ public:
      * @returns the Preference value.
      *
      */
-    int8_t GetPreference(void) const { return PreferenceFromFlags(GetFlags()); }
+    int8_t GetPreference(void) const
+    {
+        return static_cast<int8_t>(static_cast<int16_t>(HostSwap16(mFlags)) >> kPreferenceOffset);
+    }
 
     /**
      * This method indicates whether or not the Preferred flag is set.
@@ -997,41 +988,24 @@ public:
      */
     const BorderRouterEntry *GetNext(void) const { return (this + 1); }
 
-    /**
-     * This static method returns an updated flags bitmask by removing the preference bits (sets them to zero) from a
-     * given flags bitmask.
-     *
-     * @param[in] aFlags  The flags bitmask.
-     *
-     * @returns An updated version @p aFlags with preference bits cleared.
-     *
-     */
-    static uint16_t FlagsWithoutPreference(uint16_t aFlags) { return (aFlags & ~kPreferenceMask); }
-
-    /**
-     * This static method gets the preference field from a flags bitmask.
-     *
-     * @param[in] aFlags  The flags.
-     *
-     * @returns The preference field from the @p aFlags.
-     *
-     */
-    static int8_t PreferenceFromFlags(uint16_t aFlags)
-    {
-        return RoutePreferenceFromValue(static_cast<uint8_t>(aFlags >> kPreferenceOffset));
-    }
-
 private:
-    static constexpr uint8_t  kPreferenceOffset = 14;
-    static constexpr uint16_t kPreferenceMask   = 3 << kPreferenceOffset;
-    static constexpr uint16_t kPreferredFlag    = 1 << 13;
-    static constexpr uint16_t kSlaacFlag        = 1 << 12;
-    static constexpr uint16_t kDhcpFlag         = 1 << 11;
-    static constexpr uint16_t kConfigureFlag    = 1 << 10;
-    static constexpr uint16_t kDefaultRouteFlag = 1 << 9;
-    static constexpr uint16_t kOnMeshFlag       = 1 << 8;
-    static constexpr uint16_t kNdDnsFlag        = 1 << 7;
-    static constexpr uint16_t kDpFlag           = 1 << 6;
+    enum : uint8_t
+    {
+        kPreferenceOffset = 14,
+    };
+
+    enum : uint16_t
+    {
+        kPreferenceMask   = 3 << kPreferenceOffset,
+        kPreferredFlag    = 1 << 13,
+        kSlaacFlag        = 1 << 12,
+        kDhcpFlag         = 1 << 11,
+        kConfigureFlag    = 1 << 10,
+        kDefaultRouteFlag = 1 << 9,
+        kOnMeshFlag       = 1 << 8,
+        kNdDnsFlag        = 1 << 7,
+        kDpFlag           = 1 << 6,
+    };
 
     uint16_t mRloc;
     uint16_t mFlags;
@@ -1203,10 +1177,12 @@ public:
     uint8_t GetContextLength(void) const { return mContextLength; }
 
 private:
-    static constexpr uint8_t kCompressFlag    = 1 << 4;
-    static constexpr uint8_t kContextIdOffset = 0;
-    static constexpr uint8_t kContextIdMask   = 0xf << kContextIdOffset;
-
+    enum
+    {
+        kCompressFlag    = 1 << 4,
+        kContextIdOffset = 0,
+        kContextIdMask   = 0xf << kContextIdOffset,
+    };
     uint8_t mFlags;
     uint8_t mContextLength;
 } OT_TOOL_PACKED_END;
@@ -1243,7 +1219,10 @@ class ServiceTlv : public NetworkDataTlv
 public:
     static constexpr Type kType = kTypeService; ///< The TLV Type.
 
-    static constexpr uint32_t kThreadEnterpriseNumber = 44970; ///< Thread enterprise number.
+    enum : uint32_t
+    {
+        kThreadEnterpriseNumber = 44970, ///< Thread enterprise number.
+    };
 
     /**
      * This method initializes the TLV.
@@ -1251,9 +1230,31 @@ public:
      * @param[in]  aServiceId          The Service Id value.
      * @param[in]  aEnterpriseNumber   The Enterprise Number.
      * @param[in]  aServiceData        The Service Data.
+     * @param[in]  aServiceDataLength  The Service Data length (number of bytes).
      *
      */
-    void Init(uint8_t aServiceId, uint32_t aEnterpriseNumber, const ServiceData &aServiceData);
+    void Init(uint8_t aServiceId, uint32_t aEnterpriseNumber, const uint8_t *aServiceData, uint8_t aServiceDataLength)
+    {
+        NetworkDataTlv::Init();
+        SetType(kTypeService);
+
+        mFlagsServiceId = (aEnterpriseNumber == kThreadEnterpriseNumber) ? kThreadEnterpriseFlag : 0;
+        mFlagsServiceId |= (aServiceId & kServiceIdMask);
+
+        if (aEnterpriseNumber != kThreadEnterpriseNumber)
+        {
+            mShared.mEnterpriseNumber = HostSwap32(aEnterpriseNumber);
+            mServiceDataLength        = aServiceDataLength;
+            memcpy(&mServiceDataLength + sizeof(uint8_t), aServiceData, aServiceDataLength);
+        }
+        else
+        {
+            mShared.mServiceDataLengthThreadEnterprise = aServiceDataLength;
+            memcpy(&mShared.mServiceDataLengthThreadEnterprise + sizeof(uint8_t), aServiceData, aServiceDataLength);
+        }
+
+        SetLength(GetFieldsLength());
+    }
 
     /**
      * This method indicates whether or not the TLV appears to be well-formed.
@@ -1293,17 +1294,6 @@ public:
     }
 
     /**
-     * This method gets the Service Data.
-     *
-     * @param[out] aServiceData   A reference to a`ServiceData` to return the data.
-     *
-     */
-    void GetServiceData(ServiceData &aServiceData) const
-    {
-        aServiceData.Init(GetServiceData(), GetServiceDataLength());
-    }
-
-    /**
      * This method gets Service Data length.
      *
      * @returns length of the Service Data field in bytes.
@@ -1312,6 +1302,30 @@ public:
     uint8_t GetServiceDataLength(void) const
     {
         return IsThreadEnterprise() ? mShared.mServiceDataLengthThreadEnterprise : mServiceDataLength;
+    }
+
+    /**
+     * This method returns a pointer to the Service Data.
+     *
+     * @returns A pointer to the Service Data.
+     *
+     */
+    uint8_t *GetServiceData(void)
+    {
+        return (IsThreadEnterprise() ? &mShared.mServiceDataLengthThreadEnterprise : &mServiceDataLength) +
+               sizeof(uint8_t);
+    }
+
+    /**
+     * This method returns a pointer to the Service Data.
+     *
+     * @returns A pointer to the Service Data.
+     *
+     */
+    const uint8_t *GetServiceData(void) const
+    {
+        return (IsThreadEnterprise() ? &mShared.mServiceDataLengthThreadEnterprise : &mServiceDataLength) +
+               sizeof(uint8_t);
     }
 
     /**
@@ -1371,12 +1385,6 @@ public:
 private:
     bool IsThreadEnterprise(void) const { return (mFlagsServiceId & kThreadEnterpriseFlag) != 0; }
 
-    const uint8_t *GetServiceData(void) const
-    {
-        return (IsThreadEnterprise() ? &mShared.mServiceDataLengthThreadEnterprise : &mServiceDataLength) +
-               sizeof(uint8_t);
-    }
-
     uint8_t GetFieldsLength(void) const
     {
         // Returns the length of TLV value's common fields (flags, enterprise
@@ -1385,9 +1393,12 @@ private:
         return kMinLength + (IsThreadEnterprise() ? 0 : sizeof(uint32_t)) + GetServiceDataLength();
     }
 
-    static constexpr uint8_t kThreadEnterpriseFlag = (1 << 7);
-    static constexpr uint8_t kServiceIdMask        = 0xf;
-    static constexpr uint8_t kMinLength            = sizeof(uint8_t) + sizeof(uint8_t); // Flags & Service Data length.
+    enum
+    {
+        kThreadEnterpriseFlag = (1 << 7),
+        kServiceIdMask        = 0xf,
+        kMinLength            = sizeof(uint8_t) + sizeof(uint8_t), // Flags and Service Data length.
+    };
 
     // When `kThreadEnterpriseFlag is set in the `mFlagsServiceId`, the
     // `mEnterpriseNumber` field is elided and `mFlagsServiceId` is
@@ -1419,15 +1430,16 @@ public:
      *
      * @param[in] aServer16          The Server16 value.
      * @param[in] aServerData        The Server Data.
+     * @param[in] aServerDataLength  Server Data length in bytes.
      *
      */
-    void Init(uint16_t aServer16, const ServerData &aServerData)
+    void Init(uint16_t aServer16, const uint8_t *aServerData, uint8_t aServerDataLength)
     {
         NetworkDataTlv::Init();
         SetType(kTypeServer);
         SetServer16(aServer16);
-        aServerData.CopyBytesTo(GetServerData());
-        SetLength(sizeof(*this) - sizeof(NetworkDataTlv) + aServerData.GetLength());
+        memcpy(reinterpret_cast<uint8_t *>(this) + sizeof(*this), aServerData, aServerDataLength);
+        SetLength(sizeof(*this) - sizeof(NetworkDataTlv) + aServerDataLength);
     }
 
     /**
@@ -1456,12 +1468,12 @@ public:
     void SetServer16(uint16_t aServer16) { mServer16 = HostSwap16(aServer16); }
 
     /**
-     * This method gets the Server Data.
+     * This method returns the Server Data.
      *
-     * @param[out] aServerData   A reference to a`ServerData` to return the data.
+     * @returns A pointer to the Server Data.
      *
      */
-    void GetServerData(ServerData &aServerData) const { aServerData.Init(GetServerData(), GetServerDataLength()); }
+    const uint8_t *GetServerData(void) const { return reinterpret_cast<const uint8_t *>(this) + sizeof(*this); }
 
     /**
      * This method returns the Server Data length in bytes.
@@ -1498,9 +1510,6 @@ public:
     static uint16_t CalculateSize(uint8_t aServerDataLength) { return sizeof(ServerTlv) + aServerDataLength; }
 
 private:
-    const uint8_t *GetServerData(void) const { return reinterpret_cast<const uint8_t *>(this) + sizeof(*this); }
-    uint8_t *      GetServerData(void) { return AsNonConst(AsConst(this)->GetServerData()); }
-
     uint16_t mServer16;
 } OT_TOOL_PACKED_END;
 

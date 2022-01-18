@@ -591,10 +591,6 @@ unsigned int NcpBase::ConvertLogRegion(otLogRegion aLogRegion)
         spinelLogRegion = SPINEL_NCP_LOG_REGION_OT_IP6;
         break;
 
-    case OT_LOG_REGION_TCP:
-        spinelLogRegion = SPINEL_NCP_LOG_REGION_OT_TCP;
-        break;
-
     case OT_LOG_REGION_MAC:
         spinelLogRegion = SPINEL_NCP_LOG_REGION_OT_MAC;
         break;
@@ -1214,47 +1210,22 @@ otError NcpBase::CommandHandler_RESET(uint8_t aHeader)
 {
     OT_UNUSED_VARIABLE(aHeader);
 
-    otError error      = OT_ERROR_NONE;
-    uint8_t reset_type = SPINEL_RESET_STACK;
+    otError error = OT_ERROR_NONE;
 
-    if (mDecoder.GetRemainingLengthInStruct() > 0)
-    {
-        error = mDecoder.ReadUint8(reset_type);
-        OT_ASSERT(error == OT_ERROR_NONE);
-    }
-
-#if OPENTHREAD_RADIO
-    if (reset_type == SPINEL_RESET_STACK)
-    {
-        otInstanceResetRadioStack(mInstance);
-
-        mIsRawStreamEnabled = false;
-        mCurTransmitTID     = 0;
-        mCurScanChannel     = kInvalidScanChannel;
-        mSrcMatchEnabled    = false;
-
-        ResetCounters();
-
-        error = WriteLastStatusFrame(SPINEL_HEADER_FLAG | SPINEL_HEADER_IID_0, SPINEL_STATUS_RESET_POWER_ON);
-        OT_ASSERT(error == OT_ERROR_NONE);
-    }
-    else
-#endif
-    {
-        // Signal a platform reset. If implemented, this function
-        // shouldn't return.
-        otInstanceReset(mInstance);
+    // Signal a platform reset. If implemented, this function
+    // shouldn't return.
+    otInstanceReset(mInstance);
 
 #if OPENTHREAD_MTD || OPENTHREAD_FTD
-        // We only get to this point if the
-        // platform doesn't support resetting.
-        // In such a case we fake it.
-        IgnoreError(otThreadSetEnabled(mInstance, false));
-        IgnoreError(otIp6SetEnabled(mInstance, false));
+    // We only get to this point if the
+    // platform doesn't support resetting.
+    // In such a case we fake it.
+
+    IgnoreError(otThreadSetEnabled(mInstance, false));
+    IgnoreError(otIp6SetEnabled(mInstance, false));
 #endif
 
-        sNcpInstance = nullptr;
-    }
+    sNcpInstance = nullptr;
 
     return error;
 }
@@ -1369,6 +1340,8 @@ otError NcpBase::HandlePropertySet_SPINEL_PROP_NEST_STREAM_MFG(uint8_t aHeader)
 
     VerifyOrExit(error == OT_ERROR_NONE, error = WriteLastStatusFrame(aHeader, ThreadErrorToSpinelStatus(error)));
 
+    output[sizeof(output) - 1] = '\0';
+
 #if OPENTHREAD_MTD || OPENTHREAD_FTD
     // TODO do not pass mfg prefix
     // skip mfg prefix from wpantund
@@ -1378,7 +1351,7 @@ otError NcpBase::HandlePropertySet_SPINEL_PROP_NEST_STREAM_MFG(uint8_t aHeader)
     }
 #endif
 
-    otDiagProcessCmdLine(mInstance, string, output, sizeof(output));
+    otDiagProcessCmdLine(mInstance, string, output, sizeof(output) - 1);
 
     // Prepare the response
     SuccessOrExit(error = mEncoder.BeginFrame(aHeader, SPINEL_CMD_PROP_VALUE_IS, SPINEL_PROP_NEST_STREAM_MFG));

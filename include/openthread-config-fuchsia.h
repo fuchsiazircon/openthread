@@ -109,6 +109,4 @@
  * The maximum number of children.
  *
  */
-#ifndef OPENTHREAD_CONFIG_MLE_MAX_CHILDREN
 #define OPENTHREAD_CONFIG_MLE_MAX_CHILDREN 64
-#endif

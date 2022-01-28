@@ -273,6 +273,7 @@ if (openthread_enable_core_config_args) {
 config("core_config") {
   defines = []
   configs = []
+  cflags = [ "-Wno-ambiguous-reversed-operator" ]
 
   if (openthread_project_core_config_file != "") {
     defines += [ "OPENTHREAD_PROJECT_CORE_CONFIG_FILE=\"${openthread_project_core_config_file}\"" ]
@@ -768,7 +769,6 @@ source_set("libopenthread_core_config") {
   public_deps += openthread_core_config_deps
 }
 
-
 source_set("libopenthread_core_config_legacy_extensions") {
   public = [
     "config/announce_sender.h",
@@ -810,7 +810,8 @@ source_set("libopenthread_core_config_legacy_extensions") {
     ":core_config",
     "../..:openthread_config_legacy_extensions",
   ]
-  public_deps = [ "../../include/openthread:openthread_config_legacy_extensions" ]
+  public_deps =
+      [ "../../include/openthread:openthread_config_legacy_extensions" ]
   public_deps += openthread_core_config_deps
 }
 

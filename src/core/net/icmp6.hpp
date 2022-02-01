@@ -38,6 +38,7 @@
 
 #include <openthread/icmp6.h>
 
+#include "common/as_core_type.hpp"
 #include "common/clearable.hpp"
 #include "common/encoding.hpp"
 #include "common/linked_list.hpp"
@@ -101,13 +102,10 @@ public:
             kCodeFragmReasTimeEx   = OT_ICMP6_CODE_FRAGM_REAS_TIME_EX,   ///< Fragment Reassembly Time Exceeded
         };
 
-        enum : uint8_t
-        {
-            kTypeFieldOffset     = 0, ///< The byte offset of Type field in ICMP6 header.
-            kCodeFieldOffset     = 1, ///< The byte offset of Code field in ICMP6 header.
-            kChecksumFieldOffset = 2, ///< The byte offset of Checksum field in ICMP6 header.
-            kDataFieldOffset     = 4, ///< The byte offset of Data field in ICMP6 header.
-        };
+        static constexpr uint8_t kTypeFieldOffset     = 0; ///< The byte offset of Type field in ICMP6 header.
+        static constexpr uint8_t kCodeFieldOffset     = 1; ///< The byte offset of Code field in ICMP6 header.
+        static constexpr uint8_t kChecksumFieldOffset = 2; ///< The byte offset of Checksum field in ICMP6 header.
+        static constexpr uint8_t kDataFieldOffset     = 4; ///< The byte offset of Data field in ICMP6 header.
 
         /**
          * This method indicates whether the ICMPv6 message is an error message.
@@ -348,6 +346,10 @@ private:
  */
 
 } // namespace Ip6
+
+DefineCoreType(otIcmp6Header, Ip6::Icmp::Header);
+DefineCoreType(otIcmp6Handler, Ip6::Icmp::Handler);
+
 } // namespace ot
 
 #endif // ICMP6_HPP_

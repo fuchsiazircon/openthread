@@ -28,6 +28,7 @@
 
 #include "coap.hpp"
 
+#include "common/as_core_type.hpp"
 #include "common/code_utils.hpp"
 #include "common/debug.hpp"
 #include "common/instance.hpp"
@@ -131,7 +132,7 @@ Message *CoapBase::NewMessage(const Message::Settings &aSettings)
 {
     Message *message = nullptr;
 
-    VerifyOrExit((message = static_cast<Message *>(Get<Ip6::Udp>().NewMessage(0, aSettings))) != nullptr);
+    VerifyOrExit((message = AsCoapMessagePtr(Get<Ip6::Udp>().NewMessage(0, aSettings))) != nullptr);
     message->SetOffset(0);
 
 exit:
@@ -143,7 +144,7 @@ Error CoapBase::Send(ot::Message &aMessage, const Ip6::MessageInfo &aMessageInfo
     Error error;
 
 #if OPENTHREAD_CONFIG_OTNS_ENABLE
-    Get<Utils::Otns>().EmitCoapSend(static_cast<Message &>(aMessage), aMessageInfo);
+    Get<Utils::Otns>().EmitCoapSend(AsCoapMessage(&aMessage), aMessageInfo);
 #endif
 
     error = mSender(*this, aMessage, aMessageInfo);
@@ -151,7 +152,7 @@ Error CoapBase::Send(ot::Message &aMessage, const Ip6::MessageInfo &aMessageInfo
 #if OPENTHREAD_CONFIG_OTNS_ENABLE
     if (error != kErrorNone)
     {
-        Get<Utils::Otns>().EmitCoapSendFailure(error, static_cast<Message &>(aMessage), aMessageInfo);
+        Get<Utils::Otns>().EmitCoapSendFailure(error, AsCoapMessage(&aMessage), aMessageInfo);
     }
 #endif
     return error;
@@ -625,8 +626,6 @@ Error CoapBase::PrepareNextBlockRequest(Message::BlockType aType,
         aRequest.SetBlockWiseBlockNumber(aMessage.GetBlockWiseBlockNumber() + 1);
         aRequest.SetBlockWiseBlockSize(aMessage.GetBlockWiseBlockSize());
         aRequest.SetMoreBlocksFlag(aMoreBlocks);
-
-        isOptionSet = true;
     }
 
 exit:
@@ -778,8 +777,7 @@ Error CoapBase::ProcessBlock1Request(Message &                aMessage,
         VerifyOrExit((response = NewMessage()) != nullptr, error = kErrorFailed);
         response->Init(kTypeAck, kCodeContinue);
         response->SetMessageId(aMessage.GetMessageId());
-        IgnoreReturnValue(
-            response->SetToken(static_cast<const Message &>(aMessage).GetToken(), aMessage.GetTokenLength()));
+        IgnoreReturnValue(response->SetToken(AsConst(aMessage).GetToken(), aMessage.GetTokenLength()));
 
         response->SetBlockWiseBlockNumber(aMessage.GetBlockWiseBlockNumber());
         response->SetMoreBlocksFlag(aMessage.IsMoreBlocksFlagSet());
@@ -1004,7 +1002,7 @@ exit:
 
 void CoapBase::Receive(ot::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
-    Message &message = static_cast<Message &>(aMessage);
+    Message &message = AsCoapMessage(&aMessage);
 
     if (message.ParseHeader() != kErrorNone)
     {
@@ -1319,24 +1317,24 @@ void CoapBase::ProcessReceivedRequest(Message &aMessage, const Ip6::MessageInfo 
 
     curUriPath[0] = '\0';
 
-    for (const ResourceBlockWise *resource = mBlockWiseResources.GetHead(); resource; resource = resource->GetNext())
+    for (const ResourceBlockWise &resource : mBlockWiseResources)
     {
-        if (strcmp(resource->GetUriPath(), uriPath) != 0)
+        if (strcmp(resource.GetUriPath(), uriPath) != 0)
         {
             continue;
         }
 
-        if ((resource->mReceiveHook != nullptr || resource->mTransmitHook != nullptr) && blockOptionType != 0)
+        if ((resource.mReceiveHook != nullptr || resource.mTransmitHook != nullptr) && blockOptionType != 0)
         {
             switch (blockOptionType)
             {
             case 1:
-                if (resource->mReceiveHook != nullptr)
+                if (resource.mReceiveHook != nullptr)
                 {
-                    switch (ProcessBlock1Request(aMessage, aMessageInfo, *resource, totalTransfereSize))
+                    switch (ProcessBlock1Request(aMessage, aMessageInfo, resource, totalTransfereSize))
                     {
                     case kErrorNone:
-                        resource->HandleRequest(aMessage, aMessageInfo);
+                        resource.HandleRequest(aMessage, aMessageInfo);
                         // Fall through
                     case kErrorBusy:
                         error = kErrorNone;
@@ -1357,9 +1355,9 @@ void CoapBase::ProcessReceivedRequest(Message &aMessage, const Ip6::MessageInfo 
                 }
                 break;
             case 2:
-                if (resource->mTransmitHook != nullptr)
+                if (resource.mTransmitHook != nullptr)
                 {
-                    if ((error = ProcessBlock2Request(aMessage, aMessageInfo, *resource)) != kErrorNone)
+                    if ((error = ProcessBlock2Request(aMessage, aMessageInfo, resource)) != kErrorNone)
                     {
                         IgnoreReturnValue(SendHeaderResponse(kCodeInternalError, aMessage, aMessageInfo));
                         error = kErrorDrop;
@@ -1371,7 +1369,7 @@ void CoapBase::ProcessReceivedRequest(Message &aMessage, const Ip6::MessageInfo 
         }
         else
         {
-            resource->HandleRequest(aMessage, aMessageInfo);
+            resource.HandleRequest(aMessage, aMessageInfo);
             error = kErrorNone;
             ExitNow();
         }
@@ -1380,11 +1378,11 @@ void CoapBase::ProcessReceivedRequest(Message &aMessage, const Ip6::MessageInfo 
     SuccessOrExit(error = aMessage.ReadUriPathOptions(uriPath));
 #endif // OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
 
-    for (const Resource *resource = mResources.GetHead(); resource; resource = resource->GetNext())
+    for (const Resource &resource : mResources)
     {
-        if (strcmp(resource->mUriPath, uriPath) == 0)
+        if (strcmp(resource.mUriPath, uriPath) == 0)
         {
-            resource->HandleRequest(aMessage, aMessageInfo);
+            resource.HandleRequest(aMessage, aMessageInfo);
             error = kErrorNone;
             ExitNow();
         }
@@ -1528,18 +1526,12 @@ void ResponsesQueue::UpdateQueue(void)
 
 void ResponsesQueue::DequeueResponse(Message &aMessage)
 {
-    mQueue.Dequeue(aMessage);
-    aMessage.Free();
+    mQueue.DequeueAndFree(aMessage);
 }
 
 void ResponsesQueue::DequeueAllResponses(void)
 {
-    Message *message;
-
-    while ((message = mQueue.GetHead()) != nullptr)
-    {
-        DequeueResponse(*message);
-    }
+    mQueue.DequeueAndFreeAll();
 }
 
 void ResponsesQueue::HandleTimer(Timer &aTimer)
@@ -1692,8 +1684,7 @@ exit:
 
 void Coap::HandleUdpReceive(void *aContext, otMessage *aMessage, const otMessageInfo *aMessageInfo)
 {
-    static_cast<Coap *>(aContext)->Receive(*static_cast<Message *>(aMessage),
-                                           *static_cast<const Ip6::MessageInfo *>(aMessageInfo));
+    static_cast<Coap *>(aContext)->Receive(AsCoapMessage(aMessage), AsCoreType(aMessageInfo));
 }
 
 Error Coap::Send(CoapBase &aCoapBase, ot::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)

@@ -34,15 +34,14 @@
 #ifndef OT_CORE_THREAD_TMF_HPP_
 #define OT_CORE_THREAD_TMF_HPP_
 
+#include "openthread-core-config.h"
+
 #include "coap/coap.hpp"
 
 namespace ot {
 namespace Tmf {
 
-enum
-{
-    kUdpPort = 61631, ///< TMF UDP Port
-};
+constexpr uint16_t kUdpPort = 61631; ///< TMF UDP Port
 
 /**
  * This class implements functionality of the Thread TMF agent.

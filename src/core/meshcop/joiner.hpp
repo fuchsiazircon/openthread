@@ -43,6 +43,7 @@
 #include "coap/coap.hpp"
 #include "coap/coap_message.hpp"
 #include "coap/coap_secure.hpp"
+#include "common/as_core_type.hpp"
 #include "common/locator.hpp"
 #include "common/logging.hpp"
 #include "common/message.hpp"
@@ -168,12 +169,10 @@ public:
     Error ClearDiscerner(void);
 
 private:
-    enum
-    {
-        kJoinerUdpPort         = OPENTHREAD_CONFIG_JOINER_UDP_PORT,
-        kConfigExtAddressDelay = 100,  ///< [milliseconds]
-        kReponseTimeout        = 4000, ///< Maximum wait time to receive response [milliseconds].
-    };
+    static constexpr uint16_t kJoinerUdpPort = OPENTHREAD_CONFIG_JOINER_UDP_PORT;
+
+    static constexpr uint32_t kConfigExtAddressDelay = 100;  // in msec.
+    static constexpr uint32_t kReponseTimeout        = 4000; ///< Max wait time to receive response (in msec).
 
     struct JoinerRouter
     {
@@ -243,6 +242,9 @@ private:
 };
 
 } // namespace MeshCoP
+
+DefineMapEnum(otJoinerState, MeshCoP::Joiner::State);
+
 } // namespace ot
 
 #endif // OPENTHREAD_CONFIG_JOINER_ENABLE

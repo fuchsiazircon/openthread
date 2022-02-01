@@ -30,12 +30,14 @@
 
 #if OPENTHREAD_CONFIG_DNS_CLIENT_ENABLE
 
+#include "common/as_core_type.hpp"
 #include "common/code_utils.hpp"
 #include "common/debug.hpp"
 #include "common/instance.hpp"
 #include "common/locator_getters.hpp"
 #include "common/logging.hpp"
 #include "net/udp6.hpp"
+#include "thread/network_data_types.hpp"
 #include "thread/thread_netif.hpp"
 
 /**
@@ -257,12 +259,12 @@ Error Client::Response::FindServiceInfo(Section aSection, const Name &aName, Ser
 
     // Search in additional section for AAAA record for the host name.
 
-    error = FindHostAddress(kAdditionalDataSection, hostName, /* aIndex */ 0,
-                            static_cast<Ip6::Address &>(aServiceInfo.mHostAddress), aServiceInfo.mHostAddressTtl);
+    error = FindHostAddress(kAdditionalDataSection, hostName, /* aIndex */ 0, AsCoreType(&aServiceInfo.mHostAddress),
+                            aServiceInfo.mHostAddressTtl);
 
     if (error == kErrorNotFound)
     {
-        static_cast<Ip6::Address &>(aServiceInfo.mHostAddress).Clear();
+        AsCoreType(&aServiceInfo.mHostAddress).Clear();
         aServiceInfo.mHostAddressTtl = 0;
     }
     else
@@ -350,13 +352,29 @@ exit:
 
 Error Client::AddressResponse::GetNat64Prefix(Ip6::Prefix &aPrefix) const
 {
-    // Use well-known prefix "64:ff9b::/96" (temporary solution).
-    static const uint8_t kWellknownPrefix[] = {0x00, 0x64, 0xff, 0x9b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    Error                            error      = kErrorNotFound;
+    NetworkData::Iterator            iterator   = NetworkData::kIteratorInit;
+    signed int                       preference = NetworkData::kRoutePreferenceLow;
+    NetworkData::ExternalRouteConfig config;
 
     aPrefix.Clear();
-    aPrefix.Set(kWellknownPrefix, 96);
 
-    return kErrorNone;
+    while (mInstance->Get<NetworkData::Leader>().GetNextExternalRoute(iterator, config) == kErrorNone)
+    {
+        if (!config.mNat64 || !config.GetPrefix().IsValidNat64())
+        {
+            continue;
+        }
+
+        if ((aPrefix.GetLength() == 0) || (config.mPreference > preference))
+        {
+            aPrefix    = config.GetPrefix();
+            preference = config.mPreference;
+            error      = kErrorNone;
+        }
+    }
+
+    return error;
 }
 
 #endif // OPENTHREAD_CONFIG_DNS_CLIENT_NAT64_ENABLE
@@ -441,21 +459,15 @@ Error Client::BrowseResponse::FindPtrRecord(const char *aInstanceLabel, Name &aI
         SuccessOrExit(error);
 
         // It is a PTR record. Check the first label to match the
-        // instance label and the rest of the name to match the service
-        // name from `mQuery`.
+        // instance label.
 
         labelOffset = offset;
         error       = Name::CompareLabel(*mMessage, labelOffset, aInstanceLabel);
 
         if (error == kErrorNone)
         {
-            error = Name::CompareName(*mMessage, labelOffset, serviceName);
-
-            if (error == kErrorNone)
-            {
-                aInstanceName.SetFromMessage(*mMessage, offset);
-                ExitNow();
-            }
+            aInstanceName.SetFromMessage(*mMessage, offset);
+            ExitNow();
         }
 
         VerifyOrExit(error == kErrorNotFound);
@@ -547,6 +559,9 @@ Client::Client(Instance &aInstance)
     , mSocket(aInstance)
     , mTimer(aInstance, Client::HandleTimer)
     , mDefaultConfig(QueryConfig::kInitFromDefaults)
+#if OPENTHREAD_CONFIG_DNS_CLIENT_DEFAULT_SERVER_ADDRESS_AUTO_SET_ENABLE
+    , mUserDidSetDefaultAddress(false)
+#endif
 {
     static_assert(kIp6AddressQuery == 0, "kIp6AddressQuery value is not correct");
 #if OPENTHREAD_CONFIG_DNS_CLIENT_NAT64_ENABLE
@@ -566,7 +581,7 @@ Error Client::Start(void)
     Error error;
 
     SuccessOrExit(error = mSocket.Open(&Client::HandleUdpReceive, this));
-    SuccessOrExit(error = mSocket.Bind());
+    SuccessOrExit(error = mSocket.Bind(0, OT_NETIF_UNSPECIFIED));
 
 exit:
     return error;
@@ -589,12 +604,35 @@ void Client::SetDefaultConfig(const QueryConfig &aQueryConfig)
     QueryConfig startingDefault(QueryConfig::kInitFromDefaults);
 
     mDefaultConfig.SetFrom(aQueryConfig, startingDefault);
+
+#if OPENTHREAD_CONFIG_DNS_CLIENT_DEFAULT_SERVER_ADDRESS_AUTO_SET_ENABLE
+    mUserDidSetDefaultAddress = !aQueryConfig.GetServerSockAddr().GetAddress().IsUnspecified();
+    UpdateDefaultConfigAddress();
+#endif
 }
 
 void Client::ResetDefaultConfig(void)
 {
     mDefaultConfig = QueryConfig(QueryConfig::kInitFromDefaults);
+
+#if OPENTHREAD_CONFIG_DNS_CLIENT_DEFAULT_SERVER_ADDRESS_AUTO_SET_ENABLE
+    mUserDidSetDefaultAddress = false;
+    UpdateDefaultConfigAddress();
+#endif
 }
+
+#if OPENTHREAD_CONFIG_DNS_CLIENT_DEFAULT_SERVER_ADDRESS_AUTO_SET_ENABLE
+void Client::UpdateDefaultConfigAddress(void)
+{
+    const Ip6::Address &srpServerAddr = Get<Srp::Client>().GetServerAddress().GetAddress();
+
+    if (!mUserDidSetDefaultAddress && Get<Srp::Client>().IsServerSelectedByAutoStart() &&
+        !srpServerAddr.IsUnspecified())
+    {
+        mDefaultConfig.GetServerSockAddr().SetAddress(srpServerAddr);
+    }
+}
+#endif
 
 Error Client::ResolveAddress(const char *       aHostName,
                              AddressCallback    aCallback,
@@ -709,8 +747,7 @@ exit:
 
 void Client::FreeQuery(Query &aQuery)
 {
-    mQueries.Dequeue(aQuery);
-    aQuery.Free();
+    mQueries.DequeueAndFree(aQuery);
 }
 
 void Client::SendQuery(Query &aQuery, QueryInfo &aInfo, bool aUpdateTimer)
@@ -888,7 +925,7 @@ void Client::HandleUdpReceive(void *aContext, otMessage *aMessage, const otMessa
 {
     OT_UNUSED_VARIABLE(aMsgInfo);
 
-    static_cast<Client *>(aContext)->ProcessResponse(*static_cast<Message *>(aMessage));
+    static_cast<Client *>(aContext)->ProcessResponse(AsCoreType(aMessage));
 }
 
 void Client::ProcessResponse(const Message &aMessage)

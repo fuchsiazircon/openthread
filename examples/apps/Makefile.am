@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 #
 #  Copyright (c) 2016, The OpenThread Authors.
 #  All rights reserved.
@@ -27,43 +26,32 @@
 #  POSSIBILITY OF SUCH DAMAGE.
 #
 
-import time
-import unittest
+include $(abs_top_nlbuild_autotools_dir)/automake/pre.am
 
-import thread_cert
+# Always package (e.g. for 'make dist') these subdirectories.
 
-LEADER = 1
-ROUTER = 2
+DIST_SUBDIRS                            = \
+    cli                                   \
+    ncp                                   \
+    $(NULL)
 
+# Always build (e.g. for 'make all') these subdirectories.
 
-class Test_MacScan(thread_cert.TestCase):
-    TOPOLOGY = {
-        LEADER: {
-            'channel': 12,
-            'mode': 'rdn',
-            'network_name': 'OpenThread',
-            'allowlist': [ROUTER]
-        },
-        ROUTER: {
-            'channel': 12,
-            'mode': 'rdn',
-            'network_name': 'OpenThread',
-            'allowlist': [LEADER]
-        },
-    }
+SUBDIRS                                 = \
+    $(NULL)
 
-    def test(self):
-        self.nodes[LEADER].start()
-        self.nodes[LEADER].set_state('leader')
-        self.assertEqual(self.nodes[LEADER].get_state(), 'leader')
+if OPENTHREAD_ENABLE_EXECUTABLE
+if OPENTHREAD_ENABLE_CLI
+SUBDIRS                                += cli
+endif
 
-        self.nodes[ROUTER].start()
-        time.sleep(5)
-        self.assertEqual(self.nodes[ROUTER].get_state(), 'router')
+if OPENTHREAD_ENABLE_NCP
+SUBDIRS                                += ncp
+else
+if OPENTHREAD_ENABLE_RADIO_ONLY
+SUBDIRS                                += ncp
+endif
+endif
+endif
 
-        results = self.nodes[LEADER].scan()
-        self.assertEqual(len(results), 16)
-
-
-if __name__ == '__main__':
-    unittest.main()
+include $(abs_top_nlbuild_autotools_dir)/automake/post.am

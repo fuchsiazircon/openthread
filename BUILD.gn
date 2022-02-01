@@ -28,7 +28,10 @@
 import("etc/gn/openthread.gni")
 
 config("openthread_config") {
-  cflags = [ "-Wno-ambiguous-reversed-operator" ]
+  cflags = [
+    "-Wno-ambiguous-reversed-operator",
+    "-Wno-deprecated-copy",
+  ]
   defines = []
   if (openthread_config_file != "") {
     defines += [ "OPENTHREAD_CONFIG_FILE=${openthread_config_file}" ]
@@ -44,6 +47,10 @@ config("openthread_config") {
 
 # TODO(fxbug.dev/78118): Need to explore splitting with templates
 config("openthread_config_legacy_extensions") {
+  cflags = [
+    "-Wno-ambiguous-reversed-operator",
+    "-Wno-deprecated-copy",
+  ]
   defines = []
   defines += [ "OPENTHREAD_CONFIG_FILE=\"openthread-config-fuchsia-legacy-extensions.h\"" ]
 

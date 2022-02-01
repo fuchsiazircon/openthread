@@ -160,8 +160,14 @@ void MeshForwarder::HandleResolved(const Ip6::Address &aEid, Error aError)
 
             if (aError == kErrorNone)
             {
-                mSendQueue.Enqueue(*cur);
-                enqueuedMessage = true;
+#if OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
+                // Pass back to IPv6 layer for DUA destination resolved by Backbone Query
+                if (ForwardDuaToBackboneLink(*cur, ip6Dst) != kErrorNone)
+#endif
+                {
+                    mSendQueue.Enqueue(*cur);
+                    enqueuedMessage = true;
+                }
             }
             else
             {
@@ -175,7 +181,34 @@ void MeshForwarder::HandleResolved(const Ip6::Address &aEid, Error aError)
     {
         mScheduleTransmissionTask.Post();
     }
+
+    return;
 }
+
+#if OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
+Error MeshForwarder::ForwardDuaToBackboneLink(Message &aMessage, const Ip6::Address &aDst)
+{
+    Error    error = kErrorNone;
+    uint16_t dstRloc16;
+    uint8_t  ttl;
+
+    VerifyOrExit(Get<BackboneRouter::Local>().IsPrimary() && Get<BackboneRouter::Leader>().IsDomainUnicast(aDst),
+                 error = kErrorNoRoute);
+
+    IgnoreError(Get<AddressResolver>().Resolve(aDst, dstRloc16, /* aAllowAddressQuery */ false));
+    VerifyOrExit(dstRloc16 == Get<Mle::MleRouter>().GetRloc16(), error = kErrorNoRoute);
+
+    // Avoid decreasing TTL twice
+    IgnoreError(aMessage.Read(Ip6::Header::kHopLimitFieldOffset, ttl));
+    ttl++;
+    aMessage.Write(Ip6::Header::kHopLimitFieldOffset, ttl);
+
+    IgnoreError(Get<Ip6::Ip6>().HandleDatagram(aMessage, nullptr, nullptr, false));
+
+exit:
+    return error;
+}
+#endif
 
 Error MeshForwarder::EvictMessage(Message::Priority aPriority)
 {
@@ -303,9 +336,12 @@ void MeshForwarder::RemoveMessages(Child &aChild, Message::SubType aSubType)
 void MeshForwarder::RemoveDataResponseMessages(void)
 {
     Ip6::Header ip6Header;
+    Message *   next;
 
-    for (Message *message = mSendQueue.GetHead(); message; message = message->GetNext())
+    for (Message *message = mSendQueue.GetHead(); message != nullptr; message = next)
     {
+        next = message->GetNext();
+
         if (message->GetSubType() != Message::kSubTypeMleDataResponse)
         {
             continue;
@@ -326,9 +362,8 @@ void MeshForwarder::RemoveDataResponseMessages(void)
             mSendMessage = nullptr;
         }
 
-        mSendQueue.Dequeue(*message);
         LogMessage(kMessageDrop, *message, nullptr, kErrorNone);
-        message->Free();
+        mSendQueue.DequeueAndFree(*message);
     }
 }
 

@@ -242,8 +242,9 @@ void DataPollHandler::HandleSentFrame(const Mac::TxFrame &aFrame, Error aError, 
         break;
 
     case kErrorNoAck:
-        aChild.IncrementIndirectTxAttempts();
+        OT_ASSERT(!aFrame.GetSecurityEnabled() || aFrame.IsHeaderUpdated());
 
+        aChild.IncrementIndirectTxAttempts();
         otLogInfoMac("Indirect tx to child %04x failed, attempt %d/%d", aChild.GetRloc16(),
                      aChild.GetIndirectTxAttempts(), kMaxPollTriggeredTxAttempts);
 
@@ -268,21 +269,16 @@ void DataPollHandler::HandleSentFrame(const Mac::TxFrame &aFrame, Error aError, 
 
             aChild.SetIndirectDataSequenceNumber(aFrame.GetSequence());
 
-            if (aFrame.GetSecurityEnabled())
+            if (aFrame.GetSecurityEnabled() && aFrame.IsHeaderUpdated())
             {
                 uint32_t frameCounter;
                 uint8_t  keyId;
-                Error    error;
 
-                error = aFrame.GetFrameCounter(frameCounter);
-                OT_ASSERT(error == kErrorNone);
+                SuccessOrAssert(aFrame.GetFrameCounter(frameCounter));
                 aChild.SetIndirectFrameCounter(frameCounter);
 
-                error = aFrame.GetKeyId(keyId);
-                OT_ASSERT(error == kErrorNone);
+                SuccessOrAssert(aFrame.GetKeyId(keyId));
                 aChild.SetIndirectKeyId(keyId);
-
-                OT_UNUSED_VARIABLE(error);
             }
 
             ExitNow();

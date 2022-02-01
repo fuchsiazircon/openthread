@@ -35,19 +35,21 @@
 
 #if OPENTHREAD_CONFIG_SRP_SERVER_ENABLE
 
+#include "common/as_core_type.hpp"
+#include "common/const_cast.hpp"
 #include "common/instance.hpp"
 #include "common/locator_getters.hpp"
 #include "common/logging.hpp"
 #include "common/new.hpp"
 #include "common/random.hpp"
 #include "net/dns_types.hpp"
-#include "thread/network_data_service.hpp"
 #include "thread/thread_netif.hpp"
 
 namespace ot {
 namespace Srp {
 
-static const char kDefaultDomain[] = "default.service.arpa.";
+static const char kDefaultDomain[]       = "default.service.arpa.";
+static const char kServiceSubTypeLabel[] = "._sub.";
 
 static Dns::UpdateHeader::Response ErrorToDnsResponseCode(Error aError)
 {
@@ -75,6 +77,9 @@ static Dns::UpdateHeader::Response ErrorToDnsResponseCode(Error aError)
     return responseCode;
 }
 
+//---------------------------------------------------------------------------------------------------------------------
+// Server
+
 Server::Server(Instance &aInstance)
     : InstanceLocator(aInstance)
     , mSocket(aInstance)
@@ -83,7 +88,10 @@ Server::Server(Instance &aInstance)
     , mLeaseTimer(aInstance, HandleLeaseTimer)
     , mOutstandingUpdatesTimer(aInstance, HandleOutstandingUpdatesTimer)
     , mServiceUpdateId(Random::NonCrypto::GetUint32())
-    , mEnabled(false)
+    , mPort(kUdpPortMin)
+    , mState(kStateDisabled)
+    , mAddressMode(kDefaultAddressMode)
+    , mAnycastSequenceNumber(0)
     , mHasRegisteredAnyService(false)
 {
     IgnoreError(SetDomain(kDefaultDomain));
@@ -95,19 +103,63 @@ void Server::SetServiceHandler(otSrpServerServiceUpdateHandler aServiceHandler, 
     mServiceUpdateHandlerContext = aServiceHandlerContext;
 }
 
+Error Server::SetAddressMode(AddressMode aMode)
+{
+    Error error = kErrorNone;
+
+    VerifyOrExit(mState == kStateDisabled, error = kErrorInvalidState);
+    VerifyOrExit(mAddressMode != aMode);
+    otLogInfoSrp("[server] Address Mode: %s -> %s", AddressModeToString(mAddressMode), AddressModeToString(aMode));
+    mAddressMode = aMode;
+
+exit:
+    return error;
+}
+
+Error Server::SetAnycastModeSequenceNumber(uint8_t aSequenceNumber)
+{
+    Error error = kErrorNone;
+
+    VerifyOrExit(mState == kStateDisabled, error = kErrorInvalidState);
+    mAnycastSequenceNumber = aSequenceNumber;
+
+    otLogInfoSrp("[server] Set Anycast Address Mode Seq Number to %d", aSequenceNumber);
+
+exit:
+    return error;
+}
+
 void Server::SetEnabled(bool aEnabled)
 {
-    VerifyOrExit(mEnabled != aEnabled);
-
-    mEnabled = aEnabled;
-
-    if (!mEnabled)
+    if (aEnabled)
     {
-        Stop();
+        VerifyOrExit(mState == kStateDisabled);
+        mState = kStateStopped;
+
+        // Request publishing of "DNS/SRP Address Service" entry in the
+        // Thread Network Data based of `mAddressMode`. Then wait for
+        // callback `HandleNetDataPublisherEntryChange()` from the
+        // `Publisher` to start the SRP server.
+
+        switch (mAddressMode)
+        {
+        case kAddressModeUnicast:
+            SelectPort();
+            Get<NetworkData::Publisher>().PublishDnsSrpServiceUnicast(mPort);
+            break;
+
+        case kAddressModeAnycast:
+            mPort = kAnycastAddressModePort;
+            Get<NetworkData::Publisher>().PublishDnsSrpServiceAnycast(mAnycastSequenceNumber);
+            break;
+        }
     }
-    else if (Get<Mle::MleRouter>().IsAttached())
+    else
     {
-        Start();
+        VerifyOrExit(mState != kStateDisabled);
+        Get<NetworkData::Publisher>().UnpublishDnsSrpService();
+        Stop();
+        mState = kStateDisabled;
     }
 
 exit:
@@ -170,7 +222,7 @@ Error Server::SetDomain(const char *aDomain)
     Error    error = kErrorNone;
     uint16_t length;
 
-    VerifyOrExit(!mEnabled, error = kErrorInvalidState);
+    VerifyOrExit(mState == kStateDisabled, error = kErrorInvalidState);
 
     length = StringLength(aDomain, Dns::Name::kMaxNameSize);
     VerifyOrExit((length > 0) && (length < Dns::Name::kMaxNameSize), error = kErrorInvalidArgs);
@@ -211,7 +263,7 @@ void Server::AddHost(Host &aHost)
     IgnoreError(mHosts.Add(aHost));
 }
 
-void Server::RemoveHost(Host *aHost, bool aRetainName, bool aNotifyServiceHandler)
+void Server::RemoveHost(Host *aHost, RetainName aRetainName, NotifyMode aNotifyServiceHandler)
 {
     VerifyOrExit(aHost != nullptr);
 
@@ -231,7 +283,10 @@ void Server::RemoveHost(Host *aHost, bool aRetainName, bool aNotifyServiceHandle
 
     if (aNotifyServiceHandler && mServiceUpdateHandler != nullptr)
     {
-        mServiceUpdateHandler(AllocateId(), aHost, kDefaultEventsHandlerTimeout, mServiceUpdateHandlerContext);
+        uint32_t updateId = AllocateId();
+
+        otLogInfoSrp("[server] SRP update handler is notified (updatedId = %u)", updateId);
+        mServiceUpdateHandler(updateId, aHost, kDefaultEventsHandlerTimeout, mServiceUpdateHandlerContext);
         // We don't wait for the reply from the service update handler,
         // but always remove the host (and its services) regardless of
         // host/service update result. Because removing a host should fail
@@ -248,40 +303,28 @@ exit:
     return;
 }
 
-const Server::Service *Server::FindService(const char *aFullName) const
-{
-    const Service *service = nullptr;
-
-    for (const Host *host = mHosts.GetHead(); host != nullptr; host = host->GetNext())
-    {
-        service = host->FindService(aFullName);
-        if (service != nullptr)
-        {
-            break;
-        }
-    }
-
-    return service;
-}
-
 bool Server::HasNameConflictsWith(Host &aHost) const
 {
-    bool           hasConflicts = false;
-    const Service *service      = nullptr;
-    const Host *   existingHost = mHosts.FindMatching(aHost.GetFullName());
+    bool        hasConflicts = false;
+    const Host *existingHost = mHosts.FindMatching(aHost.GetFullName());
 
     if (existingHost != nullptr && *aHost.GetKey() != *existingHost->GetKey())
     {
         ExitNow(hasConflicts = true);
     }
 
-    // Check not only services of this host but all hosts.
-    while ((service = aHost.GetNextService(service)) != nullptr)
+    for (const Service::Description &desc : aHost.mServiceDescriptions)
     {
-        const Service *existingService = FindService(service->GetFullName());
-        if (existingService != nullptr && *service->GetHost().GetKey() != *existingService->GetHost().GetKey())
+        // Check on all hosts for a matching service description with
+        // the same instance name and if found, verify that it has the
+        // same key.
+
+        for (const Host &host : mHosts)
         {
-            ExitNow(hasConflicts = true);
+            if (host.FindServiceDescription(desc.GetInstanceName()) != nullptr)
+            {
+                VerifyOrExit(*aHost.GetKey() == *host.GetKey(), hasConflicts = true);
+            }
         }
     }
 
@@ -299,15 +342,17 @@ void Server::HandleServiceUpdateResult(ServiceUpdateId aId, Error aError)
     }
     else
     {
-        otLogInfoSrp("[server] delayed SRP host update result, the SRP update has been committed");
+        otLogInfoSrp("[server] delayed SRP host update result, the SRP update has been committed (updateId = %u)", aId);
     }
 }
 
 void Server::HandleServiceUpdateResult(UpdateMetadata *aUpdate, Error aError)
 {
-    CommitSrpUpdate(aError, aUpdate->GetDnsHeader(), aUpdate->GetHost(), aUpdate->GetMessageInfo());
+    otLogInfoSrp("[server] handler result of SRP update (id = %u) is received: %s", aUpdate->GetId(),
+                 otThreadErrorToString(aError));
 
     IgnoreError(mOutstandingUpdates.Remove(*aUpdate));
+    CommitSrpUpdate(aError, *aUpdate);
     aUpdate->Free();
 
     if (mOutstandingUpdates.IsEmpty())
@@ -316,14 +361,28 @@ void Server::HandleServiceUpdateResult(UpdateMetadata *aUpdate, Error aError)
     }
     else
     {
-        mOutstandingUpdatesTimer.StartAt(mOutstandingUpdates.GetTail()->GetExpireTime(), 0);
+        mOutstandingUpdatesTimer.FireAt(mOutstandingUpdates.GetTail()->GetExpireTime());
     }
 }
 
+void Server::CommitSrpUpdate(Error aError, Host &aHost, const MessageMetadata &aMessageMetadata)
+{
+    CommitSrpUpdate(aError, aHost, aMessageMetadata.mDnsHeader, aMessageMetadata.mMessageInfo,
+                    aMessageMetadata.mLeaseConfig);
+}
+
+void Server::CommitSrpUpdate(Error aError, UpdateMetadata &aUpdateMetadata)
+{
+    CommitSrpUpdate(aError, aUpdateMetadata.GetHost(), aUpdateMetadata.GetDnsHeader(),
+                    aUpdateMetadata.IsDirectRxFromClient() ? &aUpdateMetadata.GetMessageInfo() : nullptr,
+                    aUpdateMetadata.GetLeaseConfig());
+}
+
 void Server::CommitSrpUpdate(Error                    aError,
-                             const Dns::UpdateHeader &aDnsHeader,
                              Host &                   aHost,
-                             const Ip6::MessageInfo & aMessageInfo)
+                             const Dns::UpdateHeader &aDnsHeader,
+                             const Ip6::MessageInfo * aMessageInfo,
+                             const LeaseConfig &      aLeaseConfig)
 {
     Host *   existingHost;
     uint32_t hostLease;
@@ -336,11 +395,17 @@ void Server::CommitSrpUpdate(Error                    aError,
 
     hostLease       = aHost.GetLease();
     hostKeyLease    = aHost.GetKeyLease();
-    grantedLease    = mLeaseConfig.GrantLease(hostLease);
-    grantedKeyLease = mLeaseConfig.GrantKeyLease(hostKeyLease);
+    grantedLease    = aLeaseConfig.GrantLease(hostLease);
+    grantedKeyLease = aLeaseConfig.GrantKeyLease(hostKeyLease);
 
     aHost.SetLease(grantedLease);
     aHost.SetKeyLease(grantedKeyLease);
+
+    for (Service::Description &desc : aHost.mServiceDescriptions)
+    {
+        desc.mLease    = grantedLease;
+        desc.mKeyLease = grantedKeyLease;
+    }
 
     existingHost = mHosts.FindMatching(aHost.GetFullName());
 
@@ -349,60 +414,43 @@ void Server::CommitSrpUpdate(Error                    aError,
         if (aHost.GetKeyLease() == 0)
         {
             otLogInfoSrp("[server] remove key of host %s", aHost.GetFullName());
-            RemoveHost(existingHost, /* aRetainName */ false, /* aNotifyServiceHandler */ false);
+            RemoveHost(existingHost, kDeleteName, kDoNotNotifyServiceHandler);
         }
         else if (existingHost != nullptr)
         {
-            Service *service = nullptr;
-
             existingHost->SetKeyLease(aHost.GetKeyLease());
-            RemoveHost(existingHost, /* aRetainName */ true, /* aNotifyServiceHandler */ false);
-            while ((service = existingHost->GetNextService(service)) != nullptr)
+            RemoveHost(existingHost, kRetainName, kDoNotNotifyServiceHandler);
+
+            for (Service &service : existingHost->mServices)
             {
-                existingHost->RemoveService(service, /* aRetainName */ true, /* aNotifyServiceHandler */ false);
+                existingHost->RemoveService(&service, kRetainName, kDoNotNotifyServiceHandler);
             }
         }
     }
     else if (existingHost != nullptr)
     {
-        Service *service = nullptr;
-
-        // Merge current updates into existing host.
-
-        otLogInfoSrp("[server] update host %s", existingHost->GetFullName());
-
-        existingHost->CopyResourcesFrom(aHost);
-        while ((service = aHost.GetNextService(service)) != nullptr)
-        {
-            Service *existingService = existingHost->FindService(service->GetFullName());
-
-            if (service->mIsDeleted)
-            {
-                existingHost->RemoveService(existingService, /* aRetainName */ true, /* aNotifyServiceHandler */ false);
-            }
-            else
-            {
-                Service *newService = existingHost->AddService(service->GetFullName());
-
-                VerifyOrExit(newService != nullptr, aError = kErrorNoBufs);
-                newService->TakeResourcesFrom(*service);
-                otLogInfoSrp("[server] %s service %s", (existingService != nullptr) ? "update existing" : "add new",
-                             newService->GetFullName());
-            }
-        }
+        SuccessOrExit(aError = existingHost->MergeServicesAndResourcesFrom(aHost));
     }
     else
     {
         otLogInfoSrp("[server] add new host %s", aHost.GetFullName());
+
+        for (Service &service : aHost.GetServices())
+        {
+            service.mIsCommitted = true;
+            service.Log(Service::kAddNew);
+        }
+
         AddHost(aHost);
         shouldFreeHost = false;
+
 #if OPENTHREAD_CONFIG_SRP_SERVER_PORT_SWITCH_ENABLE
-        if (!mHasRegisteredAnyService)
+        if (!mHasRegisteredAnyService && (mAddressMode == kAddressModeUnicast))
         {
             Settings::SrpServerInfo info;
 
             mHasRegisteredAnyService = true;
-            info.SetPort(mSocket.mSockName.mPort);
+            info.SetPort(GetSocket().mSockName.mPort);
             IgnoreError(Get<Settings>().Save(info));
         }
 #endif
@@ -412,13 +460,16 @@ void Server::CommitSrpUpdate(Error                    aError,
     HandleLeaseTimer();
 
 exit:
-    if (aError == kErrorNone && !(grantedLease == hostLease && grantedKeyLease == hostKeyLease))
+    if (aMessageInfo != nullptr)
     {
-        SendResponse(aDnsHeader, grantedLease, grantedKeyLease, aMessageInfo);
-    }
-    else
-    {
-        SendResponse(aDnsHeader, ErrorToDnsResponseCode(aError), aMessageInfo);
+        if (aError == kErrorNone && !(grantedLease == hostLease && grantedKeyLease == hostKeyLease))
+        {
+            SendResponse(aDnsHeader, grantedLease, grantedKeyLease, *aMessageInfo);
+        }
+        else
+        {
+            SendResponse(aDnsHeader, ErrorToDnsResponseCode(aError), *aMessageInfo);
+        }
     }
 
     if (shouldFreeHost)
@@ -427,12 +478,9 @@ exit:
     }
 }
 
-void Server::Start(void)
+void Server::SelectPort(void)
 {
-    Error    error = kErrorNone;
-    uint16_t port  = kUdpPortMin;
-
-    VerifyOrExit(!IsRunning());
+    mPort = kUdpPortMin;
 
 #if OPENTHREAD_CONFIG_SRP_SERVER_PORT_SWITCH_ENABLE
     {
@@ -440,39 +488,119 @@ void Server::Start(void)
 
         if (Get<Settings>().Read(info) == kErrorNone)
         {
-            port = info.GetPort() + 1;
-            if (port < kUdpPortMin || port > kUdpPortMax)
+            mPort = info.GetPort() + 1;
+            if (mPort < kUdpPortMin || mPort > kUdpPortMax)
             {
-                port = kUdpPortMin;
+                mPort = kUdpPortMin;
             }
         }
     }
 #endif
 
-    SuccessOrExit(error = mSocket.Open(HandleUdpReceive, this));
-    SuccessOrExit(error = mSocket.Bind(port, OT_NETIF_THREAD));
-    SuccessOrExit(error = PublishServerData());
+    otLogInfoSrp("[server] selected port %u", mPort);
+}
 
-    otLogInfoSrp("[server] start listening on port %hu", mSocket.GetSockName().mPort);
+void Server::Start(void)
+{
+    VerifyOrExit(mState == kStateStopped);
+
+    mState = kStateRunning;
+    PrepareSocket();
+    otLogInfoSrp("[server] start listening on port %u", mPort);
+
+exit:
+    return;
+}
+
+void Server::PrepareSocket(void)
+{
+    Error error = kErrorNone;
+
+#if OPENTHREAD_CONFIG_DNSSD_SERVER_ENABLE
+    Ip6::Udp::Socket &dnsSocket = Get<Dns::ServiceDiscovery::Server>().mSocket;
+
+    if (dnsSocket.GetSockName().GetPort() == mPort)
+    {
+        // If the DNS-SD socket matches our port number, we use the
+        // same socket so we close our own socket (in case it was
+        // open). `GetSocket()` will now return the DNS-SD socket.
+
+        IgnoreError(mSocket.Close());
+        ExitNow();
+    }
+#endif
+
+    VerifyOrExit(!mSocket.IsOpen());
+    SuccessOrExit(error = mSocket.Open(HandleUdpReceive, this));
+    error = mSocket.Bind(mPort, OT_NETIF_THREAD);
 
 exit:
     if (error != kErrorNone)
     {
-        otLogCritSrp("[server] failed to start: %s", ErrorToString(error));
-        // Cleanup any resources we may have allocated.
+        otLogCritSrp("[server] failed to prepare socket: %s", ErrorToString(error));
         Stop();
     }
 }
 
+Ip6::Udp::Socket &Server::GetSocket(void)
+{
+    Ip6::Udp::Socket *socket = &mSocket;
+
+#if OPENTHREAD_CONFIG_DNSSD_SERVER_ENABLE
+    Ip6::Udp::Socket &dnsSocket = Get<Dns::ServiceDiscovery::Server>().mSocket;
+
+    if (dnsSocket.GetSockName().GetPort() == mPort)
+    {
+        socket = &dnsSocket;
+    }
+#endif
+
+    return *socket;
+}
+
+#if OPENTHREAD_CONFIG_DNSSD_SERVER_ENABLE
+
+void Server::HandleDnssdServerStateChange(void)
+{
+    // This is called from` Dns::ServiceDiscovery::Server` to notify
+    // that it has started or stopped. We check whether we need to
+    // share the socket.
+
+    if (mState == kStateRunning)
+    {
+        PrepareSocket();
+    }
+}
+
+Error Server::HandleDnssdServerUdpReceive(Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
+{
+    // This is called from` Dns::ServiceDiscovery::Server` when a UDP
+    // message is received on its socket. We check whether we are
+    // sharing socket and if so we process the received message. We
+    // return `kErrorNone` to indicate that message was successfully
+    // processed by `Srp::Server`, otherwise `kErrorDrop` is returned.
+
+    Error error = kErrorDrop;
+
+    VerifyOrExit((mState == kStateRunning) && !mSocket.IsOpen());
+
+    error = ProcessMessage(aMessage, aMessageInfo);
+
+exit:
+    return error;
+}
+
+#endif // OPENTHREAD_CONFIG_DNSSD_SERVER_ENABLE
+
 void Server::Stop(void)
 {
-    VerifyOrExit(IsRunning());
+    VerifyOrExit(mState == kStateRunning);
 
-    UnpublishServerData();
+    mState = kStateStopped;
 
     while (!mHosts.IsEmpty())
     {
-        RemoveHost(mHosts.GetHead(), /* aRetainName */ false, /* aNotifyServiceHandler */ true);
+        RemoveHost(mHosts.GetHead(), kDeleteName, kNotifyServiceHandler);
     }
 
     // TODO: We should cancel any outstanding service updates, but current
@@ -485,7 +613,7 @@ void Server::Stop(void)
     mLeaseTimer.Stop();
     mOutstandingUpdatesTimer.Stop();
 
-    otLogInfoSrp("[server] stop listening on %hu", mSocket.GetSockName().mPort);
+    otLogInfoSrp("[server] stop listening on %u", mPort);
     IgnoreError(mSocket.Close());
     mHasRegisteredAnyService = false;
 
@@ -493,56 +621,33 @@ exit:
     return;
 }
 
-void Server::HandleNotifierEvents(Events aEvents)
+void Server::HandleNetDataPublisherEvent(NetworkData::Publisher::Event aEvent)
 {
-    VerifyOrExit(mEnabled);
-    VerifyOrExit(aEvents.Contains(kEventThreadRoleChanged));
-
-    if (Get<Mle::MleRouter>().IsAttached())
+    switch (aEvent)
     {
+    case NetworkData::Publisher::kEventEntryAdded:
         Start();
-    }
-    else
-    {
+        break;
+
+    case NetworkData::Publisher::kEventEntryRemoved:
         Stop();
-    }
-
-exit:
-    return;
-}
-
-Error Server::PublishServerData(void)
-{
-    NetworkData::Service::DnsSrpUnicast::ServerData serverData(Get<Mle::Mle>().GetMeshLocal64(),
-                                                               mSocket.GetSockName().GetPort());
-
-    OT_ASSERT(mSocket.IsBound());
-
-    return Get<NetworkData::Service::Manager>().Add<NetworkData::Service::DnsSrpUnicast>(serverData);
-}
-
-void Server::UnpublishServerData(void)
-{
-    Error error = Get<NetworkData::Service::Manager>().Remove<NetworkData::Service::DnsSrpUnicast>();
-
-    if (error != kErrorNone)
-    {
-        otLogWarnSrp("[server] failed to unpublish SRP service: %s", ErrorToString(error));
+        break;
     }
 }
 
-const Server::UpdateMetadata *Server::FindOutstandingUpdate(const Ip6::MessageInfo &aMessageInfo,
-                                                            uint16_t                aDnsMessageId)
+const Server::UpdateMetadata *Server::FindOutstandingUpdate(const MessageMetadata &aMessageMetadata) const
 {
     const UpdateMetadata *ret = nullptr;
 
-    for (const UpdateMetadata *update = mOutstandingUpdates.GetHead(); update != nullptr; update = update->GetNext())
+    VerifyOrExit(aMessageMetadata.IsDirectRxFromClient());
+
+    for (const UpdateMetadata &update : mOutstandingUpdates)
     {
-        if (aDnsMessageId == update->GetDnsHeader().GetMessageId() &&
-            aMessageInfo.GetPeerAddr() == update->GetMessageInfo().GetPeerAddr() &&
-            aMessageInfo.GetPeerPort() == update->GetMessageInfo().GetPeerPort())
+        if (aMessageMetadata.mDnsHeader.GetMessageId() == update.GetDnsHeader().GetMessageId() &&
+            aMessageMetadata.mMessageInfo->GetPeerAddr() == update.GetMessageInfo().GetPeerAddr() &&
+            aMessageMetadata.mMessageInfo->GetPeerPort() == update.GetMessageInfo().GetPeerPort())
         {
-            ExitNow(ret = update);
+            ExitNow(ret = &update);
         }
     }
 
@@ -550,22 +655,20 @@ exit:
     return ret;
 }
 
-void Server::HandleDnsUpdate(Message &                aMessage,
-                             const Ip6::MessageInfo & aMessageInfo,
-                             const Dns::UpdateHeader &aDnsHeader,
-                             uint16_t                 aOffset)
+void Server::ProcessDnsUpdate(Message &aMessage, MessageMetadata &aMetadata)
 {
-    Error     error = kErrorNone;
-    Dns::Zone zone;
-    Host *    host = nullptr;
+    Error error = kErrorNone;
+    Host *host  = nullptr;
 
-    otLogInfoSrp("[server] receive DNS update from %s", aMessageInfo.GetPeerAddr().ToString().AsCString());
+    otLogInfoSrp("[server] Received DNS update from %s",
+                 aMetadata.IsDirectRxFromClient() ? aMetadata.mMessageInfo->GetPeerAddr().ToString().AsCString()
+                                                  : "an SRPL Partner");
 
-    SuccessOrExit(error = ProcessZoneSection(aMessage, aDnsHeader, aOffset, zone));
+    SuccessOrExit(error = ProcessZoneSection(aMessage, aMetadata));
 
-    if (FindOutstandingUpdate(aMessageInfo, aDnsHeader.GetMessageId()) != nullptr)
+    if (FindOutstandingUpdate(aMetadata) != nullptr)
     {
-        otLogInfoSrp("[server] drop duplicated SRP update request: messageId=%hu", aDnsHeader.GetMessageId());
+        otLogInfoSrp("[server] Drop duplicated SRP update request: MessageId=%hu", aMetadata.mDnsHeader.GetMessageId());
 
         // Silently drop duplicate requests.
         // This could rarely happen, because the outstanding SRP update timer should
@@ -574,16 +677,16 @@ void Server::HandleDnsUpdate(Message &                aMessage,
     }
 
     // Per 2.3.2 of SRP draft 6, no prerequisites should be included in a SRP update.
-    VerifyOrExit(aDnsHeader.GetPrerequisiteRecordCount() == 0, error = kErrorFailed);
+    VerifyOrExit(aMetadata.mDnsHeader.GetPrerequisiteRecordCount() == 0, error = kErrorFailed);
 
-    host = Host::New(GetInstance());
+    host = Host::New(GetInstance(), aMetadata.mRxTime);
     VerifyOrExit(host != nullptr, error = kErrorNoBufs);
-    SuccessOrExit(error = ProcessUpdateSection(*host, aMessage, aDnsHeader, zone, aOffset));
+    SuccessOrExit(error = ProcessUpdateSection(*host, aMessage, aMetadata));
 
     // Parse lease time and validate signature.
-    SuccessOrExit(error = ProcessAdditionalSection(host, aMessage, aDnsHeader, aOffset));
+    SuccessOrExit(error = ProcessAdditionalSection(host, aMessage, aMetadata));
 
-    HandleUpdate(aDnsHeader, host, aMessageInfo);
+    HandleUpdate(*host, aMetadata);
 
 exit:
     if (error != kErrorNone)
@@ -592,39 +695,36 @@ exit:
         {
             host->Free();
         }
-        SendResponse(aDnsHeader, ErrorToDnsResponseCode(error), aMessageInfo);
+
+        if (aMetadata.IsDirectRxFromClient())
+        {
+            SendResponse(aMetadata.mDnsHeader, ErrorToDnsResponseCode(error), *aMetadata.mMessageInfo);
+        }
     }
 }
 
-Error Server::ProcessZoneSection(const Message &          aMessage,
-                                 const Dns::UpdateHeader &aDnsHeader,
-                                 uint16_t &               aOffset,
-                                 Dns::Zone &              aZone) const
+Error Server::ProcessZoneSection(const Message &aMessage, MessageMetadata &aMetadata) const
 {
-    Error     error = kErrorNone;
-    char      name[Dns::Name::kMaxNameSize];
-    Dns::Zone zone;
+    Error    error = kErrorNone;
+    char     name[Dns::Name::kMaxNameSize];
+    uint16_t offset = aMetadata.mOffset;
 
-    VerifyOrExit(aDnsHeader.GetZoneRecordCount() == 1, error = kErrorParse);
+    VerifyOrExit(aMetadata.mDnsHeader.GetZoneRecordCount() == 1, error = kErrorParse);
 
-    SuccessOrExit(error = Dns::Name::ReadName(aMessage, aOffset, name, sizeof(name)));
+    SuccessOrExit(error = Dns::Name::ReadName(aMessage, offset, name, sizeof(name)));
     // TODO: return `Dns::kResponseNotAuth` for not authorized zone names.
     VerifyOrExit(strcmp(name, GetDomain()) == 0, error = kErrorSecurity);
-    SuccessOrExit(error = aMessage.Read(aOffset, zone));
-    aOffset += sizeof(zone);
+    SuccessOrExit(error = aMessage.Read(offset, aMetadata.mDnsZone));
+    offset += sizeof(Dns::Zone);
 
-    VerifyOrExit(zone.GetType() == Dns::ResourceRecord::kTypeSoa, error = kErrorParse);
-    aZone = zone;
+    VerifyOrExit(aMetadata.mDnsZone.GetType() == Dns::ResourceRecord::kTypeSoa, error = kErrorParse);
+    aMetadata.mOffset = offset;
 
 exit:
     return error;
 }
 
-Error Server::ProcessUpdateSection(Host &                   aHost,
-                                   const Message &          aMessage,
-                                   const Dns::UpdateHeader &aDnsHeader,
-                                   const Dns::Zone &        aZone,
-                                   uint16_t &               aOffset) const
+Error Server::ProcessUpdateSection(Host &aHost, const Message &aMessage, MessageMetadata &aMetadata) const
 {
     Error error = kErrorNone;
 
@@ -634,16 +734,13 @@ Error Server::ProcessUpdateSection(Host &                   aHost,
     // 0. Enumerate over all Service Discovery Instructions before processing any other records.
     // So that we will know whether a name is a hostname or service instance name when processing
     // a "Delete All RRsets from a name" record.
-    error = ProcessServiceDiscoveryInstructions(aHost, aMessage, aDnsHeader, aZone, aOffset);
-    SuccessOrExit(error);
+    SuccessOrExit(error = ProcessServiceDiscoveryInstructions(aHost, aMessage, aMetadata));
 
     // 1. Enumerate over all RRs to build the Host Description Instruction.
-    error = ProcessHostDescriptionInstruction(aHost, aMessage, aDnsHeader, aZone, aOffset);
-    SuccessOrExit(error);
+    SuccessOrExit(error = ProcessHostDescriptionInstruction(aHost, aMessage, aMetadata));
 
     // 2. Enumerate over all RRs to build the Service Description Instructions.
-    error = ProcessServiceDescriptionInstructions(aHost, aMessage, aDnsHeader, aZone, aOffset);
-    SuccessOrExit(error);
+    SuccessOrExit(error = ProcessServiceDescriptionInstructions(aHost, aMessage, aMetadata));
 
     // 3. Verify that there are no name conflicts.
     VerifyOrExit(!HasNameConflictsWith(aHost), error = kErrorDuplicated);
@@ -652,191 +749,180 @@ exit:
     return error;
 }
 
-Error Server::ProcessHostDescriptionInstruction(Host &                   aHost,
-                                                const Message &          aMessage,
-                                                const Dns::UpdateHeader &aDnsHeader,
-                                                const Dns::Zone &        aZone,
-                                                uint16_t                 aOffset) const
+Error Server::ProcessHostDescriptionInstruction(Host &                 aHost,
+                                                const Message &        aMessage,
+                                                const MessageMetadata &aMetadata) const
 {
-    Error error;
+    Error    error;
+    uint16_t offset = aMetadata.mOffset;
 
     OT_ASSERT(aHost.GetFullName() == nullptr);
 
-    for (uint16_t i = 0; i < aDnsHeader.GetUpdateRecordCount(); ++i)
+    for (uint16_t numRecords = aMetadata.mDnsHeader.GetUpdateRecordCount(); numRecords > 0; numRecords--)
     {
         char                name[Dns::Name::kMaxNameSize];
         Dns::ResourceRecord record;
 
-        SuccessOrExit(error = Dns::Name::ReadName(aMessage, aOffset, name, sizeof(name)));
-        // TODO: return `Dns::kResponseNotZone` for names not in the zone.
-        VerifyOrExit(Dns::Name::IsSubDomainOf(name, GetDomain()), error = kErrorSecurity);
-        SuccessOrExit(error = aMessage.Read(aOffset, record));
+        SuccessOrExit(error = Dns::Name::ReadName(aMessage, offset, name, sizeof(name)));
+
+        SuccessOrExit(error = aMessage.Read(offset, record));
 
         if (record.GetClass() == Dns::ResourceRecord::kClassAny)
         {
-            Service *service;
-
             // Delete All RRsets from a name.
             VerifyOrExit(IsValidDeleteAllRecord(record), error = kErrorFailed);
 
-            service = aHost.FindService(name);
-            if (service == nullptr)
-            {
-                // A "Delete All RRsets from a name" RR can only apply to a Service or Host Description.
+            // A "Delete All RRsets from a name" RR can only apply to a Service or Host Description.
 
-                if (aHost.GetFullName())
-                {
-                    VerifyOrExit(aHost.Matches(name), error = kErrorFailed);
-                }
-                else
-                {
-                    SuccessOrExit(error = aHost.SetFullName(name));
-                }
+            if (aHost.FindServiceDescription(name) == nullptr)
+            {
+                // If host name is already set to a different name, `SetFullName()`
+                // will return `kErrorFailed`.
+                SuccessOrExit(error = aHost.SetFullName(name));
                 aHost.ClearResources();
             }
-
-            aOffset += record.GetSize();
-            continue;
         }
-
-        if (record.GetType() == Dns::ResourceRecord::kTypeAaaa)
+        else if (record.GetType() == Dns::ResourceRecord::kTypeAaaa)
         {
             Dns::AaaaRecord aaaaRecord;
 
-            VerifyOrExit(record.GetClass() == aZone.GetClass(), error = kErrorFailed);
-            if (aHost.GetFullName() == nullptr)
-            {
-                SuccessOrExit(error = aHost.SetFullName(name));
-            }
-            else
-            {
-                VerifyOrExit(aHost.Matches(name), error = kErrorFailed);
-            }
+            VerifyOrExit(record.GetClass() == aMetadata.mDnsZone.GetClass(), error = kErrorFailed);
 
-            SuccessOrExit(error = aMessage.Read(aOffset, aaaaRecord));
+            SuccessOrExit(error = aHost.SetFullName(name));
+
+            SuccessOrExit(error = aMessage.Read(offset, aaaaRecord));
             VerifyOrExit(aaaaRecord.IsValid(), error = kErrorParse);
 
             // Tolerate kErrorDrop for AAAA Resources.
             VerifyOrExit(aHost.AddIp6Address(aaaaRecord.GetAddress()) != kErrorNoBufs, error = kErrorNoBufs);
-
-            aOffset += aaaaRecord.GetSize();
         }
         else if (record.GetType() == Dns::ResourceRecord::kTypeKey)
         {
             // We currently support only ECDSA P-256.
             Dns::Ecdsa256KeyRecord key;
 
-            VerifyOrExit(record.GetClass() == aZone.GetClass(), error = kErrorFailed);
-            SuccessOrExit(error = aMessage.Read(aOffset, key));
+            VerifyOrExit(record.GetClass() == aMetadata.mDnsZone.GetClass(), error = kErrorFailed);
+            SuccessOrExit(error = aMessage.Read(offset, key));
             VerifyOrExit(key.IsValid(), error = kErrorParse);
 
             VerifyOrExit(aHost.GetKey() == nullptr || *aHost.GetKey() == key, error = kErrorSecurity);
             aHost.SetKey(key);
+        }
 
-            aOffset += record.GetSize();
-        }
-        else
-        {
-            aOffset += record.GetSize();
-        }
+        offset += record.GetSize();
     }
 
     // Verify that we have a complete Host Description Instruction.
 
     VerifyOrExit(aHost.GetFullName() != nullptr, error = kErrorFailed);
     VerifyOrExit(aHost.GetKey() != nullptr, error = kErrorFailed);
-    {
-        uint8_t hostAddressesNum;
 
-        aHost.GetAddresses(hostAddressesNum);
-
-        // There MUST be at least one valid address if we have nonzero lease.
-        VerifyOrExit(aHost.GetLease() > 0 || hostAddressesNum > 0, error = kErrorFailed);
-    }
+    // We check the number of host addresses after processing of the
+    // Lease Option in the Addition Section and determining whether
+    // the host is being removed or registered.
 
 exit:
     return error;
 }
 
-Error Server::ProcessServiceDiscoveryInstructions(Host &                   aHost,
-                                                  const Message &          aMessage,
-                                                  const Dns::UpdateHeader &aDnsHeader,
-                                                  const Dns::Zone &        aZone,
-                                                  uint16_t                 aOffset) const
+Error Server::ProcessServiceDiscoveryInstructions(Host &                 aHost,
+                                                  const Message &        aMessage,
+                                                  const MessageMetadata &aMetadata) const
 {
-    Error error = kErrorNone;
+    Error    error  = kErrorNone;
+    uint16_t offset = aMetadata.mOffset;
 
-    for (uint16_t i = 0; i < aDnsHeader.GetUpdateRecordCount(); ++i)
+    for (uint16_t numRecords = aMetadata.mDnsHeader.GetUpdateRecordCount(); numRecords > 0; numRecords--)
     {
-        char                name[Dns::Name::kMaxNameSize];
-        Dns::ResourceRecord record;
-        char                serviceName[Dns::Name::kMaxNameSize];
-        Service *           service;
+        char           serviceName[Dns::Name::kMaxNameSize];
+        char           instanceName[Dns::Name::kMaxNameSize];
+        Dns::PtrRecord ptrRecord;
+        const char *   subServiceName;
+        Service *      service;
+        bool           isSubType;
 
-        SuccessOrExit(error = Dns::Name::ReadName(aMessage, aOffset, name, sizeof(name)));
-        VerifyOrExit(Dns::Name::IsSubDomainOf(name, GetDomain()), error = kErrorSecurity);
-        SuccessOrExit(error = aMessage.Read(aOffset, record));
+        SuccessOrExit(error = Dns::Name::ReadName(aMessage, offset, serviceName, sizeof(serviceName)));
+        VerifyOrExit(Dns::Name::IsSubDomainOf(serviceName, GetDomain()), error = kErrorSecurity);
 
-        aOffset += sizeof(record);
+        error = Dns::ResourceRecord::ReadRecord(aMessage, offset, ptrRecord);
 
-        if (record.GetType() == Dns::ResourceRecord::kTypePtr)
+        if (error == kErrorNotFound)
         {
-            SuccessOrExit(error = Dns::Name::ReadName(aMessage, aOffset, serviceName, sizeof(serviceName)));
-            VerifyOrExit(Dns::Name::IsSubDomainOf(name, GetDomain()), error = kErrorSecurity);
-        }
-        else
-        {
-            aOffset += record.GetLength();
+            // `ReadRecord()` updates `aOffset` to skip over a
+            // non-matching record.
+            error = kErrorNone;
             continue;
         }
 
-        VerifyOrExit(record.GetClass() == Dns::ResourceRecord::kClassNone || record.GetClass() == aZone.GetClass(),
+        SuccessOrExit(error);
+
+        SuccessOrExit(error = Dns::Name::ReadName(aMessage, offset, instanceName, sizeof(instanceName)));
+
+        VerifyOrExit(ptrRecord.GetClass() == Dns::ResourceRecord::kClassNone ||
+                         ptrRecord.GetClass() == aMetadata.mDnsZone.GetClass(),
                      error = kErrorFailed);
 
-        // TODO: check if the RR name and the full service name matches.
+        // Check if the `serviceName` is a subtype with the name
+        // format: "<sub-label>._sub.<service-labels>.<domain>."
 
-        service = aHost.FindService(serviceName);
-        VerifyOrExit(service == nullptr, error = kErrorFailed);
-        service = aHost.AddService(serviceName);
+        subServiceName = StringFind(serviceName, kServiceSubTypeLabel);
+        isSubType      = (subServiceName != nullptr);
+
+        if (isSubType)
+        {
+            // Skip over the "._sub." label to get to the base
+            // service name.
+            subServiceName += sizeof(kServiceSubTypeLabel) - 1;
+        }
+
+        // Verify that instance name and service name are related.
+
+        VerifyOrExit(StringEndsWith(instanceName, isSubType ? subServiceName : serviceName), error = kErrorFailed);
+
+        // Ensure the same service does not exist already.
+        VerifyOrExit(aHost.FindService(serviceName, instanceName) == nullptr, error = kErrorFailed);
+
+        service = aHost.AddNewService(serviceName, instanceName, isSubType, aMetadata.mRxTime);
         VerifyOrExit(service != nullptr, error = kErrorNoBufs);
 
         // This RR is a "Delete an RR from an RRset" update when the CLASS is NONE.
-        service->mIsDeleted = (record.GetClass() == Dns::ResourceRecord::kClassNone);
+        service->mIsDeleted = (ptrRecord.GetClass() == Dns::ResourceRecord::kClassNone);
     }
 
 exit:
     return error;
 }
 
-Error Server::ProcessServiceDescriptionInstructions(Host &                   aHost,
-                                                    const Message &          aMessage,
-                                                    const Dns::UpdateHeader &aDnsHeader,
-                                                    const Dns::Zone &        aZone,
-                                                    uint16_t &               aOffset) const
+Error Server::ProcessServiceDescriptionInstructions(Host &           aHost,
+                                                    const Message &  aMessage,
+                                                    MessageMetadata &aMetadata) const
 {
-    Service *service;
-    Error    error = kErrorNone;
+    Error    error  = kErrorNone;
+    uint16_t offset = aMetadata.mOffset;
 
-    for (uint16_t i = 0; i < aDnsHeader.GetUpdateRecordCount(); ++i)
+    for (uint16_t numRecords = aMetadata.mDnsHeader.GetUpdateRecordCount(); numRecords > 0; numRecords--)
     {
-        char                name[Dns::Name::kMaxNameSize];
-        Dns::ResourceRecord record;
+        Service::Description *desc;
+        char                  name[Dns::Name::kMaxNameSize];
+        Dns::ResourceRecord   record;
 
-        SuccessOrExit(error = Dns::Name::ReadName(aMessage, aOffset, name, sizeof(name)));
-        VerifyOrExit(Dns::Name::IsSubDomainOf(name, GetDomain()), error = kErrorSecurity);
-        SuccessOrExit(error = aMessage.Read(aOffset, record));
+        SuccessOrExit(error = Dns::Name::ReadName(aMessage, offset, name, sizeof(name)));
+        SuccessOrExit(error = aMessage.Read(offset, record));
 
         if (record.GetClass() == Dns::ResourceRecord::kClassAny)
         {
             // Delete All RRsets from a name.
             VerifyOrExit(IsValidDeleteAllRecord(record), error = kErrorFailed);
-            service = aHost.FindService(name);
-            if (service != nullptr)
+
+            desc = aHost.FindServiceDescription(name);
+
+            if (desc != nullptr)
             {
-                service->ClearResources();
+                desc->ClearResources();
+                desc->mUpdateTime = aMetadata.mRxTime;
             }
 
-            aOffset += record.GetSize();
+            offset += record.GetSize();
             continue;
         }
 
@@ -846,46 +932,57 @@ Error Server::ProcessServiceDescriptionInstructions(Host &                   aHo
             char           hostName[Dns::Name::kMaxNameSize];
             uint16_t       hostNameLength = sizeof(hostName);
 
-            VerifyOrExit(record.GetClass() == aZone.GetClass(), error = kErrorFailed);
-            SuccessOrExit(error = aMessage.Read(aOffset, srvRecord));
-            aOffset += sizeof(srvRecord);
+            VerifyOrExit(record.GetClass() == aMetadata.mDnsZone.GetClass(), error = kErrorFailed);
+            SuccessOrExit(error = aMessage.Read(offset, srvRecord));
+            offset += sizeof(srvRecord);
 
-            SuccessOrExit(error = Dns::Name::ReadName(aMessage, aOffset, hostName, hostNameLength));
+            SuccessOrExit(error = Dns::Name::ReadName(aMessage, offset, hostName, hostNameLength));
             VerifyOrExit(Dns::Name::IsSubDomainOf(name, GetDomain()), error = kErrorSecurity);
             VerifyOrExit(aHost.Matches(hostName), error = kErrorFailed);
 
-            service = aHost.FindService(name);
-            VerifyOrExit(service != nullptr && !service->mIsDeleted, error = kErrorFailed);
+            desc = aHost.FindServiceDescription(name);
+            VerifyOrExit(desc != nullptr, error = kErrorFailed);
 
-            // Make sure that this is the first SRV RR for this service.
-            VerifyOrExit(service->mPort == 0, error = kErrorFailed);
-            service->mPriority = srvRecord.GetPriority();
-            service->mWeight   = srvRecord.GetWeight();
-            service->mPort     = srvRecord.GetPort();
+            // Make sure that this is the first SRV RR for this service description
+            VerifyOrExit(desc->mPort == 0, error = kErrorFailed);
+            desc->mPriority   = srvRecord.GetPriority();
+            desc->mWeight     = srvRecord.GetWeight();
+            desc->mPort       = srvRecord.GetPort();
+            desc->mUpdateTime = aMetadata.mRxTime;
         }
         else if (record.GetType() == Dns::ResourceRecord::kTypeTxt)
         {
-            VerifyOrExit(record.GetClass() == aZone.GetClass(), error = kErrorFailed);
+            VerifyOrExit(record.GetClass() == aMetadata.mDnsZone.GetClass(), error = kErrorFailed);
 
-            service = aHost.FindService(name);
-            VerifyOrExit(service != nullptr && !service->mIsDeleted, error = kErrorFailed);
+            desc = aHost.FindServiceDescription(name);
+            VerifyOrExit(desc != nullptr, error = kErrorFailed);
 
-            aOffset += sizeof(record);
-            SuccessOrExit(error = service->SetTxtDataFromMessage(aMessage, aOffset, record.GetLength()));
-            aOffset += record.GetLength();
+            offset += sizeof(record);
+            SuccessOrExit(error = desc->SetTxtDataFromMessage(aMessage, offset, record.GetLength()));
+            offset += record.GetLength();
         }
         else
         {
-            aOffset += record.GetSize();
+            offset += record.GetSize();
         }
     }
 
-    service = nullptr;
-    while ((service = aHost.GetNextService(service)) != nullptr)
+    // Verify that all service descriptions on `aHost` are updated. Note
+    // that `mUpdateTime` on a new `Service::Description` is set to
+    // `GetNow().GetDistantPast()`.
+
+    for (Service::Description &desc : aHost.mServiceDescriptions)
     {
-        VerifyOrExit(service->mIsDeleted || (service->mTxtData != nullptr && service->mPort != 0),
-                     error = kErrorFailed);
+        VerifyOrExit(desc.mUpdateTime == aMetadata.mRxTime, error = kErrorFailed);
+
+        // Check that either both `mPort` and `mTxtData` are set
+        // (i.e., we saw both SRV and TXT record) or both are default
+        // (cleared) value (i.e., we saw neither of them).
+
+        VerifyOrExit((desc.mPort == 0) == desc.mTxtData.IsNull(), error = kErrorFailed);
     }
+
+    aMetadata.mOffset = offset;
 
 exit:
     return error;
@@ -897,54 +994,62 @@ bool Server::IsValidDeleteAllRecord(const Dns::ResourceRecord &aRecord)
            aRecord.GetTtl() == 0 && aRecord.GetLength() == 0;
 }
 
-Error Server::ProcessAdditionalSection(Host *                   aHost,
-                                       const Message &          aMessage,
-                                       const Dns::UpdateHeader &aDnsHeader,
-                                       uint16_t &               aOffset) const
+Error Server::ProcessAdditionalSection(Host *aHost, const Message &aMessage, MessageMetadata &aMetadata) const
 {
     Error            error = kErrorNone;
     Dns::OptRecord   optRecord;
     Dns::LeaseOption leaseOption;
     Dns::SigRecord   sigRecord;
     char             name[2]; // The root domain name (".") is expected.
+    uint16_t         offset = aMetadata.mOffset;
     uint16_t         sigOffset;
     uint16_t         sigRdataOffset;
     char             signerName[Dns::Name::kMaxNameSize];
     uint16_t         signatureLength;
 
-    VerifyOrExit(aDnsHeader.GetAdditionalRecordCount() == 2, error = kErrorFailed);
+    VerifyOrExit(aMetadata.mDnsHeader.GetAdditionalRecordCount() == 2, error = kErrorFailed);
 
     // EDNS(0) Update Lease Option.
 
-    SuccessOrExit(error = Dns::Name::ReadName(aMessage, aOffset, name, sizeof(name)));
-    SuccessOrExit(error = aMessage.Read(aOffset, optRecord));
-    SuccessOrExit(error = aMessage.Read(aOffset + sizeof(optRecord), leaseOption));
+    SuccessOrExit(error = Dns::Name::ReadName(aMessage, offset, name, sizeof(name)));
+    SuccessOrExit(error = aMessage.Read(offset, optRecord));
+    SuccessOrExit(error = aMessage.Read(offset + sizeof(optRecord), leaseOption));
     VerifyOrExit(leaseOption.IsValid(), error = kErrorFailed);
     VerifyOrExit(optRecord.GetSize() == sizeof(optRecord) + sizeof(leaseOption), error = kErrorParse);
 
-    aOffset += optRecord.GetSize();
+    offset += optRecord.GetSize();
 
     aHost->SetLease(leaseOption.GetLeaseInterval());
     aHost->SetKeyLease(leaseOption.GetKeyLeaseInterval());
 
+    if (aHost->GetLease() > 0)
+    {
+        uint8_t hostAddressesNum;
+
+        aHost->GetAddresses(hostAddressesNum);
+
+        // There MUST be at least one valid address if we have nonzero lease.
+        VerifyOrExit(hostAddressesNum > 0, error = kErrorFailed);
+    }
+
     // SIG(0).
 
-    sigOffset = aOffset;
-    SuccessOrExit(error = Dns::Name::ReadName(aMessage, aOffset, name, sizeof(name)));
-    SuccessOrExit(error = aMessage.Read(aOffset, sigRecord));
+    sigOffset = offset;
+    SuccessOrExit(error = Dns::Name::ReadName(aMessage, offset, name, sizeof(name)));
+    SuccessOrExit(error = aMessage.Read(offset, sigRecord));
     VerifyOrExit(sigRecord.IsValid(), error = kErrorParse);
 
-    sigRdataOffset = aOffset + sizeof(Dns::ResourceRecord);
-    aOffset += sizeof(sigRecord);
+    sigRdataOffset = offset + sizeof(Dns::ResourceRecord);
+    offset += sizeof(sigRecord);
 
     // TODO: Verify that the signature doesn't expire. This is not
     // implemented because the end device may not be able to get
     // the synchronized date/time.
 
-    SuccessOrExit(error = Dns::Name::ReadName(aMessage, aOffset, signerName, sizeof(signerName)));
+    SuccessOrExit(error = Dns::Name::ReadName(aMessage, offset, signerName, sizeof(signerName)));
 
-    signatureLength = sigRecord.GetLength() - (aOffset - sigRdataOffset);
-    aOffset += signatureLength;
+    signatureLength = sigRecord.GetLength() - (offset - sigRdataOffset);
+    offset += signatureLength;
 
     // Verify the signature. Currently supports only ECDSA.
 
@@ -952,8 +1057,10 @@ Error Server::ProcessAdditionalSection(Host *                   aHost,
     VerifyOrExit(sigRecord.GetTypeCovered() == 0, error = kErrorFailed);
     VerifyOrExit(signatureLength == Crypto::Ecdsa::P256::Signature::kSize, error = kErrorParse);
 
-    SuccessOrExit(error = VerifySignature(*aHost->GetKey(), aMessage, aDnsHeader, sigOffset, sigRdataOffset,
+    SuccessOrExit(error = VerifySignature(*aHost->GetKey(), aMessage, aMetadata.mDnsHeader, sigOffset, sigRdataOffset,
                                           sigRecord.GetLength(), signerName));
+
+    aMetadata.mOffset = offset;
 
 exit:
     return error;
@@ -1006,51 +1113,56 @@ exit:
     return error;
 }
 
-void Server::HandleUpdate(const Dns::UpdateHeader &aDnsHeader, Host *aHost, const Ip6::MessageInfo &aMessageInfo)
+void Server::HandleUpdate(Host &aHost, const MessageMetadata &aMetadata)
 {
     Error error = kErrorNone;
+    Host *existingHost;
 
-    if (aHost->GetLease() == 0)
+    // Check whether the SRP update wants to remove `aHost`.
+
+    VerifyOrExit(aHost.GetLease() == 0);
+
+    aHost.ClearResources();
+
+    existingHost = mHosts.FindMatching(aHost.GetFullName());
+    VerifyOrExit(existingHost != nullptr);
+
+    // The client may not include all services it has registered before
+    // when removing a host. We copy and append any missing services to
+    // `aHost` from the `existingHost` and mark them as deleted.
+
+    for (Service &service : existingHost->mServices)
     {
-        Host *existingHost = mHosts.FindMatching(aHost->GetFullName());
-
-        aHost->ClearResources();
-
-        // The client may not include all services it has registered and we should append
-        // those services for current SRP update.
-        if (existingHost != nullptr)
+        if (service.mIsDeleted)
         {
-            Service *existingService = nullptr;
+            continue;
+        }
 
-            while ((existingService = existingHost->GetNextService(existingService)) != nullptr)
-            {
-                if (!existingService->mIsDeleted)
-                {
-                    Service *service = aHost->AddService(existingService->GetFullName());
-                    VerifyOrExit(service != nullptr, error = kErrorNoBufs);
-                    service->mIsDeleted = true;
-                }
-            }
+        if (aHost.FindService(service.GetServiceName(), service.GetInstanceName()) == nullptr)
+        {
+            Service *newService = aHost.AddNewService(service.GetServiceName(), service.GetInstanceName(),
+                                                      service.IsSubType(), aMetadata.mRxTime);
+
+            VerifyOrExit(newService != nullptr, error = kErrorNoBufs);
+            newService->mDescription.mUpdateTime = aMetadata.mRxTime;
+            newService->mIsDeleted               = true;
         }
     }
 
 exit:
-    if (error != kErrorNone)
+    if ((error == kErrorNone) && (mServiceUpdateHandler != nullptr))
     {
-        CommitSrpUpdate(error, aDnsHeader, *aHost, aMessageInfo);
-    }
-    else if (mServiceUpdateHandler != nullptr)
-    {
-        UpdateMetadata *update = UpdateMetadata::New(GetInstance(), aDnsHeader, aHost, aMessageInfo);
+        UpdateMetadata *update = UpdateMetadata::New(GetInstance(), aHost, aMetadata);
 
-        IgnoreError(mOutstandingUpdates.Add(*update));
-        mOutstandingUpdatesTimer.StartAt(mOutstandingUpdates.GetTail()->GetExpireTime(), 0);
+        mOutstandingUpdates.Push(*update);
+        mOutstandingUpdatesTimer.FireAtIfEarlier(update->GetExpireTime());
 
-        mServiceUpdateHandler(update->GetId(), aHost, kDefaultEventsHandlerTimeout, mServiceUpdateHandlerContext);
+        otLogInfoSrp("[server] SRP update handler is notified (updatedId = %u)", update->GetId());
+        mServiceUpdateHandler(update->GetId(), &aHost, kDefaultEventsHandlerTimeout, mServiceUpdateHandlerContext);
     }
     else
     {
-        CommitSrpUpdate(kErrorNone, aDnsHeader, *aHost, aMessageInfo);
+        CommitSrpUpdate(error, aHost, aMetadata);
     }
 }
 
@@ -1062,7 +1174,7 @@ void Server::SendResponse(const Dns::UpdateHeader &   aHeader,
     Message *         response = nullptr;
     Dns::UpdateHeader header;
 
-    response = mSocket.NewMessage(0);
+    response = GetSocket().NewMessage(0);
     VerifyOrExit(response != nullptr, error = kErrorNoBufs);
 
     header.SetMessageId(aHeader.GetMessageId());
@@ -1071,7 +1183,7 @@ void Server::SendResponse(const Dns::UpdateHeader &   aHeader,
     header.SetResponseCode(aResponseCode);
     SuccessOrExit(error = response->Append(header));
 
-    SuccessOrExit(error = mSocket.SendTo(*response, aMessageInfo));
+    SuccessOrExit(error = GetSocket().SendTo(*response, aMessageInfo));
 
     if (aResponseCode != Dns::UpdateHeader::kResponseSuccess)
     {
@@ -1101,7 +1213,7 @@ void Server::SendResponse(const Dns::UpdateHeader &aHeader,
     Dns::OptRecord    optRecord;
     Dns::LeaseOption  leaseOption;
 
-    response = mSocket.NewMessage(0);
+    response = GetSocket().NewMessage(0);
     VerifyOrExit(response != nullptr, error = kErrorNoBufs);
 
     header.SetMessageId(aHeader.GetMessageId());
@@ -1125,7 +1237,7 @@ void Server::SendResponse(const Dns::UpdateHeader &aHeader,
     leaseOption.SetKeyLeaseInterval(aKeyLease);
     SuccessOrExit(error = response->Append(leaseOption));
 
-    SuccessOrExit(error = mSocket.SendTo(*response, aMessageInfo));
+    SuccessOrExit(error = GetSocket().SendTo(*response, aMessageInfo));
 
     otLogInfoSrp("[server] send response with granted lease: %u and key lease: %u", aLease, aKeyLease);
 
@@ -1139,37 +1251,47 @@ exit:
 
 void Server::HandleUdpReceive(void *aContext, otMessage *aMessage, const otMessageInfo *aMessageInfo)
 {
-    static_cast<Server *>(aContext)->HandleUdpReceive(*static_cast<Message *>(aMessage),
-                                                      *static_cast<const Ip6::MessageInfo *>(aMessageInfo));
+    static_cast<Server *>(aContext)->HandleUdpReceive(AsCoreType(aMessage), AsCoreType(aMessageInfo));
 }
 
 void Server::HandleUdpReceive(Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
-    Error             error;
-    Dns::UpdateHeader dnsHeader;
-    uint16_t          offset = aMessage.GetOffset();
+    Error error = ProcessMessage(aMessage, aMessageInfo);
 
-    SuccessOrExit(error = aMessage.Read(offset, dnsHeader));
-    offset += sizeof(dnsHeader);
-
-    // Handles only queries.
-    VerifyOrExit(dnsHeader.GetType() == Dns::UpdateHeader::Type::kTypeQuery, error = kErrorDrop);
-
-    switch (dnsHeader.GetQueryType())
-    {
-    case Dns::UpdateHeader::kQueryTypeUpdate:
-        HandleDnsUpdate(aMessage, aMessageInfo, dnsHeader, offset);
-        break;
-    default:
-        error = kErrorDrop;
-        break;
-    }
-
-exit:
     if (error != kErrorNone)
     {
         otLogInfoSrp("[server] failed to handle DNS message: %s", ErrorToString(error));
     }
+}
+
+Error Server::ProcessMessage(Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
+{
+    return ProcessMessage(aMessage, TimerMilli::GetNow(), mLeaseConfig, &aMessageInfo);
+}
+
+Error Server::ProcessMessage(Message &               aMessage,
+                             TimeMilli               aRxTime,
+                             const LeaseConfig &     aLeaseConfig,
+                             const Ip6::MessageInfo *aMessageInfo)
+{
+    Error           error;
+    MessageMetadata metadata;
+
+    metadata.mOffset      = aMessage.GetOffset();
+    metadata.mRxTime      = aRxTime;
+    metadata.mLeaseConfig = aLeaseConfig;
+    metadata.mMessageInfo = aMessageInfo;
+
+    SuccessOrExit(error = aMessage.Read(metadata.mOffset, metadata.mDnsHeader));
+    metadata.mOffset += sizeof(Dns::UpdateHeader);
+
+    VerifyOrExit(metadata.mDnsHeader.GetType() == Dns::UpdateHeader::Type::kTypeQuery, error = kErrorDrop);
+    VerifyOrExit(metadata.mDnsHeader.GetQueryType() == Dns::UpdateHeader::kQueryTypeUpdate, error = kErrorDrop);
+
+    ProcessDnsUpdate(aMessage, metadata);
+
+exit:
+    return error;
 }
 
 void Server::HandleLeaseTimer(Timer &aTimer)
@@ -1181,61 +1303,57 @@ void Server::HandleLeaseTimer(void)
 {
     TimeMilli now                = TimerMilli::GetNow();
     TimeMilli earliestExpireTime = now.GetDistantFuture();
-    Host *    host               = mHosts.GetHead();
+    Host *    nextHost;
 
-    while (host != nullptr)
+    for (Host *host = mHosts.GetHead(); host != nullptr; host = nextHost)
     {
-        Host *nextHost = host->GetNext();
+        nextHost = host->GetNext();
 
         if (host->GetKeyExpireTime() <= now)
         {
             otLogInfoSrp("[server] KEY LEASE of host %s expired", host->GetFullName());
 
             // Removes the whole host and all services if the KEY RR expired.
-            RemoveHost(host, /* aRetainName */ false, /* aNotifyServiceHandler */ true);
+            RemoveHost(host, kDeleteName, kNotifyServiceHandler);
         }
         else if (host->IsDeleted())
         {
             // The host has been deleted, but the hostname & service instance names retain.
 
-            Service *service;
+            Service *next;
 
             earliestExpireTime = OT_MIN(earliestExpireTime, host->GetKeyExpireTime());
 
             // Check if any service instance name expired.
-            service = host->GetNextService(nullptr);
-            while (service != nullptr)
+            for (Service *service = host->mServices.GetHead(); service != nullptr; service = next)
             {
-                OT_ASSERT(service->mIsDeleted);
+                next = service->GetNext();
 
-                Service *nextService = service->GetNext();
+                OT_ASSERT(service->mIsDeleted);
 
                 if (service->GetKeyExpireTime() <= now)
                 {
-                    otLogInfoSrp("[server] KEY LEASE of service %s expired", service->GetFullName());
-                    host->RemoveService(service, /* aRetainName */ false, /* aNotifyServiceHandler */ true);
+                    service->Log(Service::kKeyLeaseExpired);
+                    host->RemoveService(service, kDeleteName, kNotifyServiceHandler);
                 }
                 else
                 {
                     earliestExpireTime = OT_MIN(earliestExpireTime, service->GetKeyExpireTime());
                 }
-
-                service = nextService;
             }
         }
         else if (host->GetExpireTime() <= now)
         {
-            Service *service = nullptr;
-
             otLogInfoSrp("[server] LEASE of host %s expired", host->GetFullName());
 
             // If the host expired, delete all resources of this host and its services.
-            while ((service = host->GetNextService(service)) != nullptr)
+            for (Service &service : host->mServices)
             {
                 // Don't need to notify the service handler as `RemoveHost` at below will do.
-                host->RemoveService(service, /* aRetainName */ true, /* aNotifyServiceHandler */ false);
+                host->RemoveService(&service, kRetainName, kDoNotNotifyServiceHandler);
             }
-            RemoveHost(host, /* aRetainName */ true, /* aNotifyServiceHandler */ true);
+
+            RemoveHost(host, kRetainName, kNotifyServiceHandler);
 
             earliestExpireTime = OT_MIN(earliestExpireTime, host->GetKeyExpireTime());
         }
@@ -1243,43 +1361,45 @@ void Server::HandleLeaseTimer(void)
         {
             // The host doesn't expire, check if any service expired or is explicitly removed.
 
-            OT_ASSERT(!host->IsDeleted());
+            Service *next;
 
-            Service *service = host->GetNextService(nullptr);
+            OT_ASSERT(!host->IsDeleted());
 
             earliestExpireTime = OT_MIN(earliestExpireTime, host->GetExpireTime());
 
-            while (service != nullptr)
+            for (Service *service = host->mServices.GetHead(); service != nullptr; service = next)
             {
-                Service *nextService = service->GetNext();
+                next = service->GetNext();
 
-                if (service->mIsDeleted)
+                if (service->GetKeyExpireTime() <= now)
+                {
+                    service->Log(Service::kKeyLeaseExpired);
+                    host->RemoveService(service, kDeleteName, kNotifyServiceHandler);
+                }
+                else if (service->mIsDeleted)
                 {
                     // The service has been deleted but the name retains.
                     earliestExpireTime = OT_MIN(earliestExpireTime, service->GetKeyExpireTime());
                 }
                 else if (service->GetExpireTime() <= now)
                 {
-                    otLogInfoSrp("[server] LEASE of service %s expired", service->GetFullName());
+                    service->Log(Service::kLeaseExpired);
 
                     // The service is expired, delete it.
-                    host->RemoveService(service, /* aRetainName */ true, /* aNotifyServiceHandler */ true);
+                    host->RemoveService(service, kRetainName, kNotifyServiceHandler);
                     earliestExpireTime = OT_MIN(earliestExpireTime, service->GetKeyExpireTime());
                 }
                 else
                 {
                     earliestExpireTime = OT_MIN(earliestExpireTime, service->GetExpireTime());
                 }
-
-                service = nextService;
             }
         }
-
-        host = nextHost;
     }
 
     if (earliestExpireTime != now.GetDistantFuture())
     {
+        OT_ASSERT(earliestExpireTime >= now);
         if (!mLeaseTimer.IsRunning() || earliestExpireTime <= mLeaseTimer.GetFireTime())
         {
             otLogInfoSrp("[server] lease timer is scheduled for %u seconds", Time::MsecToSec(earliestExpireTime - now));
@@ -1300,23 +1420,44 @@ void Server::HandleOutstandingUpdatesTimer(Timer &aTimer)
 
 void Server::HandleOutstandingUpdatesTimer(void)
 {
-    otLogInfoSrp("[server] outstanding service update timeout");
     while (!mOutstandingUpdates.IsEmpty() && mOutstandingUpdates.GetTail()->GetExpireTime() <= TimerMilli::GetNow())
     {
+        otLogInfoSrp("[server] outstanding service update timeout (updateId = %u)",
+                     mOutstandingUpdates.GetTail()->GetId());
         HandleServiceUpdateResult(mOutstandingUpdates.GetTail(), kErrorResponseTimeout);
     }
 }
 
-Server::Service *Server::Service::New(const char *aFullName)
+const char *Server::AddressModeToString(AddressMode aMode)
+{
+    static const char *const kAddressModeStrings[] = {
+        "unicast", // (0) kAddressModeUnicast
+        "anycast", // (1) kAddressModeAnycast
+    };
+
+    static_assert(kAddressModeUnicast == 0, "kAddressModeUnicast value is incorrect");
+    static_assert(kAddressModeAnycast == 1, "kAddressModeAnycast value is incorrect");
+
+    return kAddressModeStrings[aMode];
+}
+
+//---------------------------------------------------------------------------------------------------------------------
+// Server::Service
+
+Server::Service *Server::Service::New(const char * aServiceName,
+                                      Description &aDescription,
+                                      bool         aIsSubType,
+                                      TimeMilli    aUpdateTime)
 {
     void *   buf;
     Service *service = nullptr;
 
-    buf = Instance::HeapCAlloc(1, sizeof(Service));
+    buf = Heap::CAlloc(1, sizeof(Service));
     VerifyOrExit(buf != nullptr);
 
-    service = new (buf) Service();
-    if (service->SetFullName(aFullName) != kErrorNone)
+    service = new (buf) Service(aDescription, aIsSubType, aUpdateTime);
+
+    if (service->mServiceName.Set(aServiceName) != kErrorNone)
     {
         service->Free();
         service = nullptr;
@@ -1328,21 +1469,48 @@ exit:
 
 void Server::Service::Free(void)
 {
-    mFullName.Free();
-    Instance::HeapFree(mTxtData);
-    Instance::HeapFree(this);
+    mServiceName.Free();
+    Heap::Free(this);
 }
 
-Server::Service::Service(void)
-    : mPriority(0)
-    , mWeight(0)
-    , mPort(0)
-    , mTxtLength(0)
-    , mTxtData(nullptr)
-    , mHost(nullptr)
+Server::Service::Service(Description &aDescription, bool aIsSubType, TimeMilli aUpdateTime)
+    : mDescription(aDescription)
     , mNext(nullptr)
-    , mTimeLastUpdate(TimerMilli::GetNow())
+    , mUpdateTime(aUpdateTime)
+    , mIsDeleted(false)
+    , mIsSubType(aIsSubType)
+    , mIsCommitted(false)
 {
+}
+
+Error Server::Service::GetServiceSubTypeLabel(char *aLabel, uint8_t aMaxSize) const
+{
+    Error       error       = kErrorNone;
+    const char *serviceName = GetServiceName();
+    const char *subServiceName;
+    uint8_t     labelLength;
+
+    memset(aLabel, 0, aMaxSize);
+
+    VerifyOrExit(IsSubType(), error = kErrorInvalidArgs);
+
+    subServiceName = StringFind(serviceName, kServiceSubTypeLabel);
+    OT_ASSERT(subServiceName != nullptr);
+
+    if (subServiceName - serviceName < aMaxSize)
+    {
+        labelLength = static_cast<uint8_t>(subServiceName - serviceName);
+    }
+    else
+    {
+        labelLength = aMaxSize - 1;
+        error       = kErrorNoBufs;
+    }
+
+    memcpy(aLabel, serviceName, labelLength);
+
+exit:
+    return error;
 }
 
 TimeMilli Server::Service::GetExpireTime(void) const
@@ -1350,88 +1518,172 @@ TimeMilli Server::Service::GetExpireTime(void) const
     OT_ASSERT(!mIsDeleted);
     OT_ASSERT(!GetHost().IsDeleted());
 
-    return mTimeLastUpdate + Time::SecToMsec(GetHost().GetLease());
+    return mUpdateTime + Time::SecToMsec(mDescription.mLease);
 }
 
 TimeMilli Server::Service::GetKeyExpireTime(void) const
 {
-    return mTimeLastUpdate + Time::SecToMsec(GetHost().GetKeyLease());
+    return mUpdateTime + Time::SecToMsec(mDescription.mKeyLease);
 }
 
-Error Server::Service::SetTxtDataFromMessage(const Message &aMessage, uint16_t aOffset, uint16_t aLength)
+bool Server::Service::MatchesFlags(Flags aFlags) const
 {
-    Error    error = kErrorNone;
-    uint8_t *txtData;
+    bool matches = false;
 
-    txtData = static_cast<uint8_t *>(Instance::HeapCAlloc(1, aLength));
-    VerifyOrExit(txtData != nullptr, error = kErrorNoBufs);
-    VerifyOrExit(aMessage.ReadBytes(aOffset, txtData, aLength) == aLength, error = kErrorParse);
-    VerifyOrExit(Dns::TxtRecord::VerifyTxtData(txtData, aLength), error = kErrorParse);
+    if (IsSubType())
+    {
+        VerifyOrExit(aFlags & kFlagSubType);
+    }
+    else
+    {
+        VerifyOrExit(aFlags & kFlagBaseType);
+    }
 
-    Instance::HeapFree(mTxtData);
-    mTxtData   = txtData;
-    mTxtLength = aLength;
+    if (IsDeleted())
+    {
+        VerifyOrExit(aFlags & kFlagDeleted);
+    }
+    else
+    {
+        VerifyOrExit(aFlags & kFlagActive);
+    }
 
-    mIsDeleted = false;
+    matches = true;
+
+exit:
+    return matches;
+}
+
+#if (OPENTHREAD_CONFIG_LOG_LEVEL >= OT_LOG_LEVEL_INFO) && OPENTHREAD_CONFIG_LOG_SRP
+void Server::Service::Log(Action aAction) const
+{
+    static const char *const kActionStrings[] = {
+        "add new",                   // (0) kAddNew
+        "update existing",           // (1) kUpdateExisting
+        "remove but retain name of", // (2) kRemoveButRetainName
+        "full remove",               // (3) kFullyRemove
+        "LEASE expired for ",        // (4) kLeaseExpired
+        "KEY LEASE expired for",     // (5) kKeyLeaseExpired
+    };
+
+    char subLabel[Dns::Name::kMaxLabelSize];
+
+    static_assert(0 == kAddNew, "kAddNew value is incorrect");
+    static_assert(1 == kUpdateExisting, "kUpdateExisting value is incorrect");
+    static_assert(2 == kRemoveButRetainName, "kRemoveButRetainName value is incorrect");
+    static_assert(3 == kFullyRemove, "kFullyRemove value is incorrect");
+    static_assert(4 == kLeaseExpired, "kLeaseExpired value is incorrect");
+    static_assert(5 == kKeyLeaseExpired, "kKeyLeaseExpired value is incorrect");
+
+    // We only log if the `Service` is marked as committed. This
+    // ensures that temporary `Service` entries associated with a
+    // newly received SRP update message are not logged (e.g., when
+    // associated `Host` is being freed).
+
+    if (mIsCommitted)
+    {
+        IgnoreError(GetServiceSubTypeLabel(subLabel, sizeof(subLabel)));
+
+        otLogInfoSrp("[server] %s service '%s'%s%s", kActionStrings[aAction], GetInstanceName(),
+                     IsSubType() ? " subtype:" : "", subLabel);
+    }
+}
+#else
+void Server::Service::Log(Action) const
+{
+}
+#endif // #if (OPENTHREAD_CONFIG_LOG_LEVEL >= OT_LOG_LEVEL_INFO) && OPENTHREAD_CONFIG_LOG_SRP
+
+//---------------------------------------------------------------------------------------------------------------------
+// Server::Service::Description
+
+Server::Service::Description *Server::Service::Description::New(const char *aInstanceName, Host &aHost)
+{
+    void *       buf;
+    Description *desc = nullptr;
+
+    buf = Heap::CAlloc(1, sizeof(Description));
+    VerifyOrExit(buf != nullptr);
+
+    desc = new (buf) Description(aHost);
+
+    if (desc->mInstanceName.Set(aInstanceName) != kErrorNone)
+    {
+        desc->Free();
+        desc = nullptr;
+    }
+
+exit:
+    return desc;
+}
+
+void Server::Service::Description::Free(void)
+{
+    mInstanceName.Free();
+    mTxtData.Free();
+    Heap::Free(this);
+}
+
+Server::Service::Description::Description(Host &aHost)
+    : mNext(nullptr)
+    , mHost(aHost)
+    , mPriority(0)
+    , mWeight(0)
+    , mPort(0)
+    , mLease(0)
+    , mKeyLease(0)
+    , mUpdateTime(TimerMilli::GetNow().GetDistantPast())
+{
+}
+
+void Server::Service::Description::ClearResources(void)
+{
+    mPort = 0;
+    mTxtData.Free();
+}
+
+void Server::Service::Description::TakeResourcesFrom(Description &aDescription)
+{
+    mTxtData.SetFrom(static_cast<Heap::Data &&>(aDescription.mTxtData));
+
+    mPriority = aDescription.mPriority;
+    mWeight   = aDescription.mWeight;
+    mPort     = aDescription.mPort;
+
+    mLease      = aDescription.mLease;
+    mKeyLease   = aDescription.mKeyLease;
+    mUpdateTime = TimerMilli::GetNow();
+}
+
+Error Server::Service::Description::SetTxtDataFromMessage(const Message &aMessage, uint16_t aOffset, uint16_t aLength)
+{
+    Error error;
+
+    SuccessOrExit(error = mTxtData.SetFrom(aMessage, aOffset, aLength));
+    VerifyOrExit(Dns::TxtRecord::VerifyTxtData(mTxtData.GetBytes(), mTxtData.GetLength(), /* aAllowEmpty */ false),
+                 error = kErrorParse);
 
 exit:
     if (error != kErrorNone)
     {
-        Instance::HeapFree(txtData);
+        mTxtData.Free();
     }
 
     return error;
 }
 
-void Server::Service::ClearResources(void)
-{
-    mPort = 0;
-    Instance::HeapFree(mTxtData);
-    mTxtData   = nullptr;
-    mTxtLength = 0;
-}
+//---------------------------------------------------------------------------------------------------------------------
+// Server::Host
 
-void Server::Service::TakeResourcesFrom(Service &aService)
-{
-    // Take ownership and move the heap allocated `mTxtData` buffer
-    // from `aService`.
-    Instance::HeapFree(mTxtData);
-    mTxtData            = aService.mTxtData;
-    mTxtLength          = aService.mTxtLength;
-    aService.mTxtData   = nullptr;
-    aService.mTxtLength = 0;
-
-    mPriority = aService.mPriority;
-    mWeight   = aService.mWeight;
-    mPort     = aService.mPort;
-
-    mIsDeleted      = false;
-    mTimeLastUpdate = TimerMilli::GetNow();
-}
-
-bool Server::Service::MatchesServiceName(const char *aServiceName) const
-{
-    uint8_t i = static_cast<uint8_t>(strlen(GetFullName()));
-    uint8_t j = static_cast<uint8_t>(strlen(aServiceName));
-
-    while (i > 0 && j > 0 && GetFullName()[i - 1] == aServiceName[j - 1])
-    {
-        i--;
-        j--;
-    }
-
-    return j == 0 && i > 0 && GetFullName()[i - 1] == '.';
-}
-
-Server::Host *Server::Host::New(Instance &aInstance)
+Server::Host *Server::Host::New(Instance &aInstance, TimeMilli aUpdateTime)
 {
     void *buf;
     Host *host = nullptr;
 
-    buf = Instance::HeapCAlloc(1, sizeof(Host));
+    buf = Heap::CAlloc(1, sizeof(Host));
     VerifyOrExit(buf != nullptr);
 
-    host = new (buf) Host(aInstance);
+    host = new (buf) Host(aInstance, aUpdateTime);
 
 exit:
     return host;
@@ -1441,18 +1693,37 @@ void Server::Host::Free(void)
 {
     FreeAllServices();
     mFullName.Free();
-    Instance::HeapFree(this);
+    Heap::Free(this);
 }
 
-Server::Host::Host(Instance &aInstance)
+Server::Host::Host(Instance &aInstance, TimeMilli aUpdateTime)
     : InstanceLocator(aInstance)
-    , mAddressesNum(0)
     , mNext(nullptr)
     , mLease(0)
     , mKeyLease(0)
-    , mTimeLastUpdate(TimerMilli::GetNow())
+    , mUpdateTime(aUpdateTime)
 {
     mKey.Clear();
+}
+
+Error Server::Host::SetFullName(const char *aFullName)
+{
+    // `mFullName` becomes immutable after it is set, so if it is
+    // already set, we only accept a `aFullName` that matches the
+    // current name.
+
+    Error error;
+
+    if (mFullName.IsNull())
+    {
+        error = mFullName.Set(aFullName);
+    }
+    else
+    {
+        error = Matches(aFullName) ? kErrorNone : kErrorFailed;
+    }
+
+    return error;
 }
 
 void Server::Host::SetKey(Dns::Ecdsa256KeyRecord &aKey)
@@ -1466,34 +1737,71 @@ TimeMilli Server::Host::GetExpireTime(void) const
 {
     OT_ASSERT(!IsDeleted());
 
-    return mTimeLastUpdate + Time::SecToMsec(mLease);
+    return mUpdateTime + Time::SecToMsec(mLease);
 }
 
 TimeMilli Server::Host::GetKeyExpireTime(void) const
 {
-    return mTimeLastUpdate + Time::SecToMsec(mKeyLease);
+    return mUpdateTime + Time::SecToMsec(mKeyLease);
 }
 
-// Add a new service entry to the host, do nothing if there is already
-// such services with the same name.
-Server::Service *Server::Host::AddService(const char *aFullName)
+const Server::Service *Server::Host::FindNextService(const Service *aPrevService,
+                                                     Service::Flags aFlags,
+                                                     const char *   aServiceName,
+                                                     const char *   aInstanceName) const
 {
-    Service *service = FindService(aFullName);
+    const Service *service = (aPrevService == nullptr) ? GetServices().GetHead() : aPrevService->GetNext();
 
-    VerifyOrExit(service == nullptr);
-
-    service = Service::New(aFullName);
-    if (service != nullptr)
+    for (; service != nullptr; service = service->GetNext())
     {
-        IgnoreError(mServices.Add(*service));
-        service->mHost = this;
+        if (!service->MatchesFlags(aFlags))
+        {
+            continue;
+        }
+
+        if ((aServiceName != nullptr) && !service->MatchesServiceName(aServiceName))
+        {
+            continue;
+        }
+
+        if ((aInstanceName != nullptr) && !service->MatchesInstanceName(aInstanceName))
+        {
+            continue;
+        }
+
+        break;
     }
+
+    return service;
+}
+
+Server::Service *Server::Host::AddNewService(const char *aServiceName,
+                                             const char *aInstanceName,
+                                             bool        aIsSubType,
+                                             TimeMilli   aUpdateTime)
+{
+    Service *             service = nullptr;
+    Service::Description *desc;
+
+    desc = FindServiceDescription(aInstanceName);
+
+    if (desc == nullptr)
+    {
+        desc = Service::Description::New(aInstanceName, *this);
+        VerifyOrExit(desc != nullptr);
+        mServiceDescriptions.Push(*desc);
+    }
+
+    service = Service::New(aServiceName, *desc, aIsSubType, aUpdateTime);
+    VerifyOrExit(service != nullptr);
+
+    mServices.Push(*service);
 
 exit:
     return service;
 }
 
-void Server::Host::RemoveService(Service *aService, bool aRetainName, bool aNotifyServiceHandler)
+void Server::Host::RemoveService(Service *aService, RetainName aRetainName, NotifyMode aNotifyServiceHandler)
 {
     Server &server = Get<Server>();
 
@@ -1501,20 +1809,14 @@ void Server::Host::RemoveService(Service *aService, bool aRetainName, bool aNoti
 
     aService->mIsDeleted = true;
 
-    if (aRetainName)
-    {
-        aService->ClearResources();
-        otLogInfoSrp("[server] remove service '%s' (but retain its name)", aService->GetFullName());
-    }
-    else
-    {
-        otLogInfoSrp("[server] fully remove service '%s'", aService->GetFullName());
-    }
+    aService->Log(aRetainName ? Service::kRemoveButRetainName : Service::kFullyRemove);
 
     if (aNotifyServiceHandler && server.mServiceUpdateHandler != nullptr)
     {
-        server.mServiceUpdateHandler(server.AllocateId(), this, kDefaultEventsHandlerTimeout,
-                                     server.mServiceUpdateHandlerContext);
+        uint32_t updateId = server.AllocateId();
+
+        otLogInfoSrp("[server] SRP update handler is notified (updatedId = %u)", updateId);
+        server.mServiceUpdateHandler(updateId, this, kDefaultEventsHandlerTimeout, server.mServiceUpdateHandlerContext);
         // We don't wait for the reply from the service update handler,
         // but always remove the service regardless of service update result.
         // Because removing a service should fail only when there is system
@@ -1526,6 +1828,7 @@ void Server::Host::RemoveService(Service *aService, bool aRetainName, bool aNoti
     {
         IgnoreError(mServices.Remove(*aService));
         aService->Free();
+        FreeUnusedServiceDescriptions();
     }
 
 exit:
@@ -1536,34 +1839,114 @@ void Server::Host::FreeAllServices(void)
 {
     while (!mServices.IsEmpty())
     {
-        RemoveService(mServices.GetHead(), /* aRetainName */ false, /* aNotifyServiceHandler */ false);
+        RemoveService(mServices.GetHead(), kDeleteName, kDoNotNotifyServiceHandler);
+    }
+}
+
+void Server::Host::FreeUnusedServiceDescriptions(void)
+{
+    Service::Description *desc;
+    Service::Description *prev;
+    Service::Description *next;
+
+    for (prev = nullptr, desc = mServiceDescriptions.GetHead(); desc != nullptr; desc = next)
+    {
+        next = desc->GetNext();
+
+        if (FindNextService(/* aPrevService */ nullptr, kFlagsAnyService, /* aServiceName */ nullptr,
+                            desc->GetInstanceName()) == nullptr)
+        {
+            mServiceDescriptions.PopAfter(prev);
+            desc->Free();
+
+            // When the `desc` is removed from the list
+            // we keep the `prev` pointer same as before.
+        }
+        else
+        {
+            prev = desc;
+        }
     }
 }
 
 void Server::Host::ClearResources(void)
 {
-    mAddressesNum = 0;
+    mAddresses.Clear();
 }
 
-void Server::Host::CopyResourcesFrom(const Host &aHost)
+Error Server::Host::MergeServicesAndResourcesFrom(Host &aHost)
 {
-    memcpy(mAddresses, aHost.mAddresses, aHost.mAddressesNum * sizeof(mAddresses[0]));
-    mAddressesNum = aHost.mAddressesNum;
-    mKey          = aHost.mKey;
-    mLease        = aHost.mLease;
-    mKeyLease     = aHost.mKeyLease;
+    // This method merges services, service descriptions, and other
+    // resources from another `aHost` into current host. It can
+    // possibly take ownership of some items from `aHost`.
 
-    mTimeLastUpdate = TimerMilli::GetNow();
+    Error error = kErrorNone;
+
+    otLogInfoSrp("[server] update host %s", GetFullName());
+
+    mAddresses  = aHost.mAddresses;
+    mKey        = aHost.mKey;
+    mLease      = aHost.mLease;
+    mKeyLease   = aHost.mKeyLease;
+    mUpdateTime = TimerMilli::GetNow();
+
+    for (Service &service : aHost.mServices)
+    {
+        Service *existingService = FindService(service.GetServiceName(), service.GetInstanceName());
+        Service *newService;
+
+        if (service.mIsDeleted)
+        {
+            // `RemoveService()` does nothing if `exitsingService` is `nullptr`.
+            RemoveService(existingService, kRetainName, kDoNotNotifyServiceHandler);
+            continue;
+        }
+
+        // Add/Merge `service` into the existing service or a allocate a new one
+
+        newService = (existingService != nullptr) ? existingService
+                                                  : AddNewService(service.GetServiceName(), service.GetInstanceName(),
+                                                                  service.IsSubType(), service.GetUpdateTime());
+
+        VerifyOrExit(newService != nullptr, error = kErrorNoBufs);
+
+        newService->mIsDeleted   = false;
+        newService->mIsCommitted = true;
+        newService->mUpdateTime  = TimerMilli::GetNow();
+
+        if (!service.mIsSubType)
+        {
+            // (1) Service description is shared across a base type and all its subtypes.
+            // (2) `TakeResourcesFrom()` releases resources pinned to its argument.
+            // Therefore, make sure the function is called only for the base type.
+            newService->mDescription.TakeResourcesFrom(service.mDescription);
+        }
+
+        newService->Log((existingService != nullptr) ? Service::kUpdateExisting : Service::kAddNew);
+    }
+
+exit:
+    return error;
 }
 
-Server::Service *Server::Host::FindService(const char *aFullName)
+const Server::Service::Description *Server::Host::FindServiceDescription(const char *aInstanceName) const
 {
-    return mServices.FindMatching(aFullName);
+    return mServiceDescriptions.FindMatching(aInstanceName);
 }
 
-const Server::Service *Server::Host::FindService(const char *aFullName) const
+Server::Service::Description *Server::Host::FindServiceDescription(const char *aInstanceName)
 {
-    return const_cast<Host *>(this)->FindService(aFullName);
+    return AsNonConst(AsConst(this)->FindServiceDescription(aInstanceName));
+}
+
+const Server::Service *Server::Host::FindService(const char *aServiceName, const char *aInstanceName) const
+{
+    return FindNextService(/* aPrevService */ nullptr, kFlagsAnyService, aServiceName, aInstanceName);
+}
+
+Server::Service *Server::Host::FindService(const char *aServiceName, const char *aInstanceName)
+{
+    return AsNonConst(AsConst(this)->FindService(aServiceName, aInstanceName));
 }
 
 Error Server::Host::AddIp6Address(const Ip6::Address &aIp6Address)
@@ -1577,39 +1960,34 @@ Error Server::Host::AddIp6Address(const Ip6::Address &aIp6Address)
         ExitNow(error = kErrorDrop);
     }
 
-    for (const Ip6::Address &addr : mAddresses)
-    {
-        if (aIp6Address == addr)
-        {
-            // Drop duplicate addresses.
-            ExitNow(error = kErrorDrop);
-        }
-    }
+    // Drop duplicate addresses.
+    VerifyOrExit(!mAddresses.Contains(aIp6Address), error = kErrorDrop);
 
-    if (mAddressesNum >= kMaxAddressesNum)
+    error = mAddresses.PushBack(aIp6Address);
+
+    if (error == kErrorNoBufs)
     {
         otLogWarnSrp("[server] too many addresses for host %s", GetFullName());
-        ExitNow(error = kErrorNoBufs);
     }
-
-    mAddresses[mAddressesNum++] = aIp6Address;
 
 exit:
     return error;
 }
 
-Server::UpdateMetadata *Server::UpdateMetadata::New(Instance &               aInstance,
-                                                    const Dns::UpdateHeader &aHeader,
-                                                    Host *                   aHost,
-                                                    const Ip6::MessageInfo & aMessageInfo)
+//---------------------------------------------------------------------------------------------------------------------
+// Server::UpdateMetadata
+
+Server::UpdateMetadata *Server::UpdateMetadata::New(Instance &             aInstance,
+                                                    Host &                 aHost,
+                                                    const MessageMetadata &aMessageMetadata)
 {
     void *          buf;
     UpdateMetadata *update = nullptr;
 
-    buf = aInstance.HeapCAlloc(1, sizeof(UpdateMetadata));
+    buf = Heap::CAlloc(1, sizeof(UpdateMetadata));
     VerifyOrExit(buf != nullptr);
 
-    update = new (buf) UpdateMetadata(aInstance, aHeader, aHost, aMessageInfo);
+    update = new (buf) UpdateMetadata(aInstance, aHost, aMessageMetadata);
 
 exit:
     return update;
@@ -1617,21 +1995,23 @@ exit:
 
 void Server::UpdateMetadata::Free(void)
 {
-    Instance::HeapFree(this);
+    Heap::Free(this);
 }
 
-Server::UpdateMetadata::UpdateMetadata(Instance &               aInstance,
-                                       const Dns::UpdateHeader &aHeader,
-                                       Host *                   aHost,
-                                       const Ip6::MessageInfo & aMessageInfo)
+Server::UpdateMetadata::UpdateMetadata(Instance &aInstance, Host &aHost, const MessageMetadata &aMessageMetadata)
     : InstanceLocator(aInstance)
-    , mExpireTime(TimerMilli::GetNow() + kDefaultEventsHandlerTimeout)
-    , mDnsHeader(aHeader)
-    , mId(Get<Server>().AllocateId())
-    , mHost(aHost)
-    , mMessageInfo(aMessageInfo)
     , mNext(nullptr)
+    , mExpireTime(TimerMilli::GetNow() + kDefaultEventsHandlerTimeout)
+    , mDnsHeader(aMessageMetadata.mDnsHeader)
+    , mId(Get<Server>().AllocateId())
+    , mLeaseConfig(aMessageMetadata.mLeaseConfig)
+    , mHost(aHost)
+    , mIsDirectRxFromClient(aMessageMetadata.IsDirectRxFromClient())
 {
+    if (aMessageMetadata.mMessageInfo != nullptr)
+    {
+        mMessageInfo = *aMessageMetadata.mMessageInfo;
+    }
 }
 
 } // namespace Srp

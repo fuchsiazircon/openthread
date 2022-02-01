@@ -46,18 +46,27 @@
 
 #include <openthread/backbone_router_ftd.h>
 
+#include "core/common/debug.hpp"
 #include "core/common/logging.hpp"
 
 namespace ot {
 namespace Posix {
 
-void MulticastRoutingManager::Init(otInstance *aInstance)
+void MulticastRoutingManager::SetUp(void)
 {
-    mInstance = aInstance;
+    OT_ASSERT(gInstance != nullptr);
 
-    otBackboneRouterSetMulticastListenerCallback(aInstance,
+    otBackboneRouterSetMulticastListenerCallback(gInstance,
                                                  &MulticastRoutingManager::HandleBackboneMulticastListenerEvent, this);
     Mainloop::Manager::Get().Add(*this);
+}
+
+void MulticastRoutingManager::TearDown(void)
+{
+    OT_ASSERT(gInstance != nullptr);
+
+    otBackboneRouterSetMulticastListenerCallback(gInstance, nullptr, nullptr);
+    Mainloop::Manager::Get().Remove(*this);
 }
 
 void MulticastRoutingManager::HandleBackboneMulticastListenerEvent(void *                                 aContext,
@@ -105,6 +114,8 @@ void MulticastRoutingManager::Add(const Ip6::Address &aAddress)
     VerifyOrExit(IsEnabled());
 
     UnblockInboundMulticastForwardingCache(aAddress);
+    UpdateMldReport(aAddress, true);
+
     otLogResultPlat(OT_ERROR_NONE, "MulticastRoutingManager: %s: %s", __FUNCTION__, aAddress.ToString().AsCString());
 
 exit:
@@ -118,10 +129,28 @@ void MulticastRoutingManager::Remove(const Ip6::Address &aAddress)
     VerifyOrExit(IsEnabled());
 
     RemoveInboundMulticastForwardingCache(aAddress);
+    UpdateMldReport(aAddress, false);
+
     otLogResultPlat(error, "MulticastRoutingManager: %s: %s", __FUNCTION__, aAddress.ToString().AsCString());
 
 exit:
     return;
+}
+
+void MulticastRoutingManager::UpdateMldReport(const Ip6::Address &aAddress, bool isAdd)
+{
+    struct ipv6_mreq ipv6mr;
+    otError          error = OT_ERROR_NONE;
+
+    ipv6mr.ipv6mr_interface = if_nametoindex(gBackboneNetifName);
+    memcpy(&ipv6mr.ipv6mr_multiaddr, aAddress.GetBytes(), sizeof(ipv6mr.ipv6mr_multiaddr));
+    error = (setsockopt(mMulticastRouterSock, IPPROTO_IPV6, (isAdd ? IPV6_JOIN_GROUP : IPV6_LEAVE_GROUP),
+                        (void *)&ipv6mr, sizeof(ipv6mr))
+                 ? OT_ERROR_FAILED
+                 : OT_ERROR_NONE);
+
+    otLogResultPlat(error, "MulticastRoutingManager: %s: address %s %s", __FUNCTION__, aAddress.ToString().AsCString(),
+                    (isAdd ? "Added" : "Removed"));
 }
 
 bool MulticastRoutingManager::HasMulticastListener(const Ip6::Address &aAddress) const
@@ -130,7 +159,7 @@ bool MulticastRoutingManager::HasMulticastListener(const Ip6::Address &aAddress)
     otBackboneRouterMulticastListenerIterator iter  = OT_BACKBONE_ROUTER_MULTICAST_LISTENER_ITERATOR_INIT;
     otBackboneRouterMulticastListenerInfo     listenerInfo;
 
-    while (otBackboneRouterMulticastListenerGetNext(mInstance, &iter, &listenerInfo) == OT_ERROR_NONE)
+    while (otBackboneRouterMulticastListenerGetNext(gInstance, &iter, &listenerInfo) == OT_ERROR_NONE)
     {
         VerifyOrExit(static_cast<const Ip6::Address &>(listenerInfo.mAddress) != aAddress, found = true);
     }

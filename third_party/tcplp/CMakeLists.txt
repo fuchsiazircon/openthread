@@ -1,6 +1,5 @@
-#!/usr/bin/env python3
 #
-#  Copyright (c) 2016, The OpenThread Authors.
+#  Copyright (c) 2021, The OpenThread Authors.
 #  All rights reserved.
 #
 #  Redistribution and use in source and binary forms, with or without
@@ -27,43 +26,45 @@
 #  POSSIBILITY OF SUCH DAMAGE.
 #
 
-import time
-import unittest
+project("TCPlp" C)
 
-import thread_cert
+set(src_tcplp
+    lib/bitmap.c
+    lib/cbuf.c
+    lib/lbuf.c
+)
 
-LEADER = 1
-ROUTER = 2
+set(tcplp_static_target "tcplp")
 
+add_library(${tcplp_static_target} STATIC ${src_tcplp})
+set_target_properties(${tcplp_static_target} PROPERTIES OUTPUT_NAME tcplp)
+target_include_directories(${tcplp_static_target}
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/bsdtcp
+        ${CMAKE_CURRENT_SOURCE_DIR}/lib
+    PRIVATE
+        ${OT_PUBLIC_INCLUDES}
+)
 
-class Test_MacScan(thread_cert.TestCase):
-    TOPOLOGY = {
-        LEADER: {
-            'channel': 12,
-            'mode': 'rdn',
-            'network_name': 'OpenThread',
-            'allowlist': [ROUTER]
-        },
-        ROUTER: {
-            'channel': 12,
-            'mode': 'rdn',
-            'network_name': 'OpenThread',
-            'allowlist': [LEADER]
-        },
-    }
+target_link_libraries(${tcplp_static_target}
+    PRIVATE
+        ot-config
+)
 
-    def test(self):
-        self.nodes[LEADER].start()
-        self.nodes[LEADER].set_state('leader')
-        self.assertEqual(self.nodes[LEADER].get_state(), 'leader')
+# TCPlp calls functions that are defined by the core OpenThread (like
+# "otMessageWrite()"), so we need to add the core library (FTD or MTD, as
+# appropriate) as a link dependency.
 
-        self.nodes[ROUTER].start()
-        time.sleep(5)
-        self.assertEqual(self.nodes[ROUTER].get_state(), 'router')
+if(OT_FTD)
+    target_link_libraries(${tcplp_static_target}
+        PRIVATE
+            openthread-ftd
+    )
+endif()
 
-        results = self.nodes[LEADER].scan()
-        self.assertEqual(len(results), 16)
-
-
-if __name__ == '__main__':
-    unittest.main()
+if(OT_MTD)
+    target_link_libraries(${tcplp_static_target}
+        PRIVATE
+            openthread-mtd
+    )
+endif()

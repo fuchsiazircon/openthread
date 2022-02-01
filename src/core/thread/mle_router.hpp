@@ -552,15 +552,20 @@ public:
      *
      */
     Error SetMaxChildIpAddresses(uint8_t aMaxIpAddresses);
+
+    /**
+     * This method sets whether the device was commissioned using CCM.
+     *
+     * @param[in]  aEnabled  TRUE if the device was commissioned using CCM, FALSE otherwise.
+     *
+     */
+    void SetCcmEnabled(bool aEnabled) { mCcmEnabled = aEnabled; }
 #endif
 
 private:
-    enum
-    {
-        kDiscoveryMaxJitter = 250u,  ///< Maximum jitter time used to delay Discovery Responses in milliseconds.
-        kStateUpdatePeriod  = 1000u, ///< State update period in milliseconds.
-        kUnsolicitedDataResponseJitter = 500u, ///< Maximum delay before unsolicited Data Response in milliseconds.
-    };
+    static constexpr uint16_t kDiscoveryMaxJitter            = 250;  // Max jitter delay Discovery Responses (in msec).
+    static constexpr uint32_t kStateUpdatePeriod             = 1000; // State update period (in msec).
+    static constexpr uint16_t kUnsolicitedDataResponseJitter = 500;  // Max delay for unsol Data Response (in msec).
 
     Error AppendConnectivity(Message &aMessage);
     Error AppendChildAddresses(Message &aMessage, Child &aChild);
@@ -675,6 +680,7 @@ private:
     uint8_t  mLeaderWeight;
 #if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
     uint32_t mPreferredLeaderPartitionId; ///< only for certification testing
+    bool     mCcmEnabled : 1;
 #endif
     bool mRouterEligible : 1;
     bool mAddressSolicitPending : 1;

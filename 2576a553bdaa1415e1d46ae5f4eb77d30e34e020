@@ -33,6 +33,23 @@
       "message": "LGTM",
       "revId": "2576a553bdaa1415e1d46ae5f4eb77d30e34e020",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ae6fb156_3ee213a7",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2022-02-02T17:49:39Z",
+      "side": 1,
+      "message": "I would like to merge https://fuchsia-review.googlesource.com/c/third_party/openthread/+/639238 first.",
+      "revId": "2576a553bdaa1415e1d46ae5f4eb77d30e34e020",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

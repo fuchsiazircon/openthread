@@ -16,6 +16,23 @@
       "message": "Friendly ping.",
       "revId": "2576a553bdaa1415e1d46ae5f4eb77d30e34e020",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "648bb5ca_d0ae50b0",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 32032
+      },
+      "writtenOn": "2022-02-02T17:42:06Z",
+      "side": 1,
+      "message": "LGTM",
+      "revId": "2576a553bdaa1415e1d46ae5f4eb77d30e34e020",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

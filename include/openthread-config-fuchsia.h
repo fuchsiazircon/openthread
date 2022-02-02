@@ -36,6 +36,21 @@
 /* Define to 1 if you want to enable Border Router */
 #define OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE 1
 
+/* Define to 1 if you want to enable Border Routing */
+#define OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE 0
+
+/* Define to 1 if you want to enable backbone router support */
+#define OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE 0
+
+/* Define to 1 if you want to enable SRP server support */
+#define OPENTHREAD_CONFIG_SRP_SERVER_ENABLE 1
+
+/* Define to 1 if you want to enable support for ECDSA */
+#define OPENTHREAD_CONFIG_ECDSA_ENABLE 1
+
+/* Define to 1 to enable OpenThread's TCP API */
+#define OPENTHREAD_CONFIG_TCP_ENABLE 0
+
 /* Define to 1 if you want to enable channel manager feature */
 #define OPENTHREAD_CONFIG_CHANNEL_MANAGER_ENABLE 0
 
@@ -54,6 +69,8 @@
 /* Define to 1 to enable the joiner role. */
 #define OPENTHREAD_CONFIG_JOINER_ENABLE 1
 
+/* Define to 1 to enable being a commissioner. */
+#define OPENTHREAD_CONFIG_COMMISSIONER_ENABLE 1
 
 /* Define to 1 to enable the NCP HDLC interface. */
 #define OPENTHREAD_CONFIG_NCP_HDLC_ENABLE 0

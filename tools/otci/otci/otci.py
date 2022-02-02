@@ -30,14 +30,14 @@ import ipaddress
 import logging
 import re
 from collections import Counter
-from typing import List, Collection, Union, Tuple, Optional, Dict, Pattern, Any
+from typing import Callable, List, Collection, Union, Tuple, Optional, Dict, Pattern, Any
 
 from . import connectors
 from .command_handlers import OTCommandHandler, OtCliCommandRunner, OtbrSshCommandRunner
 from .connectors import Simulator
 from .errors import UnexpectedCommandOutput, ExpectLineTimeoutError, CommandError, InvalidArgumentsError
 from .types import ChildId, Rloc16, Ip6Addr, ThreadState, PartitionId, DeviceMode, RouterId, SecurityPolicy, Ip6Prefix, \
-    RouterTableEntry
+    RouterTableEntry, NetifIdentifier
 from .utils import match_line, constant_property
 
 
@@ -46,6 +46,8 @@ class OTCI(object):
     This class represents an OpenThread Controller Interface instance that provides versatile interfaces to
     manipulate an OpenThread device.
     """
+
+    __exec_command_retry = 0
 
     def __init__(self, otcmd: OTCommandHandler):
         """
@@ -67,7 +69,7 @@ class OTCI(object):
         :param expect_line: The line expected to output if given.
                             Raise ExpectLineTimeoutError if expect_line is not found within the given duration.
         """
-        self.__logger and self.__logger.info("wait for %.3f seconds", duration)
+        self.log('info', "wait for %.3f seconds", duration)
         if expect_line is None:
             self.__otcmd.wait(duration)
         else:
@@ -88,7 +90,23 @@ class OTCI(object):
         """Close the OTCI instance."""
         self.__otcmd.close()
 
-    def execute_command(self, cmd: str, timeout: float = 10, silent: bool = False) -> List[str]:
+    def execute_command(self,
+                        cmd: str,
+                        timeout: float = 10,
+                        silent: bool = False,
+                        already_is_ok: bool = True) -> List[str]:
+        for i in range(self.__exec_command_retry + 1):
+            try:
+                return self.__execute_command(cmd, timeout, silent, already_is_ok=already_is_ok)
+            except Exception:
+                if i == self.__exec_command_retry:
+                    raise
+
+    def __execute_command(self,
+                          cmd: str,
+                          timeout: float = 10,
+                          silent: bool = False,
+                          already_is_ok: bool = True) -> List[str]:
         """Execute the OpenThread CLI command.
 
         :param cmd: The command to execute.
@@ -97,26 +115,45 @@ class OTCI(object):
         :returns: The command output as a list of lines.
         """
         if not silent:
-            self.__logger and self.__logger.info('> %s', cmd)
+            self.log('info', '> %s', cmd)
 
         output = self.__otcmd.execute_command(cmd, timeout)
 
         if not silent:
             for line in output:
-                self.__logger and self.__logger.info('%s', line)
+                self.log('info', '%s', line)
 
         if cmd in ('reset', 'factoryreset'):
             return output
 
-        if output[-1] == 'Done':
+        if output[-1] == 'Done' or (already_is_ok and output[-1] == 'Error 24: Already'):
             output = output[:-1]
             return output
         else:
             raise CommandError(cmd, output)
 
+    def set_execute_command_retry(self, n: int):
+        assert n >= 0
+        self.__exec_command_retry = n
+
+    def shell(self, cmd: str, timeout: float = 10):
+        self.log('info', '# %s', cmd)
+        output = self.__otcmd.shell(cmd, timeout=timeout)
+        for line in output:
+            self.log('info', '%s', line)
+        return output
+
     def set_logger(self, logger: logging.Logger):
         """Set the logger for the OTCI instance, or None to disable logging."""
         self.__logger = logger
+
+    def log(self, level, fmt, *args, **kwargs):
+        if self.__logger is not None:
+            getattr(self.__logger, level)('(%s) ' + fmt, repr(self), *args, **kwargs)
+
+    def set_line_read_callback(self, callback: Optional[Callable[[str], Any]]):
+        """Set the callback that will be called for each line output by the CLI."""
+        self.__otcmd.set_line_read_callback(callback)
 
     #
     # Constant properties
@@ -185,7 +222,7 @@ class OTCI(object):
              interval: float = 1,
              hoplimit: int = 64,
              timeout: float = 3) -> Dict:
-        """Send an ICMPv6 Echo Request. 
+        """Send an ICMPv6 Echo Request.
         The default arguments are consistent with https://github.com/openthread/openthread/blob/main/src/core/utils/ping_sender.hpp.
 
         :param ip: The target IPv6 address to ping.
@@ -221,9 +258,15 @@ class OTCI(object):
         """Stop sending ICMPv6 Echo Requests."""
         self.execute_command('ping stop')
 
+    def discover(self, channel: int = None) -> List[Dict[str, Any]]:
+        """Perform an MLE Discovery operation."""
+        return self.__scan_networks('discover', channel)
+
     def scan(self, channel: int = None) -> List[Dict[str, Any]]:
         """Perform an IEEE 802.15.4 Active Scan."""
-        cmd = 'scan'
+        return self.__scan_networks('scan', channel)
+
+    def __scan_networks(self, cmd: str, channel: int = None) -> List[Dict[str, Any]]:
         if channel is not None:
             cmd += f' {channel}'
 
@@ -363,13 +406,14 @@ class OTCI(object):
         return self.__parse_str(self.execute_command('networkname'))
 
     def get_network_key(self) -> str:
-        """Get the network network key."""
-        return self.__parse_network_key(self.execute_command('networkkey'))
+        """Get the network key."""
+        return self.__parse_network_key(self.execute_command(self.__detect_networkkey_cmd()))
 
     def set_network_key(self, networkkey: str):
-        """Set the network network key."""
+        """Set the network key."""
         self.__validate_network_key(networkkey)
-        self.execute_command(f'networkkey {networkkey}')
+        cmd = self.__detect_networkkey_cmd()
+        self.execute_command(f'{cmd} {networkkey}')
 
     def get_key_sequence_counter(self) -> int:
         """Get the Thread Key Sequence Counter."""
@@ -780,7 +824,7 @@ class OTCI(object):
     def dns_browse(self, service: str) -> List[Dict]:
         """Browse DNS service instances."""
         cmd = f'dns browse {service}'
-        output = '\n'.join(self.execute_command(cmd))
+        output = '\n'.join(self.execute_command(cmd, 30.0))
 
         result = []
         for ins, port, priority, weight, srv_ttl, hostname, address, aaaa_ttl, txt_data, txt_ttl in re.findall(
@@ -805,7 +849,7 @@ class OTCI(object):
     def dns_resolve(self, hostname: str) -> List[Dict]:
         """Resolve a DNS host name."""
         cmd = f'dns resolve {hostname}'
-        output = self.execute_command(cmd)
+        output = self.execute_command(cmd, 30.0)
         dns_resp = output[0]
         addrs = dns_resp.strip().split(' - ')[1].split(' ')
         ips = [Ip6Addr(item.strip()) for item in addrs[::2]]
@@ -818,8 +862,9 @@ class OTCI(object):
 
     def dns_resolve_service(self, instance: str, service: str) -> Dict:
         """Resolves aservice instance."""
+        instance = self.__escape_escapable(instance)
         cmd = f'dns service {instance} {service}'
-        output = self.execute_command(cmd)
+        output = self.execute_command(cmd, 30.0)
 
         m = re.match(
             r'.*Port:(\d+), Priority:(\d+), Weight:(\d+), TTL:(\d+)\s+Host:(.*?)\s+HostAddress:(\S+) TTL:(\d+)\s+TXT:(\[.*?\]) TTL:(\d+)',
@@ -845,6 +890,10 @@ class OTCI(object):
     #
     # SRP server & client utilities
     #
+
+    def srp_server_get_state(self):
+        """Get the SRP server state"""
+        return self.__parse_str(self.execute_command('srp server state'))
 
     def srp_server_enable(self):
         """Enable SRP server."""
@@ -918,6 +967,8 @@ class OTCI(object):
 
                     v = v[1:-1]
                     info['addresses'] = list(map(Ip6Addr, v.split(', ')))
+                elif k == 'subtypes':
+                    info[k] = list() if v == '(null)' else list(v.split(','))
                 elif k in ('port', 'weight', 'priority'):
                     info[k] = int(v)
                 elif k in ('host',):
@@ -1072,6 +1123,7 @@ class OTCI(object):
                                priority: int = 0,
                                weight: int = 0,
                                txt: Dict[str, Union[str, bytes, bool]] = None):
+        instance = self.__escape_escapable(instance)
         cmd = f'srp client service add {instance} {service} {port} {priority} {weight}'
         if txt:
             cmd += f' {self.__txt_to_hex(txt)}'
@@ -1157,7 +1209,7 @@ class OTCI(object):
             elif k == 'RSSI':
                 info['rssi'] = int(v)
             else:
-                self.__logger and self.__logger.warning("Child info %s: %s ignored", k, v)
+                self.log('warning', "Child info %s: %s ignored", k, v)
 
         return info
 
@@ -1672,7 +1724,7 @@ class OTCI(object):
                 dataset['extpanid'] = val
             elif key == 'Mesh Local Prefix':
                 dataset['mesh_local_prefix'] = val
-            elif key == 'Network Key':
+            elif key in ('Network Key', 'Master Key'):
                 dataset['networkkey'] = val
             elif key == 'Network Name':
                 dataset['network_name'] = val
@@ -1697,6 +1749,14 @@ class OTCI(object):
 
         hexstr = self.__parse_str(self.execute_command(cmd))
         return self.__hex_to_bytes(hexstr)
+
+    def set_dataset_bytes(self, dataset: str, data: bytes) -> None:
+        if dataset in ('active', 'pending'):
+            cmd = f'dataset set {dataset} {self.__bytes_to_hex(data)}'
+        else:
+            raise InvalidArgumentsError(f'Unkonwn dataset: {dataset}')
+
+        self.execute_command(cmd)
 
     def dataset_set_buffer(self,
                            active_timestamp: int = None,
@@ -1726,7 +1786,8 @@ class OTCI(object):
             self.execute_command(f'dataset meshlocalprefix {mesh_local_prefix}')
 
         if network_key is not None:
-            self.execute_command(f'dataset networkkey {network_key}')
+            nwk_cmd = self.__detect_networkkey_cmd()
+            self.execute_command(f'dataset {nwk_cmd} {network_key}')
 
         if network_name is not None:
             self.execute_command(f'dataset networkname {self.__escape_escapable(network_name)}')
@@ -1798,6 +1859,9 @@ class OTCI(object):
             return 'allowlist'
         else:
             return '\x77\x68\x69\x74\x65\x6c\x69\x73\x74'
+
+    def __detect_networkkey_cmd(self) -> str:
+        return 'networkkey' if self.api_version >= 126 else 'masterkey'
 
     #
     # Unicast Addresses management
@@ -1892,7 +1956,7 @@ class OTCI(object):
 
     def get_backbone_router_state(self) -> str:
         """Get local Backbone state (Disabled or Primary or Secondary) for Thread 1.2 FTD."""
-        self.__parse_str(self.execute_command('bbr state'))
+        return self.__parse_str(self.execute_command('bbr state'))
 
     def get_primary_backbone_router_info(self) -> Optional[dict]:
         """Show current Primary Backbone Router information for Thread 1.2 device."""
@@ -2110,13 +2174,19 @@ class OTCI(object):
         """Opens the example socket."""
         self.execute_command('udp close')
 
-    def udp_bind(self, ip: str, port: int):
+    def udp_bind(self, ip: str, port: int, netif: NetifIdentifier = NetifIdentifier.THERAD):
         """Assigns a name (i.e. IPv6 address and port) to the example socket.
 
         :param ip: the IPv6 address or the unspecified IPv6 address (::).
         :param port: the UDP port
         """
-        self.execute_command(f'udp bind {ip} {port}')
+        bindarg = ''
+        if netif == NetifIdentifier.UNSPECIFIED:
+            bindarg += ' -u'
+        elif netif == NetifIdentifier.BACKBONE:
+            bindarg += ' -b'
+
+        self.execute_command(f'udp bind{bindarg} {ip} {port}')
 
     def udp_connect(self, ip: str, port: int):
         """Specifies the peer with which the socket is to be associated.
@@ -2166,6 +2236,29 @@ class OTCI(object):
     def udp_disable_link_security(self):
         """Disable link security."""
         self.execute_command('udp linksecurity disable')
+
+    def netstat(self) -> List[Tuple[Tuple[Ip6Addr, int], Tuple[Ip6Addr, int]]]:
+        cmd = 'netstat'
+        output = self.execute_command(cmd)
+        if len(output) < 2:
+            raise UnexpectedCommandOutput(output)
+
+        socks = []
+        for line in output[2:]:
+            _, sock_addr, peer_addr = line.strip().split('|')[:3]
+            sock_addr = self.__parse_socket_addr(sock_addr.strip())
+            peer_addr = self.__parse_socket_addr(peer_addr.strip())
+            socks.append((sock_addr, peer_addr))
+
+        return socks
+
+    @staticmethod
+    def __parse_socket_addr(addr: str) -> Tuple[Ip6Addr, int]:
+        addr, port = addr.rsplit(':', 1)
+        if addr.startswith('[') and addr.endswith(']'):
+            addr = addr[1:-1]
+
+        return Ip6Addr(addr), int(port) if port != '*' else 0
 
     #
     # CoAP CLI (test) utilities
@@ -2326,6 +2419,9 @@ class OTCI(object):
     def __hex_to_bytes(self, hexstr: str) -> bytes:
         self.__validate_hex(hexstr)
         return bytes(int(hexstr[i:i + 2], 16) for i in range(0, len(hexstr), 2))
+
+    def __bytes_to_hex(self, data: bytes) -> str:
+        return ''.join('%02x' % b for b in data)
 
     def __escape_escapable(self, s: str) -> str:
         """Escape CLI escapable characters in the given string.

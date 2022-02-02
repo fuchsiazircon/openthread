@@ -43,9 +43,6 @@
 #include <openthread/network_time.h>
 #include <openthread/platform/misc.h>
 #include <openthread/platform/radio.h>
-#if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
-#include <openthread/platform/trel-udp6.h>
-#endif
 
 #include "common/code_utils.hpp"
 #include "common/debug.hpp"
@@ -589,6 +586,10 @@ unsigned int NcpBase::ConvertLogRegion(otLogRegion aLogRegion)
 
     case OT_LOG_REGION_IP6:
         spinelLogRegion = SPINEL_NCP_LOG_REGION_OT_IP6;
+        break;
+
+    case OT_LOG_REGION_TCP:
+        spinelLogRegion = SPINEL_NCP_LOG_REGION_OT_TCP;
         break;
 
     case OT_LOG_REGION_MAC:
@@ -1210,22 +1211,46 @@ otError NcpBase::CommandHandler_RESET(uint8_t aHeader)
 {
     OT_UNUSED_VARIABLE(aHeader);
 
-    otError error = OT_ERROR_NONE;
+    otError error      = OT_ERROR_NONE;
+    uint8_t reset_type = SPINEL_RESET_STACK;
 
-    // Signal a platform reset. If implemented, this function
-    // shouldn't return.
-    otInstanceReset(mInstance);
+    if (mDecoder.GetRemainingLengthInStruct() > 0)
+    {
+        SuccessOrAssert(error = mDecoder.ReadUint8(reset_type));
+    }
+
+#if OPENTHREAD_RADIO
+    if (reset_type == SPINEL_RESET_STACK)
+    {
+        otInstanceResetRadioStack(mInstance);
+
+        mIsRawStreamEnabled = false;
+        mCurTransmitTID     = 0;
+        mCurScanChannel     = kInvalidScanChannel;
+        mSrcMatchEnabled    = false;
+
+        ResetCounters();
+
+        SuccessOrAssert(
+            error = WriteLastStatusFrame(SPINEL_HEADER_FLAG | SPINEL_HEADER_IID_0, SPINEL_STATUS_RESET_POWER_ON));
+    }
+    else
+#endif
+    {
+        // Signal a platform reset. If implemented, this function
+        // shouldn't return.
+        otInstanceReset(mInstance);
 
 #if OPENTHREAD_MTD || OPENTHREAD_FTD
-    // We only get to this point if the
-    // platform doesn't support resetting.
-    // In such a case we fake it.
-
-    IgnoreError(otThreadSetEnabled(mInstance, false));
-    IgnoreError(otIp6SetEnabled(mInstance, false));
+        // We only get to this point if the
+        // platform doesn't support resetting.
+        // In such a case we fake it.
+        IgnoreError(otThreadSetEnabled(mInstance, false));
+        IgnoreError(otIp6SetEnabled(mInstance, false));
 #endif
 
-    sNcpInstance = nullptr;
+        sNcpInstance = nullptr;
+    }
 
     return error;
 }
@@ -1340,8 +1365,6 @@ otError NcpBase::HandlePropertySet_SPINEL_PROP_NEST_STREAM_MFG(uint8_t aHeader)
 
     VerifyOrExit(error == OT_ERROR_NONE, error = WriteLastStatusFrame(aHeader, ThreadErrorToSpinelStatus(error)));
 
-    output[sizeof(output) - 1] = '\0';
-
 #if OPENTHREAD_MTD || OPENTHREAD_FTD
     // TODO do not pass mfg prefix
     // skip mfg prefix from wpantund
@@ -1351,7 +1374,7 @@ otError NcpBase::HandlePropertySet_SPINEL_PROP_NEST_STREAM_MFG(uint8_t aHeader)
     }
 #endif
 
-    otDiagProcessCmdLine(mInstance, string, output, sizeof(output) - 1);
+    otDiagProcessCmdLine(mInstance, string, output, sizeof(output));
 
     // Prepare the response
     SuccessOrExit(error = mEncoder.BeginFrame(aHeader, SPINEL_CMD_PROP_VALUE_IS, SPINEL_PROP_NEST_STREAM_MFG));
@@ -2518,18 +2541,34 @@ exit:
 }
 #endif
 
-#if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
-template <> otError NcpBase::HandlePropertyGet<SPINEL_PROP_DEBUG_TREL_TEST_MODE_ENABLE>(void)
+#if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE || OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
+otError NcpBase::DecodeLinkMetrics(otLinkMetrics *aMetrics, bool aAllowPduCount)
 {
-    return mEncoder.WriteBool(mTrelTestModeEnable);
-}
+    otError error   = OT_ERROR_NONE;
+    uint8_t metrics = 0;
 
-template <> otError NcpBase::HandlePropertySet<SPINEL_PROP_DEBUG_TREL_TEST_MODE_ENABLE>(void)
-{
-    otError error = OT_ERROR_NONE;
+    SuccessOrExit(error = mDecoder.ReadUint8(metrics));
 
-    SuccessOrExit(error = mDecoder.ReadBool(mTrelTestModeEnable));
-    error = otPlatTrelUdp6SetTestMode(mInstance, mTrelTestModeEnable);
+    if (metrics & SPINEL_THREAD_LINK_METRIC_PDU_COUNT)
+    {
+        VerifyOrExit(aAllowPduCount, error = OT_ERROR_INVALID_ARGS);
+        aMetrics->mPduCount = true;
+    }
+
+    if (metrics & SPINEL_THREAD_LINK_METRIC_LQI)
+    {
+        aMetrics->mLqi = true;
+    }
+
+    if (metrics & SPINEL_THREAD_LINK_METRIC_LINK_MARGIN)
+    {
+        aMetrics->mLinkMargin = true;
+    }
+
+    if (metrics & SPINEL_THREAD_LINK_METRIC_RSSI)
+    {
+        aMetrics->mRssi = true;
+    }
 
 exit:
     return error;

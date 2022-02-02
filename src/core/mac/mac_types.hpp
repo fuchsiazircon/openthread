@@ -42,9 +42,12 @@
 #include <openthread/link.h>
 #include <openthread/thread.h>
 
+#include "common/as_core_type.hpp"
 #include "common/clearable.hpp"
+#include "common/data.hpp"
 #include "common/equatable.hpp"
 #include "common/string.hpp"
+#include "crypto/storage.hpp"
 
 namespace ot {
 namespace Mac {
@@ -56,24 +59,22 @@ namespace Mac {
  *
  */
 
-enum
-{
-    kShortAddrBroadcast = 0xffff,
-    kShortAddrInvalid   = 0xfffe,
-    kPanIdBroadcast     = 0xffff,
-};
-
 /**
  * This type represents the IEEE 802.15.4 PAN ID.
  *
  */
 typedef otPanId PanId;
 
+constexpr PanId kPanIdBroadcast = 0xffff; ///< Broadcast PAN ID.
+
 /**
  * This type represents the IEEE 802.15.4 Short Address.
  *
  */
 typedef otShortAddress ShortAddress;
+
+constexpr ShortAddress kShortAddrBroadcast = 0xffff; ///< Broadcast Short Address.
+constexpr ShortAddress kShortAddrInvalid   = 0xfffe; ///< Invalid Short Address.
 
 /**
  * This function generates a random IEEE 802.15.4 PAN ID.
@@ -91,10 +92,7 @@ OT_TOOL_PACKED_BEGIN
 class ExtAddress : public otExtAddress, public Equatable<ExtAddress>, public Clearable<ExtAddress>
 {
 public:
-    enum
-    {
-        kInfoStringSize = 17, // Max chars for the info string (`ToString()`).
-    };
+    static constexpr uint16_t kInfoStringSize = 17; ///< Max chars for the info string (`ToString()`).
 
     /**
      * This type defines the fixed-length `String` object returned from `ToString()`.
@@ -106,10 +104,10 @@ public:
      * This enumeration type specifies the copy byte order when Extended Address is being copied to/from a buffer.
      *
      */
-    enum CopyByteOrder
+    enum CopyByteOrder : uint8_t
     {
-        kNormalByteOrder,  // Copy address bytes in normal order (as provided in array buffer).
-        kReverseByteOrder, // Copy address bytes in reverse byte order.
+        kNormalByteOrder,  ///< Copy address bytes in normal order (as provided in array buffer).
+        kReverseByteOrder, ///< Copy address bytes in reverse byte order.
     };
 
     /**
@@ -226,13 +224,10 @@ public:
     InfoString ToString(void) const;
 
 private:
-    static void CopyAddress(uint8_t *aDst, const uint8_t *aSrc, CopyByteOrder aByteOrder);
+    static constexpr uint8_t kGroupFlag = (1 << 0);
+    static constexpr uint8_t kLocalFlag = (1 << 1);
 
-    enum
-    {
-        kGroupFlag = 1 << 0,
-        kLocalFlag = 1 << 1,
-    };
+    static void CopyAddress(uint8_t *aDst, const uint8_t *aSrc, CopyByteOrder aByteOrder);
 } OT_TOOL_PACKED_END;
 
 /**
@@ -252,7 +247,7 @@ public:
      * This enumeration specifies the IEEE 802.15.4 Address type.
      *
      */
-    enum Type
+    enum Type : uint8_t
     {
         kTypeNone,     ///< No address.
         kTypeShort,    ///< IEEE 802.15.4 Short Address.
@@ -424,20 +419,138 @@ OT_TOOL_PACKED_BEGIN
 class Key : public otMacKey, public Equatable<Key>, public Clearable<Key>
 {
 public:
-    enum
-    {
-        kSize = OT_MAC_KEY_SIZE, // Key size in bytes.
-    };
+    static constexpr uint16_t kSize = OT_MAC_KEY_SIZE; ///< Key size in bytes.
 
     /**
-     * This method gets a pointer to the buffer containing the key.
+     * This method gets a pointer to the bytes array containing the key
      *
-     * @returns A pointer to the buffer containing the key.
+     * @returns A pointer to the byte array containing the key.
      *
      */
-    const uint8_t *GetKey(void) const { return m8; }
+    const uint8_t *GetBytes(void) const { return m8; }
 
 } OT_TOOL_PACKED_END;
+
+/**
+ * This type represents a MAC Key Ref used by PSA.
+ *
+ */
+typedef otMacKeyRef KeyRef;
+
+/**
+ * This class represents a MAC Key Material.
+ *
+ */
+class KeyMaterial : public otMacKeyMaterial, public Unequatable<KeyMaterial>
+{
+public:
+    /**
+     * This constructor initializes a `KeyMaterial`.
+     *
+     */
+    KeyMaterial(void)
+    {
+        GetKey().Clear();
+#if OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE
+        SetKeyRef(kInvalidKeyRef);
+#endif
+    }
+
+#if OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE
+    /**
+     * This method overload `=` operator to assign the `KeyMaterial` from another one.
+     *
+     * If the `KeyMaterial` currently stores a valid and different `KeyRef`, the assignment of new value will ensure to
+     * delete the previous one before using the new `KeyRef` from @p aOther.
+     *
+     * @param[in] aOther  aOther  The other `KeyMaterial` instance to assign from.
+     *
+     * @returns A reference to the current `KeyMaterial`
+     *
+     */
+    KeyMaterial &operator=(const KeyMaterial &aOther);
+#endif
+
+    /**
+     *  This method clears the `KeyMaterial`.
+     *
+     * Under `OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE`, if the `KeyMaterial` currently stores a valid previous
+     * `KeyRef`, the `Clear()` call will ensure to delete the previous `KeyRef` and set it to `kInvalidKeyRef`.
+     *
+     */
+    void Clear(void);
+
+#if !OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE
+    /**
+     * This method gets the literal `Key`.
+     *
+     * @returns The literal `Key`
+     *
+     */
+    const Key &GetKey(void) const { return static_cast<const Key &>(mKeyMaterial.mKey); }
+
+#else
+    /**
+     * This method gets the stored `KeyRef`
+     *
+     * @returns The `KeyRef`
+     *
+     */
+    KeyRef GetKeyRef(void) const { return mKeyMaterial.mKeyRef; }
+#endif
+
+    /**
+     * This method sets the `KeyMaterial` from a given Key.
+     *
+     * If the `KeyMaterial` currently stores a valid `KeyRef`, the `SetFrom()` call will ensure to delete the previous
+     * one before creating and using a new `KeyRef` associated with the new `Key`.
+     *
+     * @param[in] aKey           A reference to the new key.
+     * @param[in] aIsExportable  Boolean indicating if the key is exportable (this is only applicable under
+     *                           `OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE` config).
+     *
+     */
+    void SetFrom(const Key &aKey, bool aIsExportable = false);
+
+    /**
+     * This method extracts the literal key from `KeyMaterial`
+     *
+     * @param[out] aKey  A reference to the output the key.
+     *
+     */
+    void ExtractKey(Key &aKey);
+
+    /**
+     * This method converts `KeyMaterial` to a `Crypto::Key`.
+     *
+     * @param[out]  A reference to a `Crypto::Key` to populate.
+     *
+     */
+    void ConvertToCryptoKey(Crypto::Key &aCryptoKey) const;
+
+    /**
+     * This method overloads operator `==` to evaluate whether or not two `KeyMaterial` instances are equal.
+     *
+     * @param[in]  aOther  The other `KeyMaterial` instance to compare with.
+     *
+     * @retval TRUE   If the two `KeyMaterial` instances are equal.
+     * @retval FALSE  If the two `KeyMaterial` instances are not equal.
+     *
+     */
+    bool operator==(const KeyMaterial &aOther) const;
+
+    KeyMaterial(const KeyMaterial &) = delete;
+
+private:
+#if OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE
+    static constexpr KeyRef kInvalidKeyRef = Crypto::Storage::kInvalidKeyRef;
+
+    void DestroyKey(void);
+    void SetKeyRef(KeyRef aKeyRef) { mKeyMaterial.mKeyRef = aKeyRef; }
+#endif
+    Key &GetKey(void) { return static_cast<Key &>(mKeyMaterial.mKey); }
+    void SetKey(const Key &aKey) { mKeyMaterial.mKey = aKey; }
+};
 
 /**
  * This structure represents an IEEE 802.15.4 Extended PAN Identifier.
@@ -447,10 +560,7 @@ OT_TOOL_PACKED_BEGIN
 class ExtendedPanId : public otExtendedPanId, public Equatable<ExtendedPanId>, public Clearable<ExtendedPanId>
 {
 public:
-    enum
-    {
-        kInfoStringSize = 17, // Max chars for the info string (`ToString()`).
-    };
+    static constexpr uint16_t kInfoStringSize = 17; ///< Max chars for the info string (`ToString()`).
 
     /**
      * This type defines the fixed-length `String` object returned from `ToString()`.
@@ -474,8 +584,10 @@ public:
  * @note The char array does NOT need to be null terminated.
  *
  */
-class NameData
+class NameData : private Data<kWithUint8Length>
 {
+    friend class NetworkName;
+
 public:
     /**
      * This constructor initializes the NameData object.
@@ -484,11 +596,7 @@ public:
      * @param[in] aLength   The length (number of chars) in the buffer.
      *
      */
-    NameData(const char *aBuffer, uint8_t aLength)
-        : mBuffer(aBuffer)
-        , mLength(aLength)
-    {
-    }
+    NameData(const char *aBuffer, uint8_t aLength) { Init(aBuffer, aLength); }
 
     /**
      * This method returns the pointer to char buffer (not necessarily null terminated).
@@ -496,7 +604,7 @@ public:
      * @returns The pointer to the char buffer.
      *
      */
-    const char *GetBuffer(void) const { return mBuffer; }
+    const char *GetBuffer(void) const { return reinterpret_cast<const char *>(GetBytes()); }
 
     /**
      * This method returns the length (number of chars in buffer).
@@ -504,7 +612,7 @@ public:
      * @returns The name length.
      *
      */
-    uint8_t GetLength(void) const { return mLength; }
+    uint8_t GetLength(void) const { return Data<kWithUint8Length>::GetLength(); }
 
     /**
      * This method copies the name data into a given char buffer with a given size.
@@ -519,23 +627,20 @@ public:
      *
      */
     uint8_t CopyTo(char *aBuffer, uint8_t aMaxSize) const;
-
-private:
-    const char *mBuffer;
-    uint8_t     mLength;
 };
 
 /**
  * This structure represents an IEEE802.15.4 Network Name.
  *
  */
-class NetworkName : public otNetworkName
+class NetworkName : public otNetworkName, public Unequatable<NetworkName>
 {
 public:
-    enum
-    {
-        kMaxSize = OT_NETWORK_NAME_MAX_SIZE, // Maximum number of chars in Network Name (excludes null char).
-    };
+    /**
+     * This constant specified the maximum number of chars in Network Name (excludes null char).
+     *
+     */
+    static constexpr uint8_t kMaxSize = OT_NETWORK_NAME_MAX_SIZE;
 
     /**
      * This constructor initializes the IEEE802.15.4 Network Name as an empty string.
@@ -612,7 +717,7 @@ typedef NetworkName DomainName;
  * This enumeration defines the radio link types.
  *
  */
-enum RadioType
+enum RadioType : uint8_t
 {
 #if OPENTHREAD_CONFIG_RADIO_LINK_IEEE_802_15_4_ENABLE
     kRadioTypeIeee802154, ///< IEEE 802.15.4 (2.4GHz) link type.
@@ -622,15 +727,12 @@ enum RadioType
 #endif
 };
 
-enum
-{
-    /**
-     * This constant specifies the number of supported radio link types.
-     *
-     */
-    kNumRadioTypes = (((OPENTHREAD_CONFIG_RADIO_LINK_IEEE_802_15_4_ENABLE) ? 1 : 0) +
-                      ((OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE) ? 1 : 0)),
-};
+/**
+ * This constant specifies the number of supported radio link types.
+ *
+ */
+constexpr uint8_t kNumRadioTypes = (((OPENTHREAD_CONFIG_RADIO_LINK_IEEE_802_15_4_ENABLE) ? 1 : 0) +
+                                    ((OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE) ? 1 : 0));
 
 /**
  * This class represents a set of radio links.
@@ -639,10 +741,7 @@ enum
 class RadioTypes
 {
 public:
-    enum
-    {
-        kInfoStringSize = 32, ///< Max chars for the info string (`ToString()`).
-    };
+    static constexpr uint16_t kInfoStringSize = 32; ///< Max chars for the info string (`ToString()`).
 
     /**
      * This type defines the fixed-length `String` object returned from `ToString()`.
@@ -671,7 +770,7 @@ public:
      * @param[in] aMask   A bit-mask representing the radio types (the first bit corresponds to radio type 0, and so on)
      *
      */
-    RadioTypes(uint8_t aMask)
+    explicit RadioTypes(uint8_t aMask)
         : mBitMask(aMask)
     {
     }
@@ -922,6 +1021,12 @@ private:
  */
 
 } // namespace Mac
+
+DefineCoreType(otExtAddress, Mac::ExtAddress);
+DefineCoreType(otMacKey, Mac::Key);
+DefineCoreType(otExtendedPanId, Mac::ExtendedPanId);
+DefineCoreType(otNetworkName, Mac::NetworkName);
+
 } // namespace ot
 
 #endif // MAC_TYPES_HPP_

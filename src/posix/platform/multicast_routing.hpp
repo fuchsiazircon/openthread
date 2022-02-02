@@ -48,17 +48,9 @@
 namespace ot {
 namespace Posix {
 
-/**
- * This class implements Multicast Routing management.
- *
- */
 class MulticastRoutingManager : public Mainloop::Source, private NonCopyable
 {
 public:
-    /**
-     * This constructor initializes a Multicast Routing manager instance.
-     *
-     */
     explicit MulticastRoutingManager()
 
         : mLastExpireTime(0)
@@ -66,37 +58,10 @@ public:
     {
     }
 
-    /**
-     * This method initializes the Multicast Routing manager.
-     *
-     * @param[in]  aInstance  A pointer to an OpenThread instance.
-     *
-     */
-    void Init(otInstance *aInstance);
-
-    /**
-     * This method updates the fd_set and timeout for mainloop.
-     *
-     * @param[inout]    aContext    A reference to the mainloop context.
-     *
-     */
+    void SetUp(void);
+    void TearDown(void);
     void Update(otSysMainloopContext &aContext) override;
-
-    /**
-     * This method performs Multicast Routing processing.
-     *
-     * @param[in]   aContext    A reference to the mainloop context.
-     *
-     */
     void Process(const otSysMainloopContext &aContext) override;
-
-    /**
-     * This method handles Thread state changes.
-     *
-     * @param[in] aInstance  A pointer to an OpenThread instance.
-     * @param[in] aFlags     Flags that denote the state change events.
-     *
-     */
     void HandleStateChange(otInstance *aInstance, otChangedFlags aFlags);
 
 private:
@@ -143,6 +108,7 @@ private:
     void    Disable(void);
     void    Add(const Ip6::Address &aAddress);
     void    Remove(const Ip6::Address &aAddress);
+    void    UpdateMldReport(const Ip6::Address &aAddress, bool isAdd);
     bool    HasMulticastListener(const Ip6::Address &aAddress) const;
     bool    IsEnabled(void) const { return mMulticastRouterSock >= 0; }
     void    InitMulticastRouterSock(void);
@@ -169,7 +135,6 @@ private:
     MulticastForwardingCache mMulticastForwardingCacheTable[kMulitcastForwardingCacheTableSize];
     uint64_t                 mLastExpireTime;
     int                      mMulticastRouterSock;
-    otInstance *             mInstance;
 };
 
 } // namespace Posix

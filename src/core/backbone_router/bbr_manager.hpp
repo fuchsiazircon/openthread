@@ -169,10 +169,7 @@ public:
                                             uint32_t                        aTimeSinceLastTransaction);
 
 private:
-    enum
-    {
-        kTimerInterval = 1000,
-    };
+    static constexpr uint32_t kTimerInterval = 1000;
 
 #if OPENTHREAD_CONFIG_BACKBONE_ROUTER_MULTICAST_ROUTING_ENABLE
     static void HandleMulticastListenerRegistration(void *               aContext,
@@ -210,7 +207,6 @@ private:
                                    uint16_t                     aSrcRloc16,
                                    const NdProxyTable::NdProxy &aNdProxy);
     Error       SendBackboneAnswer(const Ip6::Address &            aDstAddr,
-                                   uint16_t                        aDstPort,
                                    const Ip6::Address &            aDua,
                                    const Ip6::InterfaceIdentifier &aMeshLocalIid,
                                    uint32_t                        aTimeSinceLastTransaction,

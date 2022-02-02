@@ -69,6 +69,7 @@ BACKBONE_PREFIX = f'{0x9100 + PORT_OFFSET:04x}::/64'
 BACKBONE_PREFIX_REGEX_PATTERN = f'^{0x9100 + PORT_OFFSET:04x}:'
 BACKBONE_DOCKER_NETWORK_NAME = f'backbone{PORT_OFFSET}'
 BACKBONE_IFNAME = 'eth0'
+THREAD_IFNAME = 'wpan0'
 
 OTBR_DOCKER_IMAGE = os.getenv('OTBR_DOCKER_IMAGE', 'otbr-ot12-backbone-ci')
 OTBR_DOCKER_NAME_PREFIX = f'otbr_{PORT_OFFSET}_'
@@ -265,6 +266,7 @@ def create_default_mle_tlvs_factories():
         mle.TlvType.PENDING_TIMESTAMP: mle.PendingTimestampFactory(),
         mle.TlvType.CSL_CHANNEL: mle.CslChannelFactory(),
         mle.TlvType.CSL_SYNCHRONIZED_TIMEOUT: mle.CslSynchronizedTimeoutFactory(),
+        mle.TlvType.CSL_CLOCK_ACCURACY: mle.CslClockAccuracyFactory(),
         mle.TlvType.ACTIVE_OPERATIONAL_DATASET: mle.ActiveOperationalDatasetFactory(),
         mle.TlvType.PENDING_OPERATIONAL_DATASET: mle.PendingOperationalDatasetFactory(),
         mle.TlvType.TIME_REQUEST: mle.TimeRequestFactory(),

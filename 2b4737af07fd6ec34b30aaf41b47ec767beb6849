@@ -20,6 +20,24 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "3fb59729_7d637e82",
+        "filename": "examples/apps/cli/cli_uart.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 1,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2022-02-02T18:18:22Z",
+      "side": 1,
+      "message": "Ack",
+      "parentUuid": "e64946e6_48aaea37",
+      "revId": "2b4737af07fd6ec34b30aaf41b47ec767beb6849",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "60cc735f_b90c5e04",
         "filename": "third_party/tcplp/lib/bitmap.h",
         "patchSetId": 1
@@ -31,6 +49,24 @@
       "writtenOn": "2022-02-02T00:57:57Z",
       "side": 1,
       "message": "Need to remove all files under \u0027third_party\u0027 folder except mbedtls.",
+      "revId": "2b4737af07fd6ec34b30aaf41b47ec767beb6849",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "b7651891_9165a850",
+        "filename": "third_party/tcplp/lib/bitmap.h",
+        "patchSetId": 1
+      },
+      "lineNbr": 1,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2022-02-02T18:18:22Z",
+      "side": 1,
+      "message": "I think I can get away with removing this for now, but this will likely be needed for the next merge into OpenThread.",
+      "parentUuid": "60cc735f_b90c5e04",
       "revId": "2b4737af07fd6ec34b30aaf41b47ec767beb6849",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }

@@ -16,6 +16,24 @@
       "message": "FYI: The roller failed, but we are working on it.",
       "revId": "9876bf2e797e8df39345d4809bb64a9fcfe0f46f",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "611443b3_655eb510",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 35461
+      },
+      "writtenOn": "2022-02-03T01:13:46Z",
+      "side": 1,
+      "message": "Looks like it got it.",
+      "parentUuid": "e1c9ec3e_315dce55",
+      "revId": "9876bf2e797e8df39345d4809bb64a9fcfe0f46f",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

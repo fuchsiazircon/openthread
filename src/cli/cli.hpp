@@ -76,8 +76,6 @@
 #include "common/debug.hpp"
 #include "common/instance.hpp"
 #include "common/type_traits.hpp"
-#include "utils/lookup_table.hpp"
-#include "utils/parse_cmdline.hpp"
 
 namespace ot {
 
@@ -204,6 +202,16 @@ public:
      */
     static const char *LinkModeToString(const otLinkModeConfig &aLinkMode, char (&aStringBuffer)[kLinkModeStringSize]);
 
+    /**
+     * This method converts an IPv6 address origin `OT_ADDRESS_ORIGIN_*` value to human-readable string.
+     *
+     * @param[in] aOrigin   The IPv6 address origin to convert.
+     *
+     * @returns A human-readable string representation of @p aOrigin.
+     *
+     */
+    static const char *AddressOriginToString(uint8_t aOrigin);
+
 protected:
     static Interpreter *sInterpreter;
 
@@ -219,11 +227,7 @@ private:
     static constexpr uint32_t kNetworkDiagnosticTimeoutMsecs = 5000;
     static constexpr uint32_t kLocateTimeoutMsecs            = 2500;
 
-    struct Command
-    {
-        const char *mName;
-        otError (Interpreter::*mHandler)(Arg aArgs[]);
-    };
+    using Command = CommandEntry<Interpreter>;
 
     template <typename ValueType> using GetHandler         = ValueType (&)(otInstance *);
     template <typename ValueType> using SetHandler         = void (&)(otInstance *, ValueType);
@@ -328,6 +332,7 @@ private:
     otError ProcessCcaThreshold(Arg aArgs[]);
 #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
     otError ProcessCcm(Arg aArgs[]);
+    otError ProcessThreadVersionCheck(Arg aArgs[]);
 #endif
     otError ProcessBufferInfo(Arg aArgs[]);
     otError ProcessChannel(Arg aArgs[]);
@@ -392,9 +397,6 @@ private:
     otError ProcessEidCache(Arg aArgs[]);
 #endif
     otError ProcessEui64(Arg aArgs[]);
-#if OPENTHREAD_POSIX && !defined(FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION)
-    otError ProcessExit(Arg aArgs[]);
-#endif
     otError ProcessLog(Arg aArgs[]);
     otError ProcessExtAddress(Arg aArgs[]);
     otError ProcessExtPanId(Arg aArgs[]);
@@ -405,12 +407,7 @@ private:
     otError ProcessFem(Arg aArgs[]);
     otError ProcessIfconfig(Arg aArgs[]);
     otError ProcessIpAddr(Arg aArgs[]);
-    otError ProcessIpAddrAdd(Arg aArgs[]);
-    otError ProcessIpAddrDel(Arg aArgs[]);
     otError ProcessIpMulticastAddr(Arg aArgs[]);
-    otError ProcessIpMulticastAddrAdd(Arg aArgs[]);
-    otError ProcessIpMulticastAddrDel(Arg aArgs[]);
-    otError ProcessMulticastPromiscuous(Arg aArgs[]);
 #if OPENTHREAD_CONFIG_JOINER_ENABLE
     otError ProcessJoiner(Arg aArgs[]);
 #endif
@@ -444,8 +441,6 @@ private:
 #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_TMF_PROXY_MLR_ENABLE && OPENTHREAD_CONFIG_COMMISSIONER_ENABLE
     otError ProcessMlr(Arg aArgs[]);
 
-    otError ProcessMlrReg(Arg aArgs[]);
-
     static void HandleMlrRegResult(void *              aContext,
                                    otError             aError,
                                    uint8_t             aMlrStatus,
@@ -465,10 +460,6 @@ private:
     otError ProcessNeighbor(Arg aArgs[]);
 #endif
     otError ProcessNetworkData(Arg aArgs[]);
-    otError ProcessNetworkDataPrefix(void);
-    otError ProcessNetworkDataRoute(void);
-    otError ProcessNetworkDataService(void);
-
     otError ProcessNetstat(Arg aArgs[]);
 #if OPENTHREAD_CONFIG_TMF_NETDATA_SERVICE_ENABLE
     otError ProcessService(Arg aArgs[]);
@@ -499,9 +490,6 @@ private:
     otError ProcessPollPeriod(Arg aArgs[]);
 #if OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE
     otError ProcessPrefix(Arg aArgs[]);
-    otError ProcessPrefixAdd(Arg aArgs[]);
-    otError ProcessPrefixRemove(Arg aArgs[]);
-    otError ProcessPrefixList(void);
 #endif
     otError ProcessPromiscuous(Arg aArgs[]);
 #if OPENTHREAD_FTD
@@ -511,6 +499,9 @@ private:
     otError ProcessPskcRef(Arg aArgs[]);
 #endif
 #endif
+#if OPENTHREAD_CONFIG_MAC_FILTER_ENABLE && OPENTHREAD_CONFIG_RADIO_LINK_IEEE_802_15_4_ENABLE
+    otError ProcessRadioFilter(Arg aArgs[]);
+#endif
     otError ProcessRcp(Arg aArgs[]);
     otError ProcessRegion(Arg aArgs[]);
 #if OPENTHREAD_FTD
@@ -518,9 +509,6 @@ private:
 #endif
 #if OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE
     otError ProcessRoute(Arg aArgs[]);
-    otError ProcessRouteAdd(Arg aArgs[]);
-    otError ProcessRouteRemove(Arg aArgs[]);
-    otError ProcessRouteList(void);
 #endif
 #if OPENTHREAD_FTD
     otError ProcessRouter(Arg aArgs[]);
@@ -551,16 +539,14 @@ private:
     otError ProcessUptime(Arg aArgs[]);
 #endif
 #if OPENTHREAD_CONFIG_MAC_FILTER_ENABLE
-    otError ProcessMacFilter(Arg aArgs[]);
-    void    PrintMacFilter(void);
-    otError ProcessMacFilterAddress(Arg aArgs[]);
-    otError ProcessMacFilterRss(Arg aArgs[]);
+    otError            ProcessMacFilter(Arg aArgs[]);
+    void               PrintMacFilter(void);
+    otError            ProcessMacFilterAddress(Arg aArgs[]);
+    otError            ProcessMacFilterRss(Arg aArgs[]);
+    void               OutputMacFilterEntry(const otMacFilterEntry &aEntry);
+    static const char *MacFilterAddressModeToString(otMacFilterAddressMode aMode);
 #endif
     otError ProcessMac(Arg aArgs[]);
-    otError ProcessMacRetries(Arg aArgs[]);
-#if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
-    otError ProcessMacSend(Arg aArgs[]);
-#endif
 #if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
     otError ProcessTrel(Arg aArgs[]);
 #endif
@@ -817,6 +803,9 @@ private:
         {"pskcref", &Interpreter::ProcessPskcRef},
 #endif
 #endif
+#if OPENTHREAD_CONFIG_MAC_FILTER_ENABLE && OPENTHREAD_CONFIG_RADIO_LINK_IEEE_802_15_4_ENABLE
+        {"radiofilter", &Interpreter::ProcessRadioFilter},
+#endif
         {"rcp", &Interpreter::ProcessRcp},
         {"region", &Interpreter::ProcessRegion},
 #if OPENTHREAD_FTD
@@ -858,6 +847,9 @@ private:
 #if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
         {"trel", &Interpreter::ProcessTrel},
 #endif
+#if OPENTHREAD_FTD && OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
+        {"tvcheck", &Interpreter::ProcessThreadVersionCheck},
+#endif
         {"txpower", &Interpreter::ProcessTxPower},
         {"udp", &Interpreter::ProcessUdp},
         {"unsecureport", &Interpreter::ProcessUnsecurePort},
@@ -868,7 +860,7 @@ private:
         {"version", &Interpreter::ProcessVersion},
     };
 
-    static_assert(Utils::LookupTable::IsSorted(sCommands), "Command Table is not sorted");
+    static_assert(BinarySearch::IsSorted(sCommands), "Command Table is not sorted");
 
     const otCliCommand *mUserCommands;
     uint8_t             mUserCommandsLength;

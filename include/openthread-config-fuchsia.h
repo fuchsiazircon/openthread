@@ -43,7 +43,7 @@
 #define OPENTHREAD_CONFIG_PLATFORM_UDP_ENABLE 1
 
 /* Define to 1 if you want to enable backbone router support */
-#define OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE 0
+#define OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE 1
 
 /* Define to 1 if you want to enable SRP server support */
 #define OPENTHREAD_CONFIG_SRP_SERVER_ENABLE 1

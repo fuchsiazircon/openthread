@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "1384aafc_99a156a9",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2022-02-06T23:42:53Z",
+      "side": 1,
+      "message": "I needed to add the third-party project `tcplp` in order to compile---it is apparently now required. I also had to make a small change to `heap_allocatable.hpp` in order to compile, due to a duplicate definition of C++\u0027s `new` operator.",
+      "revId": "423ad9653969c1710a8da236d8dded66fb54a743",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

@@ -107,6 +107,27 @@ target_link_libraries(ot-test-array
         ${COMMON_LIBS}
 )
 
+add_executable(ot-test-binary-search
+    test_binary_search.cpp
+)
+
+target_include_directories(ot-test-binary-search
+    PRIVATE
+        ${COMMON_INCLUDES}
+)
+
+target_compile_options(ot-test-binary-search
+    PRIVATE
+        ${COMMON_COMPILE_OPTIONS}
+)
+
+target_link_libraries(ot-test-binary-search
+    PRIVATE
+        ${COMMON_LIBS}
+)
+
+add_test(NAME ot-test-binary-search COMMAND ot-test-binary-search)
+
 add_executable(ot-test-child
     test_child.cpp
 )
@@ -233,6 +254,28 @@ target_link_libraries(ot-test-dns
 )
 
 add_test(NAME ot-test-dns COMMAND ot-test-dns)
+
+add_executable(ot-test-dso
+    test_dso.cpp
+)
+
+target_include_directories(ot-test-dso
+    PRIVATE
+        ${COMMON_INCLUDES}
+)
+
+target_compile_options(ot-test-dso
+    PRIVATE
+        ${COMMON_COMPILE_OPTIONS}
+)
+
+target_link_libraries(ot-test-dso
+    PRIVATE
+        ${COMMON_LIBS}
+)
+
+add_test(NAME ot-test-dso COMMAND ot-test-dso)
+
 
 add_executable(ot-test-ecdsa
     test_ecdsa.cpp
@@ -429,27 +472,6 @@ target_link_libraries(ot-test-linked-list
 )
 
 add_test(NAME ot-test-linked-list COMMAND ot-test-linked-list)
-
-add_executable(ot-test-lookup-table
-    test_lookup_table.cpp
-)
-
-target_include_directories(ot-test-lookup-table
-    PRIVATE
-        ${COMMON_INCLUDES}
-)
-
-target_compile_options(ot-test-lookup-table
-    PRIVATE
-        ${COMMON_COMPILE_OPTIONS}
-)
-
-target_link_libraries(ot-test-lookup-table
-    PRIVATE
-        ${COMMON_LIBS}
-)
-
-add_test(NAME ot-test-lookup-table COMMAND ot-test-lookup-table)
 
 add_executable(ot-test-lowpan
     test_lowpan.cpp
@@ -705,6 +727,27 @@ target_link_libraries(ot-test-pskc
 
 add_test(NAME ot-test-pskc COMMAND ot-test-pskc)
 
+add_executable(ot-test-smart-ptrs
+    test_smart_ptrs.cpp
+)
+
+target_include_directories(ot-test-smart-ptrs
+    PRIVATE
+        ${COMMON_INCLUDES}
+)
+
+target_compile_options(ot-test-smart-ptrs
+    PRIVATE
+        ${COMMON_COMPILE_OPTIONS}
+)
+
+target_link_libraries(ot-test-smart-ptrs
+    PRIVATE
+        ${COMMON_LIBS}
+)
+
+add_test(NAME ot-test-smart-ptrs COMMAND ot-test-smart-ptrs)
+
 add_executable(ot-test-meshcop
     test_meshcop.cpp
 )
@@ -725,6 +768,27 @@ target_link_libraries(ot-test-meshcop
 )
 
 add_test(NAME ot-test-meshcop COMMAND ot-test-meshcop)
+
+add_executable(ot-test-serial-number
+    test_serial_number.cpp
+)
+
+target_include_directories(ot-test-serial-number
+    PRIVATE
+        ${COMMON_INCLUDES}
+)
+
+target_compile_options(ot-test-serial-number
+    PRIVATE
+        ${COMMON_COMPILE_OPTIONS}
+)
+
+target_link_libraries(ot-test-serial-number
+    PRIVATE
+        ${COMMON_LIBS}
+)
+
+add_test(NAME ot-test-serial-number COMMAND ot-test-serial-number)
 
 add_executable(ot-test-string
     test_string.cpp

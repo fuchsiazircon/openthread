@@ -247,7 +247,13 @@ void Output::OutputFormatV(const char *aFormat, va_list aArguments)
     va_copy(args, aArguments);
 #endif
 
+#if OPENTHREAD_CONFIG_CLI_PREFORMAT_OUTPUT
+    char outputString[kInputOutputLogStringSize];
+    vsnprintf(outputString, sizeof(outputString) - 1, aFormat, aArguments);
+    mCallback(mCallbackContext, outputString, aArguments);
+#else
     mCallback(mCallbackContext, aFormat, aArguments);
+#endif
 
 #if OPENTHREAD_CONFIG_CLI_LOG_INPUT_OUTPUT_ENABLE
     VerifyOrExit(mEmittingCommandOutput);

@@ -160,8 +160,9 @@ group("libopenthread-spinel-rcp-legacy-extensions") {
 if (current_os == "fuchsia") {
   group("lib-ot-core") {
     public_deps = [
-      ":libopenthread-ftd",
+      ":libopenthread-cli-ftd",
       "src/core:libopenthread-ftd",
+      "src/cli:libopenthread-cli-ftd",
       "src/ncp:libopenthread-ncp-ftd",
     ]
   }

@@ -30,6 +30,12 @@
 #include <openthread-config-android-version.h>
 #endif
 
+/* Define to 1 to no longer require the use of the va_list on otCliOutputCallback. */
+#define OPENTHREAD_CONFIG_CLI_PREFORMAT_OUTPUT 1
+
+/* Define to 0 to disable the CLI prompt. */
+#define OPENTHREAD_CONFIG_CLI_PROMPT_ENABLE 0
+
 /* Define to 1 to enable the border agent feature. */
 #define OPENTHREAD_CONFIG_BORDER_AGENT_ENABLE 1
 

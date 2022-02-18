@@ -43,7 +43,7 @@
 #define OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE 1
 
 /* Define to 1 if you want to enable Border Routing */
-#define OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE 0
+#define OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE 1
 
 /* Define to 1 if you want to enable platform UDP. */
 #define OPENTHREAD_CONFIG_PLATFORM_UDP_ENABLE 1

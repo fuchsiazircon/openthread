@@ -33,6 +33,15 @@
 /* Define to 1 to no longer require the use of the va_list on otCliOutputCallback. */
 #define OPENTHREAD_CONFIG_CLI_PREFORMAT_OUTPUT 1
 
+/* Define to 1 to enable the DNS-SD Server API. */
+#define OPENTHREAD_CONFIG_DNSSD_SERVER_ENABLE 1
+
+/* Define to 1 to enable the SRP client API. */
+#define OPENTHREAD_CONFIG_SRP_CLIENT_ENABLE 1
+
+/* Define to 1 to enable the DNS client API. */
+#define DOPENTHREAD_CONFIG_DNS_CLIENT_ENABLE 1
+
 /* Define to 0 to disable the CLI prompt. */
 #define OPENTHREAD_CONFIG_CLI_PROMPT_ENABLE 0
 
@@ -67,7 +76,7 @@
 #define OPENTHREAD_CONFIG_CHANNEL_MANAGER_ENABLE 0
 
 /* Define to 1 if you want to use channel monitor feature */
-#define OPENTHREAD_CONFIG_CHANNEL_MONITOR_ENABLE 0
+#define OPENTHREAD_CONFIG_CHANNEL_MONITOR_ENABLE 1
 
 /* Define to 1 if you want to use child supervision feature */
 #define OPENTHREAD_CONFIG_CHILD_SUPERVISION_ENABLE 1

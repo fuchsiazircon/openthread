@@ -31,6 +31,8 @@ config("openthread_config") {
   cflags = [
     "-Wno-ambiguous-reversed-operator",
     "-Wno-deprecated-copy",
+    "-Wno-implicit-fallthrough",
+    "-Wno-extra-semi",
   ]
   defines = []
   if (openthread_config_file != "") {
@@ -50,6 +52,8 @@ config("openthread_config_legacy_extensions") {
   cflags = [
     "-Wno-ambiguous-reversed-operator",
     "-Wno-deprecated-copy",
+    "-Wno-implicit-fallthrough",
+    "-Wno-extra-semi",
   ]
   defines = []
   defines += [ "OPENTHREAD_CONFIG_FILE=\"openthread-config-fuchsia-legacy-extensions.h\"" ]

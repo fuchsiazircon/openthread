@@ -33,6 +33,7 @@ config("openthread_config") {
     "-Wno-deprecated-copy",
     "-Wno-implicit-fallthrough",
     "-Wno-extra-semi",
+    "-Wno-unused-but-set-variable",
   ]
   defines = []
   if (openthread_config_file != "") {

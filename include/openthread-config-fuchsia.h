@@ -151,6 +151,16 @@
 #endif
 
 /**
+ * @def OPENTHREAD_CONFIG_DUA_ENABLE
+ *
+ * When set, enables Domain Unicast Address on device.
+ *
+ */
+#ifndef OPENTHREAD_CONFIG_DUA_ENABLE
+#define OPENTHREAD_CONFIG_DUA_ENABLE 1
+#endif
+
+/**
  * @def OPENTHREAD_CONFIG_MLE_MAX_CHILDREN
  *
  * The maximum number of children.

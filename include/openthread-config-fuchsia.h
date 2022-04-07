@@ -40,7 +40,13 @@
 #define OPENTHREAD_CONFIG_SRP_CLIENT_ENABLE 1
 
 /* Define to 1 to enable the DNS client API. */
-#define DOPENTHREAD_CONFIG_DNS_CLIENT_ENABLE 1
+#define OPENTHREAD_CONFIG_DNS_CLIENT_ENABLE 1
+
+/* Define to 1 to enable the DNS client service discovery API. */
+#define OPENTHREAD_CONFIG_DNS_CLIENT_SERVICE_DISCOVERY_ENABLE 1
+
+/* Define to 1 to enable the ping sender API. */
+#define OPENTHREAD_CONFIG_PING_SENDER_ENABLE 1
 
 /* Define to 0 to disable the CLI prompt. */
 #define OPENTHREAD_CONFIG_CLI_PROMPT_ENABLE 0

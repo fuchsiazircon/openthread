@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "a7099db6_a75ac6a8",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2022-04-14T22:41:00Z",
+      "side": 1,
+      "message": "FYI: This CL is not intended for the `main` branch. It is intended for `releases/f6.1`. Setting CR-2 to make this clear.",
+      "revId": "93f59f9d76a3d3fd891ee3321ccf3502d1d435d7",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

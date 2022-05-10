@@ -26,9 +26,12 @@
 #
 
 _openthread_config_file = ""
+<<<<<<< HEAD   (6ccc0e [openthread] Enable some additional configuration flags.)
 if (current_os == "fuchsia") {
   _openthread_config_file = "<openthread-config-fuchsia.h>"
 }
+=======
+>>>>>>> BRANCH (645fbc [csl] allow scheduling delayed reception in any radio state )
 
 declare_args() {
   # OpenThread config header.
@@ -234,6 +237,9 @@ if (openthread_enable_core_config_args) {
     # Enable builtin mbedtls management
     openthread_config_enable_builtin_mbedtls_management =
         openthread_external_mbedtls == ""
+
+    # Enable radio coexistence
+    openthread_config_coexistence_enable = false
   }
 }
 

@@ -133,6 +133,7 @@ mbedtls_sources = [
   "repo/library/camellia.c",
   "repo/library/ccm.c",
   "repo/library/certs.c",
+  "repo/library/constant_time.c",
   "repo/library/chacha20.c",
   "repo/library/chachapoly.c",
   "repo/library/cipher.c",

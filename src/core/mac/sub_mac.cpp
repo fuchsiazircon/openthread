@@ -337,6 +337,8 @@ Error SubMac::Send(void)
 {
     Error error = kErrorNone;
 
+    LogInfo("Parag - submac send called here %s %d", __FILE__, __LINE__);
+
     switch (mState)
     {
     case kStateDisabled:
@@ -349,6 +351,7 @@ Error SubMac::Send(void)
     case kStateDelayBeforeRetx:
 #endif
     case kStateEnergyScan:
+        LogInfo("Parag - invalid state %d here %s %d", mState,  __FILE__, __LINE__);
         ExitNow(error = kErrorInvalidState);
         OT_UNREACHABLE_CODE(break);
 
@@ -363,6 +366,7 @@ Error SubMac::Send(void)
 #if OPENTHREAD_CONFIG_MAC_FILTER_ENABLE
     if (mRadioFilterEnabled)
     {
+        LogInfo("Parag - RadioFilterEnabled, calling transmit done here %s %d", __FILE__, __LINE__);
         mCallbacks.TransmitDone(mTransmitFrame, nullptr, mTransmitFrame.GetAckRequest() ? kErrorNoAck : kErrorNone);
         ExitNow();
     }
@@ -373,9 +377,12 @@ Error SubMac::Send(void)
     mCsmaBackoffs    = 0;
     mTransmitRetries = 0;
 
+
 #if OPENTHREAD_CONFIG_MAC_ADD_DELAY_ON_NO_ACK_ERROR_BEFORE_RETRY
     mRetxDelayBackOffExponent = kRetxDelayMinBackoffExponent;
 #endif
+
+    LogInfo("Parag - done with process transmit security, now will do backoff with delay: %d, calling transmit done here %s %d", mRetxDelayBackOffExponent , __FILE__, __LINE__);
 
     StartCsmaBackoff();
 
@@ -426,6 +433,7 @@ exit:
 
 void SubMac::StartCsmaBackoff(void)
 {
+    LogInfo("Parag - starting cmsa backoff here %s %d", __FILE__, __LINE__);
     uint8_t backoffExponent = kCsmaMinBe + mCsmaBackoffs;
 
 #if !OPENTHREAD_MTD && OPENTHREAD_CONFIG_MAC_CSL_TRANSMITTER_ENABLE
@@ -465,6 +473,7 @@ void SubMac::StartCsmaBackoff(void)
         backoffExponent = kCsmaMaxBe;
     }
 
+    LogInfo("Parag - Ending CMSA backoff, starting timer for the same here %s %d", __FILE__, __LINE__);
     StartTimerForBackoff(backoffExponent);
 
 exit:
@@ -505,9 +514,13 @@ void SubMac::BeginTransmit(void)
 {
     Error error;
 
+
+
 #if !OPENTHREAD_MTD && OPENTHREAD_CONFIG_MAC_CSL_TRANSMITTER_ENABLE
+    LogInfo("Parag entered begin transmit here %s, %d", __FILE__,  __LINE__);
     VerifyOrExit(mState == kStateCsmaBackoff || mState == kStateCslTransmit);
 #else
+    LogInfo("Parag entered begin transmit here %s, %d", __FILE__,  __LINE__);
     VerifyOrExit(mState == kStateCsmaBackoff);
 #endif
 
@@ -534,6 +547,7 @@ void SubMac::BeginTransmit(void)
         error = Get<Radio>().Transmit(mTransmitFrame);
     }
 
+    LogInfo("Parag -- Done with transmit here %s, %d", __FILE__,  __LINE__);
     SuccessOrAssert(error);
 
 exit:

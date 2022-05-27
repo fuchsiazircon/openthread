@@ -919,6 +919,7 @@ void Mac::BeginTransmit(void)
 
 #if OPENTHREAD_FTD
     case kOperationTransmitDataIndirect:
+        LogInfo("Parag - inside BeginTransmit function, case kOperationTransmitDataIndirect");
         txFrames.SetChannel(mRadioChannel);
         txFrames.SetMaxCsmaBackoffs(kMaxCsmaBackoffsIndirect);
         txFrames.SetMaxFrameRetries(mMaxFrameRetriesIndirect);
@@ -928,6 +929,7 @@ void Mac::BeginTransmit(void)
         // If the frame is marked as retransmission, then data sequence number is already set.
         if (!frame->IsARetransmission())
         {
+            LogInfo("Parag - frame is marked as retransmission");
             frame->SetSequence(mDataSequence++);
         }
         break;
@@ -956,6 +958,8 @@ void Mac::BeginTransmit(void)
 
 #if OPENTHREAD_CONFIG_TIME_SYNC_ENABLE
     {
+
+        LogInfo("Parag - here %s, %d" __FILE__  __LINE__);
         uint8_t timeIeOffset = GetTimeIeOffset(*frame);
 
         frame->SetTimeIeOffset(timeIeOffset);
@@ -970,6 +974,7 @@ void Mac::BeginTransmit(void)
 
     if (!frame->IsSecurityProcessed())
     {
+        LogInfo("Parag - here :%s %d", __FILE__, __LINE__);
 #if OPENTHREAD_CONFIG_MULTI_RADIO
         // Go through all selected radio link types for this tx and
         // copy the frame into correct `TxFrame` for each radio type
@@ -1008,6 +1013,8 @@ void Mac::BeginTransmit(void)
 #endif
     }
 
+    LogInfo("Parag - here :%s %d", __FILE__, __LINE__);
+
     mBroadcastTransmitCount = 0;
 
 #if OPENTHREAD_CONFIG_MULTI_RADIO
@@ -1024,9 +1031,11 @@ void Mac::BeginTransmit(void)
     {
         mTxError = kErrorNone;
     }
+    LogInfo("Parag - here :%s %d", __FILE__, __LINE__);
 #endif
 
 #if OPENTHREAD_CONFIG_MAC_STAY_AWAKE_BETWEEN_FRAGMENTS
+    LogInfo("Parag - here :%s %d", __FILE__, __LINE__);
     if (!mRxOnWhenIdle && !mPromiscuous)
     {
         mShouldDelaySleep = frame->GetFramePending();
@@ -1035,8 +1044,10 @@ void Mac::BeginTransmit(void)
 #endif
 
 #if OPENTHREAD_CONFIG_MULTI_RADIO
+    LogInfo("Parag - here :%s %d", __FILE__, __LINE__);
     mLinks.Send(*frame, mTxPendingRadioLinks);
 #else
+    LogInfo("Parag - here :%s %d", __FILE__, __LINE__);
     mLinks.Send();
 #endif
 
@@ -1044,6 +1055,7 @@ exit:
 
     if (frame == nullptr)
     {
+        LogInfo("Parag - here :%s %d", __FILE__, __LINE__);
         // If the frame could not be prepared and the tx is being
         // aborted, we set the frame length to zero to mark it as empty.
         // The empty frame helps differentiate between an aborted tx due

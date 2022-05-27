@@ -40,6 +40,7 @@
 namespace ot {
 namespace Mac {
 
+RegisterLogModule("Mac");
 //---------------------------------------------------------------------------------------------------------------------
 // TxFrames
 
@@ -140,15 +141,18 @@ Links::Links(Instance &aInstance)
 
 void Links::Send(TxFrame &aFrame, RadioTypes aRadioTypes)
 {
+    LogInfo("Parag - send function here %s, %d",  __FILE__,  __LINE__);
 #if OPENTHREAD_CONFIG_RADIO_LINK_IEEE_802_15_4_ENABLE
     if (aRadioTypes.Contains(kRadioTypeIeee802154) && mTxFrames.mTxFrame802154.IsEmpty())
     {
+        LogInfo("Parag - empty frame check here %s, %d",  __FILE__,  __LINE__);
         mTxFrames.mTxFrame802154.CopyFrom(aFrame);
     }
 #endif
 #if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
     if (aRadioTypes.Contains(kRadioTypeTrel) && mTxFrames.mTxFrameTrel.IsEmpty())
     {
+        LogInfo("Parag - Trel check here %s, %d",  __FILE__,  __LINE__);
         mTxFrames.mTxFrameTrel.CopyFrom(aFrame);
     }
 #endif
@@ -156,12 +160,14 @@ void Links::Send(TxFrame &aFrame, RadioTypes aRadioTypes)
 #if OPENTHREAD_CONFIG_RADIO_LINK_IEEE_802_15_4_ENABLE
     if (aRadioTypes.Contains(kRadioTypeIeee802154))
     {
+        LogInfo("Parag - Submac send here %s, %d",  __FILE__,  __LINE__);
         SuccessOrAssert(mSubMac.Send());
     }
 #endif
 #if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
     if (aRadioTypes.Contains(kRadioTypeTrel))
     {
+        LogInfo("Parag - Trel send here %s, %d",  __FILE__,  __LINE__);
         mTrel.Send();
     }
 #endif

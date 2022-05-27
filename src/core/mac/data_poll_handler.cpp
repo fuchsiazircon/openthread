@@ -151,6 +151,7 @@ void DataPollHandler::HandleDataPoll(Mac::RxFrame &aFrame)
 
     if (!aFrame.IsAckedWithFramePending())
     {
+        LogInfo("Parag - not acked with frame pending -- this is an error");
         if ((indirectMsgCount > 0) && macSource.IsShort())
         {
             Get<SourceMatchController>().SetSrcMatchAsShort(*child, true);
@@ -161,11 +162,13 @@ void DataPollHandler::HandleDataPoll(Mac::RxFrame &aFrame)
 
     if (mIndirectTxChild == nullptr)
     {
+        LogInfo("Parag - mIndirectTxChild is nullptr");
         mIndirectTxChild = child;
         Get<Mac::Mac>().RequestIndirectFrameTransmission();
     }
     else
     {
+        LogInfo("Parag - mIndirectTxChild is not nullptr in HandleDataPoll, setting datapoll pending. The value of mIndirectTxChild and child are: %p, %p", static_cast<void *>(mIndirectTxChild),static_cast<void *>( child));
         child->SetDataPollPending(true);
     }
 

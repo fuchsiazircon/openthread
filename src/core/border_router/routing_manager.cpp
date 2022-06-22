@@ -775,6 +775,20 @@ void RoutingManager::StartRoutingPolicyEvaluationDelay(uint32_t aDelayMilli)
     TimeMilli now          = TimerMilli::GetNow();
     TimeMilli evaluateTime = now + aDelayMilli;
     TimeMilli earlestTime  = mLastRouterAdvertisementSendTime + kMinDelayBetweenRtrAdvs;
+    TimeMilli latestTime  = now + kMaxRtrAdvInterval*1000;
+
+    LogInfo("aDelayMilli=%u milliseconds", aDelayMilli);
+    LogInfo("now=%u milliseconds", now);
+    LogInfo("mLastRouterAdvertisementSendTime=%u milliseconds", mLastRouterAdvertisementSendTime);
+    LogInfo("evaluateTime=%u milliseconds", evaluateTime);
+    LogInfo("earlestTime=%u milliseconds", earlestTime);
+    LogInfo("latestTime=%u milliseconds", latestTime);
+    LogInfo("evaluateTime-now=%u milliseconds", int32_t(evaluateTime-now));
+    LogInfo("earlestTime-now=%u milliseconds", int32_t(earlestTime-now));
+
+    if (int32_t(earlestTime-now) > int32_t(kMaxRtrAdvInterval*1000)) {
+        LogInfo("Bad mLastRouterAdvertisementSendTime");
+    }
 
     evaluateTime = OT_MAX(evaluateTime, earlestTime);
 

@@ -16,6 +16,24 @@
       "message": "Shall we go ahead and file a bug?",
       "revId": "ccd7dc30c75ec6c0918d340db741bc30785c9a0f",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "daf823c5_87cae2f8",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 1
+      },
+      "lineNbr": 10,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2022-07-26T23:28:44Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "4c49ad20_ba20b8ef",
+      "revId": "ccd7dc30c75ec6c0918d340db741bc30785c9a0f",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

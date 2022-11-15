@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "0f235385_af540207",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 46564
+      },
+      "writtenOn": "2022-11-15T01:22:01Z",
+      "side": 1,
+      "message": "MLR feature is working with this. The basic MLR test case (5.10.2 Router role) was a bit misleading (false failure) and also the prints and /etc/gn/openthread.gni weren\u0027t interacting properly. This change works as expected.",
+      "revId": "83c2b13363e03dfe4cc56fe4a5fe6299b554cb67",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

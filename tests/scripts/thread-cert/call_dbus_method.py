@@ -1,6 +1,6 @@
-#!/bin/bash
+#!/usr/bin/env python3
 #
-#  Copyright (c) 2020, The OpenThread Authors.
+#  Copyright (c) 2022, The OpenThread Authors.
 #  All rights reserved.
 #
 #  Redistribution and use in source and binary forms, with or without
@@ -26,46 +26,21 @@
 #  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 #  POSSIBILITY OF SUCH DAMAGE.
 #
+import dbus
+import json
+import sys
 
-set -euxo pipefail
 
-reset_source()
-{
-    rm -rf build output tmp
-}
+def main():
+    args = sys.argv[1:]
+    bus = dbus.SystemBus()
+    interface, method_name, arguments = args[0], args[1], json.loads(args[2])
+    obj = bus.get_object('io.openthread.BorderRouter.wpan0', '/io/openthread/BorderRouter/wpan0')
+    iface = dbus.Interface(obj, interface)
+    method = getattr(iface, method_name)
+    res = method(*arguments)
+    print(json.dumps(res))
 
-build_cc2538()
-{
-    local options=(
-        "COMMISSIONER=1"
-        "DHCP6_CLIENT=1"
-        "DHCP6_SERVER=1"
-        "DNS_CLIENT=1"
-        "JOINER=1"
-        "SLAAC=1"
-        # cc2538 does not have enough resources to support Thread 1.3
-        "THREAD_VERSION=1.1"
-    )
 
-    reset_source
-    make -f examples/Makefile-cc2538 "${options[@]}"
-}
-
-main()
-{
-    ./bootstrap
-
-    export CPPFLAGS="${CPPFLAGS:-} -DNDEBUG"
-
-    if [[ $# == 0 ]]; then
-        build_cc2538
-        return 0
-    fi
-
-    while [[ $# != 0 ]]; do
-        "build_$1"
-        shift
-    done
-}
-
-main "$@"
+if __name__ == '__main__':
+    main()

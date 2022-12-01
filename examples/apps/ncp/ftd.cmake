@@ -1,4 +1,5 @@
-#!/bin/bash
+<<<<<<< HEAD   (abfd15 [openthread] Enable MLR feature)
+=======
 #
 #  Copyright (c) 2020, The OpenThread Authors.
 #  All rights reserved.
@@ -27,45 +28,27 @@
 #  POSSIBILITY OF SUCH DAMAGE.
 #
 
-set -euxo pipefail
+add_executable(ot-ncp-ftd
+    main.c
+    ncp.c
+)
 
-reset_source()
-{
-    rm -rf build output tmp
-}
+target_include_directories(ot-ncp-ftd PRIVATE ${COMMON_INCLUDES})
 
-build_cc2538()
-{
-    local options=(
-        "COMMISSIONER=1"
-        "DHCP6_CLIENT=1"
-        "DHCP6_SERVER=1"
-        "DNS_CLIENT=1"
-        "JOINER=1"
-        "SLAAC=1"
-        # cc2538 does not have enough resources to support Thread 1.3
-        "THREAD_VERSION=1.1"
-    )
+if(NOT DEFINED OT_PLATFORM_LIB_FTD)
+    set(OT_PLATFORM_LIB_FTD ${OT_PLATFORM_LIB})
+endif()
 
-    reset_source
-    make -f examples/Makefile-cc2538 "${options[@]}"
-}
+target_link_libraries(ot-ncp-ftd PRIVATE
+    openthread-ncp-ftd
+    ${OT_PLATFORM_LIB_FTD}
+    openthread-ftd
+    ${OT_PLATFORM_LIB_FTD}
+    openthread-ncp-ftd
+    ${OT_MBEDTLS}
+    ot-config-ftd
+    ot-config
+)
 
-main()
-{
-    ./bootstrap
-
-    export CPPFLAGS="${CPPFLAGS:-} -DNDEBUG"
-
-    if [[ $# == 0 ]]; then
-        build_cc2538
-        return 0
-    fi
-
-    while [[ $# != 0 ]]; do
-        "build_$1"
-        shift
-    done
-}
-
-main "$@"
+install(TARGETS ot-ncp-ftd DESTINATION bin)
+>>>>>>> BRANCH (87284f [netdata] increase `kInfoStringSize` (#8454))

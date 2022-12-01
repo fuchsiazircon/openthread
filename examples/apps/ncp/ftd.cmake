@@ -1,4 +1,3 @@
-#!/bin/bash
 #
 #  Copyright (c) 2020, The OpenThread Authors.
 #  All rights reserved.
@@ -27,51 +26,26 @@
 #  POSSIBILITY OF SUCH DAMAGE.
 #
 
-set -euxo pipefail
-
-readonly OT_BUILDDIR="$(pwd)/build"
-
-readonly OT_COMMON_OPTIONS=(
-    "-DOT_COMPILE_WARNING_AS_ERROR=ON"
+add_executable(ot-ncp-ftd
+    main.c
+    ncp.c
 )
 
-readonly OT_BASIC_CHECK_OPTIONS=(
-    "-DOT_COMMISSIONER=ON"
-    "-DOT_DHCP6_CLIENT=ON"
-    "-DOT_DHCP6_SERVER=ON"
-    "-DOT_DNS_CLIENT=ON"
-    "-DOT_JOINER=ON"
+target_include_directories(ot-ncp-ftd PRIVATE ${COMMON_INCLUDES})
+
+if(NOT DEFINED OT_PLATFORM_LIB_FTD)
+    set(OT_PLATFORM_LIB_FTD ${OT_PLATFORM_LIB})
+endif()
+
+target_link_libraries(ot-ncp-ftd PRIVATE
+    openthread-ncp-ftd
+    ${OT_PLATFORM_LIB_FTD}
+    openthread-ftd
+    ${OT_PLATFORM_LIB_FTD}
+    openthread-ncp-ftd
+    ${OT_MBEDTLS}
+    ot-config-ftd
+    ot-config
 )
 
-reset_source()
-{
-    rm -rf "$OT_BUILDDIR"
-}
-
-build_cc2538()
-{
-    local options=(
-        # cc2538 does not have enough resources to support Thread 1.3
-        "-DOT_THREAD_VERSION=1.1"
-    )
-
-    reset_source
-    "$(dirname "$0")"/cmake-build cc2538 "${OT_COMMON_OPTIONS[@]}" "${OT_BASIC_CHECK_OPTIONS[@]}" "${options[@]}"
-}
-
-main()
-{
-    export CPPFLAGS="${CPPFLAGS:-} -DNDEBUG"
-
-    if [[ $# == 0 ]]; then
-        build_cc2538
-        return 0
-    fi
-
-    while [[ $# != 0 ]]; do
-        "build_$1"
-        shift
-    done
-}
-
-main "$@"
+install(TARGETS ot-ncp-ftd DESTINATION bin)

@@ -183,4 +183,20 @@
  */
 #define OPENTHREAD_CONFIG_MLR_ENABLE 1
 
+/**
+ * @def OPENTHREAD_CONFIG_MLR_ENABLE
+ *
+ * Set to 1 to enable Backbone Router features
+ *
+ */
+#define OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE 1
+
+/**
+ * @def OPENTHREAD_CONFIG_MLR_ENABLE
+ *
+ * Set to 1 to Enable Multicast Routing on Backbone Link
+ *
+ */
+#define OPENTHREAD_CONFIG_BACKBONE_ROUTER_MULTICAST_ROUTING_ENABLE 1
+
 #endif // THIRD_PARTY_OPENTHREAD_INCLUDE_OPENTHREAD_CONFIG_FUCHSIA_H_

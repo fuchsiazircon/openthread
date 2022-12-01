@@ -1,4 +1,3 @@
-#!/bin/bash
 #
 #  Copyright (c) 2020, The OpenThread Authors.
 #  All rights reserved.
@@ -27,45 +26,25 @@
 #  POSSIBILITY OF SUCH DAMAGE.
 #
 
-set -euxo pipefail
+add_executable(ot-rcp
+    main.c
+    ncp.c
+)
 
-reset_source()
-{
-    rm -rf build output tmp
-}
+target_include_directories(ot-rcp PRIVATE ${COMMON_INCLUDES})
 
-build_cc2538()
-{
-    local options=(
-        "COMMISSIONER=1"
-        "DHCP6_CLIENT=1"
-        "DHCP6_SERVER=1"
-        "DNS_CLIENT=1"
-        "JOINER=1"
-        "SLAAC=1"
-        # cc2538 does not have enough resources to support Thread 1.3
-        "THREAD_VERSION=1.1"
-    )
+if(NOT DEFINED OT_PLATFORM_LIB_RCP)
+    set(OT_PLATFORM_LIB_RCP ${OT_PLATFORM_LIB})
+endif()
 
-    reset_source
-    make -f examples/Makefile-cc2538 "${options[@]}"
-}
+target_link_libraries(ot-rcp PRIVATE
+    openthread-rcp
+    ${OT_PLATFORM_LIB_RCP}
+    openthread-radio
+    ${OT_PLATFORM_LIB_RCP}
+    openthread-rcp
+    ot-config-radio
+    ot-config
+)
 
-main()
-{
-    ./bootstrap
-
-    export CPPFLAGS="${CPPFLAGS:-} -DNDEBUG"
-
-    if [[ $# == 0 ]]; then
-        build_cc2538
-        return 0
-    fi
-
-    while [[ $# != 0 ]]; do
-        "build_$1"
-        shift
-    done
-}
-
-main "$@"
+install(TARGETS ot-rcp DESTINATION bin)

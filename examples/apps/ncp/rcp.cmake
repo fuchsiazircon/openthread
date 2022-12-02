@@ -1,4 +1,5 @@
-#!/bin/bash
+<<<<<<< HEAD   (abfd15 [openthread] Enable MLR feature)
+=======
 #
 #  Copyright (c) 2020, The OpenThread Authors.
 #  All rights reserved.
@@ -27,51 +28,26 @@
 #  POSSIBILITY OF SUCH DAMAGE.
 #
 
-set -euxo pipefail
-
-readonly OT_BUILDDIR="$(pwd)/build"
-
-readonly OT_COMMON_OPTIONS=(
-    "-DOT_COMPILE_WARNING_AS_ERROR=ON"
+add_executable(ot-rcp
+    main.c
+    ncp.c
 )
 
-readonly OT_BASIC_CHECK_OPTIONS=(
-    "-DOT_COMMISSIONER=ON"
-    "-DOT_DHCP6_CLIENT=ON"
-    "-DOT_DHCP6_SERVER=ON"
-    "-DOT_DNS_CLIENT=ON"
-    "-DOT_JOINER=ON"
+target_include_directories(ot-rcp PRIVATE ${COMMON_INCLUDES})
+
+if(NOT DEFINED OT_PLATFORM_LIB_RCP)
+    set(OT_PLATFORM_LIB_RCP ${OT_PLATFORM_LIB})
+endif()
+
+target_link_libraries(ot-rcp PRIVATE
+    openthread-rcp
+    ${OT_PLATFORM_LIB_RCP}
+    openthread-radio
+    ${OT_PLATFORM_LIB_RCP}
+    openthread-rcp
+    ot-config-radio
+    ot-config
 )
 
-reset_source()
-{
-    rm -rf "$OT_BUILDDIR"
-}
-
-build_cc2538()
-{
-    local options=(
-        # cc2538 does not have enough resources to support Thread 1.3
-        "-DOT_THREAD_VERSION=1.1"
-    )
-
-    reset_source
-    "$(dirname "$0")"/cmake-build cc2538 "${OT_COMMON_OPTIONS[@]}" "${OT_BASIC_CHECK_OPTIONS[@]}" "${options[@]}"
-}
-
-main()
-{
-    export CPPFLAGS="${CPPFLAGS:-} -DNDEBUG"
-
-    if [[ $# == 0 ]]; then
-        build_cc2538
-        return 0
-    fi
-
-    while [[ $# != 0 ]]; do
-        "build_$1"
-        shift
-    done
-}
-
-main "$@"
+install(TARGETS ot-rcp DESTINATION bin)
+>>>>>>> BRANCH (87284f [netdata] increase `kInfoStringSize` (#8454))

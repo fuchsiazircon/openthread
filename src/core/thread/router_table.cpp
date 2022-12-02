@@ -188,7 +188,7 @@ void RouterTable::UpdateAllocation(void)
             if (router.GetRouterId() != routerId)
             {
                 router.Clear();
-                router.SetRloc16(Mle::Mle::Rloc16FromRouterId(routerId));
+                router.SetRloc16(Mle::Rloc16FromRouterId(routerId));
                 router.SetNextHop(Mle::kInvalidRouterId);
             }
         }
@@ -205,9 +205,11 @@ void RouterTable::UpdateAllocation(void)
 
 Router *RouterTable::Allocate(void)
 {
-    Router *rval         = nullptr;
-    uint8_t numAvailable = 0;
-    uint8_t freeBit;
+    Router *router           = nullptr;
+    uint8_t numAvailable     = 0;
+    uint8_t selectedRouterId = Mle::kInvalidRouterId;
+
+    VerifyOrExit(mActiveRouterCount < Mle::kMaxRouters);
 
     // count available router ids
 #if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
@@ -219,38 +221,26 @@ Router *RouterTable::Allocate(void)
         if (!IsAllocated(routerId) && mRouterIdReuseDelay[routerId] == 0)
         {
             numAvailable++;
+
+            // Randomly select a router ID as we iterate through the
+            // list using Reservoir algorithm: We replace the
+            // selected ID with current entry in the list with
+            // probably `1/numAvailable`.
+
+            if (Random::NonCrypto::GetUint8InRange(0, numAvailable) == 0)
+            {
+                selectedRouterId = routerId;
+            }
         }
     }
 
-    VerifyOrExit(mActiveRouterCount < Mle::kMaxRouters && numAvailable > 0);
+    VerifyOrExit(selectedRouterId != Mle::kInvalidRouterId);
 
-    // choose available router id at random
-    freeBit = Random::NonCrypto::GetUint8InRange(0, numAvailable);
-
-    // allocate router
-#if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
-    for (uint8_t routerId = mMinRouterId; routerId <= mMaxRouterId; routerId++)
-#else
-    for (uint8_t routerId = 0; routerId <= Mle::kMaxRouterId; routerId++)
-#endif
-    {
-        if (IsAllocated(routerId) || mRouterIdReuseDelay[routerId] > 0)
-        {
-            continue;
-        }
-
-        if (freeBit == 0)
-        {
-            rval = Allocate(routerId);
-            OT_ASSERT(rval != nullptr);
-            ExitNow();
-        }
-
-        freeBit--;
-    }
+    router = Allocate(selectedRouterId);
+    OT_ASSERT(router != nullptr);
 
 exit:
-    return rval;
+    return router;
 }
 
 Router *RouterTable::Allocate(uint8_t aRouterId)
@@ -263,7 +253,7 @@ Router *RouterTable::Allocate(uint8_t aRouterId)
     mAllocatedRouterIds.Add(aRouterId);
     UpdateAllocation();
 
-    rval = GetRouter(aRouterId);
+    rval = FindRouterById(aRouterId);
     rval->SetLastHeard(TimerMilli::GetNow());
 
     mRouterIdSequence++;
@@ -279,7 +269,7 @@ exit:
 Error RouterTable::Release(uint8_t aRouterId)
 {
     Error    error  = kErrorNone;
-    uint16_t rloc16 = Mle::Mle::Rloc16FromRouterId(aRouterId);
+    uint16_t rloc16 = Mle::Rloc16FromRouterId(aRouterId);
     Router * router;
 
     OT_ASSERT(aRouterId <= Mle::kMaxRouterId);
@@ -287,7 +277,7 @@ Error RouterTable::Release(uint8_t aRouterId)
     VerifyOrExit(Get<Mle::MleRouter>().IsLeader(), error = kErrorInvalidState);
     VerifyOrExit(IsAllocated(aRouterId), error = kErrorNotFound);
 
-    router = GetNeighbor(rloc16);
+    router = FindNeighbor(rloc16);
 
     if (router != nullptr)
     {
@@ -301,7 +291,7 @@ Error RouterTable::Release(uint8_t aRouterId)
 
     for (router = GetFirstEntry(); router != nullptr; router = GetNextEntry(router))
     {
-        if (router->GetNextHop() == rloc16)
+        if (router->GetNextHop() == aRouterId)
         {
             router->SetNextHop(Mle::kInvalidRouterId);
             router->SetCost(0);
@@ -323,8 +313,11 @@ exit:
 
 void RouterTable::RemoveRouterLink(Router &aRouter)
 {
-    aRouter.SetLinkQualityOut(kLinkQuality0);
-    aRouter.SetLastHeard(TimerMilli::GetNow());
+    if (aRouter.GetLinkQualityOut() != kLinkQuality0)
+    {
+        aRouter.SetLinkQualityOut(kLinkQuality0);
+        aRouter.SetLastHeard(TimerMilli::GetNow());
+    }
 
     for (Router *cur = GetFirstEntry(); cur != nullptr; cur = GetNextEntry(cur))
     {
@@ -349,21 +342,6 @@ void RouterTable::RemoveRouterLink(Router &aRouter)
     }
 }
 
-uint8_t RouterTable::GetActiveLinkCount(void) const
-{
-    uint8_t activeLinks = 0;
-
-    for (const Router *router = GetFirstEntry(); router != nullptr; router = GetNextEntry(router))
-    {
-        if (router->IsStateValid())
-        {
-            activeLinks++;
-        }
-    }
-
-    return activeLinks;
-}
-
 const Router *RouterTable::FindRouter(const Router::AddressMatcher &aMatcher) const
 {
     const Router *router;
@@ -379,7 +357,7 @@ const Router *RouterTable::FindRouter(const Router::AddressMatcher &aMatcher) co
     return router;
 }
 
-Router *RouterTable::GetNeighbor(uint16_t aRloc16)
+Router *RouterTable::FindNeighbor(uint16_t aRloc16)
 {
     Router *router = nullptr;
 
@@ -390,17 +368,17 @@ exit:
     return router;
 }
 
-Router *RouterTable::GetNeighbor(const Mac::ExtAddress &aExtAddress)
+Router *RouterTable::FindNeighbor(const Mac::ExtAddress &aExtAddress)
 {
     return FindRouter(Router::AddressMatcher(aExtAddress, Router::kInStateValid));
 }
 
-Router *RouterTable::GetNeighbor(const Mac::Address &aMacAddress)
+Router *RouterTable::FindNeighbor(const Mac::Address &aMacAddress)
 {
     return FindRouter(Router::AddressMatcher(aMacAddress, Router::kInStateValid));
 }
 
-const Router *RouterTable::GetRouter(uint8_t aRouterId) const
+const Router *RouterTable::FindRouterById(uint8_t aRouterId) const
 {
     const Router *router = nullptr;
     uint16_t      rloc16;
@@ -408,14 +386,24 @@ const Router *RouterTable::GetRouter(uint8_t aRouterId) const
     // Skip if invalid router id is passed.
     VerifyOrExit(aRouterId < Mle::kInvalidRouterId);
 
-    rloc16 = Mle::Mle::Rloc16FromRouterId(aRouterId);
+    rloc16 = Mle::Rloc16FromRouterId(aRouterId);
     router = FindRouter(Router::AddressMatcher(rloc16, Router::kInStateAny));
 
 exit:
     return router;
 }
 
-Router *RouterTable::GetRouter(const Mac::ExtAddress &aExtAddress)
+const Router *RouterTable::FindRouterByRloc16(uint16_t aRloc16) const
+{
+    return FindRouterById(Mle::RouterIdFromRloc16(aRloc16));
+}
+
+const Router *RouterTable::FindNextHopOf(const Router &aRouter) const
+{
+    return FindRouterById(aRouter.GetNextHop());
+}
+
+Router *RouterTable::FindRouter(const Mac::ExtAddress &aExtAddress)
 {
     return FindRouter(Router::AddressMatcher(aExtAddress, Router::kInStateAny));
 }
@@ -432,12 +420,12 @@ Error RouterTable::GetRouterInfo(uint16_t aRouterId, Router::Info &aRouterInfo)
     }
     else
     {
-        VerifyOrExit(Mle::Mle::IsActiveRouter(aRouterId), error = kErrorInvalidArgs);
-        routerId = Mle::Mle::RouterIdFromRloc16(aRouterId);
+        VerifyOrExit(Mle::IsActiveRouter(aRouterId), error = kErrorInvalidArgs);
+        routerId = Mle::RouterIdFromRloc16(aRouterId);
         VerifyOrExit(routerId <= Mle::kMaxRouterId, error = kErrorInvalidArgs);
     }
 
-    router = GetRouter(routerId);
+    router = FindRouterById(routerId);
     VerifyOrExit(router != nullptr, error = kErrorNotFound);
 
     aRouterInfo.SetFrom(*router);
@@ -448,7 +436,7 @@ exit:
 
 Router *RouterTable::GetLeader(void)
 {
-    return GetRouter(Get<Mle::MleRouter>().GetLeaderId());
+    return FindRouterById(Get<Mle::MleRouter>().GetLeaderId());
 }
 
 uint32_t RouterTable::GetLeaderAge(void) const
@@ -471,20 +459,13 @@ uint8_t RouterTable::GetNeighborCount(void) const
     return count;
 }
 
-uint8_t RouterTable::GetLinkCost(Router &aRouter)
+uint8_t RouterTable::GetLinkCost(const Router &aRouter) const
 {
     uint8_t rval = Mle::kMaxRouteCost;
 
     VerifyOrExit(aRouter.GetRloc16() != Get<Mle::MleRouter>().GetRloc16() && aRouter.IsStateValid());
 
-    rval = aRouter.GetLinkInfo().GetLinkQuality();
-
-    if (rval > aRouter.GetLinkQualityOut())
-    {
-        rval = aRouter.GetLinkQualityOut();
-    }
-
-    rval = Mle::MleRouter::LinkQualityToCost(rval);
+    rval = Mle::MleRouter::LinkQualityToCost(aRouter.GetTwoWayLinkQuality());
 
 exit:
     return rval;
@@ -502,7 +483,7 @@ void RouterTable::UpdateRouterIdSet(uint8_t aRouterIdSequence, const Mle::Router
         // If was allocated but removed in new Router Id Set
         if (IsAllocated(routerId) && !aRouterIdSet.Contains(routerId))
         {
-            Router *router = GetRouter(routerId);
+            Router *router = FindRouterById(routerId);
 
             OT_ASSERT(router != nullptr);
             router->SetNextHop(Mle::kInvalidRouterId);
@@ -518,6 +499,104 @@ void RouterTable::UpdateRouterIdSet(uint8_t aRouterIdSequence, const Mle::Router
 
 exit:
     return;
+}
+
+void RouterTable::FillRouteTlv(Mle::RouteTlv &aRouteTlv, const Neighbor *aNeighbor) const
+{
+    uint8_t          routerIdSequence = mRouterIdSequence;
+    Mle::RouterIdSet routerIdSet      = mAllocatedRouterIds;
+    uint8_t          routerCount;
+
+    if ((aNeighbor != nullptr) && Mle::IsActiveRouter(aNeighbor->GetRloc16()))
+    {
+        // Sending a Link Accept message that may require truncation
+        // of Route64 TLV.
+
+        routerCount = mActiveRouterCount;
+
+        if (routerCount > Mle::kLinkAcceptMaxRouters)
+        {
+            for (uint8_t routerId = 0; routerId <= Mle::kMaxRouterId; routerId++)
+            {
+                if (routerCount <= Mle::kLinkAcceptMaxRouters)
+                {
+                    break;
+                }
+
+                if ((routerId == Mle::RouterIdFromRloc16(Get<Mle::Mle>().GetRloc16())) ||
+                    (routerId == aNeighbor->GetRouterId()) || (routerId == Get<Mle::Mle>().GetLeaderId()))
+                {
+                    // Route64 TLV must contain this device and the
+                    // neighboring router to ensure that at least this
+                    // link can be established.
+                    continue;
+                }
+
+                if (routerIdSet.Contains(routerId))
+                {
+                    routerIdSet.Remove(routerId);
+                    routerCount--;
+                }
+            }
+
+            // Ensure that the neighbor will process the current
+            // Route64 TLV in a subsequent message exchange
+            routerIdSequence -= Mle::kLinkAcceptSequenceRollback;
+        }
+    }
+
+    aRouteTlv.SetRouterIdSequence(routerIdSequence);
+    aRouteTlv.SetRouterIdMask(routerIdSet);
+
+    routerCount = 0;
+
+    for (const Router *router = GetFirstEntry(); router != nullptr; router = GetNextEntry(router))
+    {
+        if (!routerIdSet.Contains(router->GetRouterId()))
+        {
+            continue;
+        }
+
+        if (router->GetRloc16() == Get<Mle::Mle>().GetRloc16())
+        {
+            aRouteTlv.SetLinkQualityIn(routerCount, kLinkQuality0);
+            aRouteTlv.SetLinkQualityOut(routerCount, kLinkQuality0);
+            aRouteTlv.SetRouteCost(routerCount, 1);
+        }
+        else
+        {
+            const Router *nextHop  = FindNextHopOf(*router);
+            uint8_t       linkCost = GetLinkCost(*router);
+            uint8_t       routeCost;
+
+            if (nextHop == nullptr)
+            {
+                routeCost = linkCost;
+            }
+            else
+            {
+                routeCost = router->GetCost() + GetLinkCost(*nextHop);
+
+                if (linkCost < routeCost)
+                {
+                    routeCost = linkCost;
+                }
+            }
+
+            if (routeCost >= Mle::kMaxRouteCost)
+            {
+                routeCost = 0;
+            }
+
+            aRouteTlv.SetRouteCost(routerCount, routeCost);
+            aRouteTlv.SetLinkQualityOut(routerCount, router->GetLinkQualityOut());
+            aRouteTlv.SetLinkQualityIn(routerCount, router->GetLinkQualityIn());
+        }
+
+        routerCount++;
+    }
+
+    aRouteTlv.SetRouteDataLength(routerCount);
 }
 
 void RouterTable::HandleTimeTick(void)
@@ -561,6 +640,47 @@ Error RouterTable::SetRouterIdRange(uint8_t aMinRouterId, uint8_t aMaxRouterId)
 
 exit:
     return error;
+}
+#endif
+
+#if OT_SHOULD_LOG_AT(OT_LOG_LEVEL_INFO)
+void RouterTable::LogRouteTable(void)
+{
+    static constexpr uint16_t kStringSize = 128;
+
+    LogInfo("Route table");
+
+    for (Router &router : Iterate())
+    {
+        String<kStringSize> string;
+
+        string.Append("    %2d 0x%04x", router.GetRouterId(), router.GetRloc16());
+
+        if (router.GetRloc16() == Get<Mle::Mle>().GetRloc16())
+        {
+            string.Append(" - me");
+        }
+        else
+        {
+            if (router.IsStateValid())
+            {
+                string.Append(" - nbr{lq[i/o]:%d/%d cost:%d}", router.GetLinkQualityIn(), router.GetLinkQualityOut(),
+                              GetLinkCost(router));
+            }
+
+            if (router.GetNextHop() != Mle::kInvalidRouterId)
+            {
+                string.Append(" - nexthop{%d cost:%d}", router.GetNextHop(), router.GetCost());
+            }
+        }
+
+        if (router.GetRouterId() == Get<Mle::Mle>().GetLeaderId())
+        {
+            string.Append(" - leader");
+        }
+
+        LogInfo("%s", string.AsCString());
+    }
 }
 #endif
 

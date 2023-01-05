@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "092949c3_05b92f82",
+        "filename": "include/openthread-config-fuchsia.h",
+        "patchSetId": 1
+      },
+      "lineNbr": 208,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2023-01-05T04:19:05Z",
+      "side": 1,
+      "message": "I think we should avoid using `#ifndef` in case the flag being turned off unexpectedly.",
+      "range": {
+        "startLine": 208,
+        "startChar": 1,
+        "endLine": 208,
+        "endChar": 7
+      },
+      "revId": "1e2aec6e10bc496d544a1fe7e0c159269b558041",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

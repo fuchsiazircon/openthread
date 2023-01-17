@@ -142,7 +142,7 @@ if (openthread_enable_core_config_args) {
     openthread_config_mlr_enable = false
 
     # Enable external heap support
-    openthread_config_heap_external_enable = false
+    openthread_config_heap_external_enable = true
 
     # Enable ipv6 fragmentation support
     openthread_config_ip6_fragmentation_enable = false

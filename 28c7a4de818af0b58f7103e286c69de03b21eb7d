@@ -20,6 +20,24 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "88d4869d_b55fbdb0",
+        "filename": "src/core/thread/csl_tx_scheduler.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 156,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2023-04-03T23:53:22Z",
+      "side": 0,
+      "message": "I think this is auto-merge record but not the latest patch.",
+      "parentUuid": "fab2315c_1088029f",
+      "revId": "28c7a4de818af0b58f7103e286c69de03b21eb7d",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "0e2c64aa_5db4ec05",
         "filename": "src/core/thread/csl_tx_scheduler.cpp",
         "patchSetId": 3
@@ -31,6 +49,24 @@
       "writtenOn": "2023-04-03T23:49:48Z",
       "side": 0,
       "message": "Here too.",
+      "revId": "28c7a4de818af0b58f7103e286c69de03b21eb7d",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "8724969e_72c9d51b",
+        "filename": "src/core/thread/csl_tx_scheduler.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 222,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2023-04-03T23:53:22Z",
+      "side": 0,
+      "message": "This too...",
+      "parentUuid": "0e2c64aa_5db4ec05",
       "revId": "28c7a4de818af0b58f7103e286c69de03b21eb7d",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }

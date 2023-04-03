@@ -16,6 +16,24 @@
       "message": "Oops, some whitespace snuck in.",
       "revId": "61199347b5f18fc1dd4b9e55d0937b62569c8634",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "889cc206_7c92a843",
+        "filename": "include/openthread-config-fuchsia-legacy-extensions.h",
+        "patchSetId": 3
+      },
+      "lineNbr": 65,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2023-04-03T23:53:22Z",
+      "side": 1,
+      "message": "yes... will remove that",
+      "parentUuid": "db7366f4_4e921545",
+      "revId": "61199347b5f18fc1dd4b9e55d0937b62569c8634",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

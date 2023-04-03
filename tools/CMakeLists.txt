@@ -1,6 +1,5 @@
-#!/bin/bash
 #
-#  Copyright (c) 2018, The OpenThread Authors.
+#  Copyright (c) 2022, The OpenThread Authors.
 #  All rights reserved.
 #
 #  Redistribution and use in source and binary forms, with or without
@@ -27,45 +26,6 @@
 #  POSSIBILITY OF SUCH DAMAGE.
 #
 
-#
-# Run this command on parent directory of openthread
-#
-
-set -euxo pipefail
-
-check_targets()
-{
-    for target in "$@"; do
-        make showcommands "${target}"
-        test -x "out/target/product/generic/system/bin/${target}"
-    done
-
-    for target in "$@"; do
-        make "clean-${target}" || true
-    done
-}
-
-check_datetime()
-{
-    local datetime
-
-    datetime="$(date)"
-    cat >openthread-config-datetime.h <<EOF
-#define OPENTHREAD_BUILD_DATETIME "$datetime"
-EOF
-
-    OPENTHREAD_PROJECT_CFLAGS="-I$PWD -DOPENTHREAD_CONFIG_FILE=\\\"openthread-config-datetime.h\\\" \
-        -DOPENTHREAD_PROJECT_CORE_CONFIG_FILE=\\\"openthread-core-posix-config.h\\\"" \
-        make showcommands ot-cli
-    grep "$datetime" -ao "out/target/product/generic/system/bin/ot-cli"
-    make clean-ot-cli
-}
-
-main()
-{
-    OPENTHREAD_ENABLE_ANDROID_MK=1 ANDROID_NDK=1 check_datetime
-    OPENTHREAD_ENABLE_ANDROID_MK=1 ANDROID_NDK=1 USE_OTBR_DAEMON=1 check_targets ot-cli ot-ctl
-    OPENTHREAD_ENABLE_ANDROID_MK=1 ANDROID_NDK=1 check_targets ot-cli spi-hdlc-adapter
-}
-
-main "$@"
+if(OT_PLATFORM STREQUAL "posix")
+    add_subdirectory(ot-fct)
+endif()

@@ -100,6 +100,19 @@ public:
      */
     static constexpr uint16_t kMaxPublishedPrefixes = OPENTHREAD_CONFIG_BORDER_ROUTING_MAX_DISCOVERED_PREFIXES + 1 +
                                                       OPENTHREAD_CONFIG_BORDER_ROUTING_MAX_OLD_ON_LINK_PREFIXES + 1;
+
+    /**
+     * This enumeration represents the states of `RoutingManager`.
+     *
+     */
+    enum State : uint8_t
+    {
+        kStateUninitialized = OT_BORDER_ROUTING_STATE_UNINITIALIZED, ///< Uninitialized.
+        kStateDisabled      = OT_BORDER_ROUTING_STATE_DISABLED,      ///< Initialized but disabled.
+        kStateStopped       = OT_BORDER_ROUTING_STATE_STOPPED,       ///< Initialized & enabled, but currently stopped.
+        kStateRunning       = OT_BORDER_ROUTING_STATE_RUNNING,       ///< Initialized, enabled, and running.
+    };
+
     /**
      * This constructor initializes the routing manager.
      *
@@ -135,6 +148,26 @@ public:
     Error SetEnabled(bool aEnabled);
 
     /**
+     * This method indicates whether or not it is currently running.
+     *
+     * In order for the `RoutingManager` to be running it needs to be initialized and enabled, and device being
+     * attached.
+     *
+     * @retval TRUE  The RoutingManager is currently running.
+     * @retval FALSE The RoutingManager is not running.
+     *
+     */
+    bool IsRunning(void) const { return mIsRunning; }
+
+    /**
+     * This method gets the state of `RoutingManager`.
+     *
+     * @returns The current state of `RoutingManager`.
+     *
+     */
+    State GetState(void) const;
+
+    /**
      * This method requests the Border Routing Manager to stop.
      *
      * If Border Routing Manager is running, calling this method immediately stops it and triggers the preparation
@@ -150,27 +183,40 @@ public:
     void RequestStop(void) { Stop(); }
 
     /**
-     * This method gets the preference used when advertising Route Info Options (e.g., for discovered OMR prefixes) in
-     * Router Advertisement messages sent over the infrastructure link.
+     * This method gets the current preference used when advertising Route Info Options (RIO) in Router Advertisement
+     * messages sent over the infrastructure link.
      *
-     * @returns The Route Info Option preference.
+     * The RIO preference is determined as follows:
+     *
+     * - If explicitly set by user by calling `SetRouteInfoOptionPreference()`, the given preference is used.
+     * - Otherwise, it is determined based on device's role: Medium preference when in router/leader role and low
+     *   preference when in child role.
+     *
+     * @returns The current Route Info Option preference.
      *
      */
-    RoutePreference GetRouteInfoOptionPreference(void) const { return mRouteInfoOptionPreference; }
+    RoutePreference GetRouteInfoOptionPreference(void) const { return mRioPreference; }
 
     /**
-     * This method sets the preference to use when advertising Route Info Options (e.g., for discovered OMR prefixes)
-     * in Router Advertisement messages sent over the infrastructure link.
+     * This method explicitly sets the preference to use when advertising Route Info Options (RIO) in Router
+     * Advertisement messages sent over the infrastructure link.
      *
-     * By default BR will use 'medium' preference level but this method allows the default value to be changed. As an
-     * example, it can be set to 'low' preference in the case where device is a temporary BR (a mobile BR or a
-     * battery-powered BR) to indicate that other BRs (if any) should be preferred over this BR on the infrastructure
-     * link.
+     * After a call to this method, BR will use the given preference for all its advertised RIOs. The preference can be
+     * cleared by calling `ClearRouteInfoOptionPreference`()`.
      *
      * @param[in] aPreference   The route preference to use.
      *
      */
     void SetRouteInfoOptionPreference(RoutePreference aPreference);
+
+    /**
+     * This method clears a previously set preference value for advertised Route Info Options.
+     *
+     * After a call to this method, BR will use device role to determine the RIO preference: Medium preference when
+     * in router/leader role and low preference when in child role.
+     *
+     */
+    void ClearRouteInfoOptionPreference(void);
 
     /**
      * This method returns the local off-mesh-routable (OMR) prefix.
@@ -184,7 +230,7 @@ public:
      * @retval  kErrorNone          Successfully retrieved the OMR prefix.
      *
      */
-    Error GetOmrPrefix(Ip6::Prefix &aPrefix);
+    Error GetOmrPrefix(Ip6::Prefix &aPrefix) const;
 
     /**
      * This method returns the currently favored off-mesh-routable (OMR) prefix.
@@ -197,11 +243,11 @@ public:
      * @param[out] aPrefix         A reference to output the favored prefix.
      * @param[out] aPreference     A reference to output the preference associated with the favored OMR prefix.
      *
-     * @retval  kErrorInvalidState  The Border Routing Manager is not initialized yet.
+     * @retval  kErrorInvalidState  The Border Routing Manager is not running yet.
      * @retval  kErrorNone          Successfully retrieved the OMR prefix.
      *
      */
-    Error GetFavoredOmrPrefix(Ip6::Prefix &aPrefix, RoutePreference &aPreference);
+    Error GetFavoredOmrPrefix(Ip6::Prefix &aPrefix, RoutePreference &aPreference) const;
 
     /**
      * This method returns the on-link prefix for the adjacent infrastructure link.
@@ -213,10 +259,23 @@ public:
      * @param[out]  aPrefix  A reference to where the prefix will be output to.
      *
      * @retval  kErrorInvalidState  The Border Routing Manager is not initialized yet.
-     * @retval  kErrorNone          Successfully retrieved the on-link prefix.
+     * @retval  kErrorNone          Successfully retrieved the local on-link prefix.
      *
      */
-    Error GetOnLinkPrefix(Ip6::Prefix &aPrefix);
+    Error GetOnLinkPrefix(Ip6::Prefix &aPrefix) const;
+
+    /**
+     * This method returns the favored on-link prefix for the adjacent infrastructure link.
+     *
+     * The favored prefix is either a discovered prefix on the infrastructure link or the local on-link prefix.
+     *
+     * @param[out]  aPrefix  A reference to where the prefix will be output to.
+     *
+     * @retval  kErrorInvalidState  The Border Routing Manager is not initialized yet.
+     * @retval  kErrorNone          Successfully retrieved the favored on-link prefix.
+     *
+     */
+    Error GetFavoredOnLinkPrefix(Ip6::Prefix &aPrefix) const;
 
 #if OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE
     /**
@@ -356,15 +415,6 @@ public:
     void HandleSrpServerAutoEnableMode(void);
 #endif
 
-    /**
-     * Gets the state of RoutingManager.
-     *
-     * @retval TRUE  The RoutingManager is currently running.
-     * @retval FALSE The RoutingManager is not running.
-     *
-     */
-    bool IsRunning(void) const { return mIsRunning; }
-
 private:
     static constexpr uint8_t kMaxOnMeshPrefixes = OPENTHREAD_CONFIG_BORDER_ROUTING_MAX_ON_MESH_PREFIXES;
 
@@ -448,9 +498,8 @@ private:
         explicit DiscoveredPrefixTable(Instance &aInstance);
 
         void ProcessRouterAdvertMessage(const Ip6::Nd::RouterAdvertMessage &aRaMessage,
-                                        const Ip6::Address &                aSrcAddress);
-        void ProcessNeighborAdvertMessage(const Ip6::Nd::NeighborAdvertMessage &aNaMessage,
-                                          const Ip6::Address &                  aSrcAddress);
+                                        const Ip6::Address                 &aSrcAddress);
+        void ProcessNeighborAdvertMessage(const Ip6::Nd::NeighborAdvertMessage &aNaMessage);
 
         void SetAllowDefaultRouteInNetData(bool aAllow);
 
@@ -518,7 +567,7 @@ private:
             Type               GetType(void) const { return mType; }
             bool               IsOnLinkPrefix(void) const { return (mType == kTypeOnLink); }
             const Ip6::Prefix &GetPrefix(void) const { return mPrefix; }
-            const TimeMilli &  GetLastUpdateTime(void) const { return mLastUpdateTime; }
+            const TimeMilli   &GetLastUpdateTime(void) const { return mLastUpdateTime; }
             uint32_t           GetValidLifetime(void) const { return mValidLifetime; }
             void               ClearValidLifetime(void) { mValidLifetime = 0; }
             TimeMilli          GetExpireTime(void) const;
@@ -540,7 +589,7 @@ private:
         private:
             static uint32_t CalculateExpireDelay(uint32_t aValidLifetime);
 
-            Entry *     mNext;
+            Entry      *mNext;
             Ip6::Prefix mPrefix;
             Type        mType;
             TimeMilli   mLastUpdateTime;
@@ -584,7 +633,7 @@ private:
         public:
             const Router *GetRouter(void) const { return static_cast<const Router *>(mPtr1); }
             void          SetRouter(const Router *aRouter) { mPtr1 = aRouter; }
-            const Entry * GetEntry(void) const { return static_cast<const Entry *>(mPtr2); }
+            const Entry  *GetEntry(void) const { return static_cast<const Entry *>(mPtr2); }
             void          SetEntry(const Entry *aEntry) { mPtr2 = aEntry; }
             TimeMilli     GetInitTime(void) const { return TimeMilli(mData32); }
             void          SetInitTime(void) { mData32 = TimerMilli::GetNow().GetValue(); }
@@ -597,7 +646,7 @@ private:
         void         RemovePrefix(const Entry::Matcher &aMatcher);
         void         RemoveOrDeprecateEntriesFromInactiveRouters(void);
         void         RemoveRoutersWithNoEntries(void);
-        Entry *      AllocateEntry(void) { return mEntryPool.Allocate(); }
+        Entry       *AllocateEntry(void) { return mEntryPool.Allocate(); }
         void         FreeEntry(Entry &aEntry) { mEntryPool.Free(aEntry); }
         void         FreeEntries(LinkedList<Entry> &aEntries);
         void         UpdateNetworkDataOnChangeTo(Entry &aEntry);
@@ -671,6 +720,7 @@ private:
         void               Stop(void);
         void               Evaluate(void);
         const Ip6::Prefix &GetLocalPrefix(void) const { return mLocalPrefix; }
+        const Ip6::Prefix &GetFavoredDiscoveredPrefix(void) const { return mFavoredDiscoveredPrefix; }
         bool               IsInitalEvaluationDone(void) const;
         void               HandleDiscoveredPrefixTableChanged(void);
         bool               ShouldPublish(NetworkData::ExternalRouteConfig &aRouteConfig) const;
@@ -838,6 +888,8 @@ private:
     void  HandleNotifierEvents(Events aEvents);
     bool  IsInitialized(void) const { return mInfraIf.IsInitialized(); }
     bool  IsEnabled(void) const { return mIsEnabled; }
+    void  SetRioPreferenceBasedOnRole(void);
+    void  UpdateRioPreference(RoutePreference aPreference);
     Error LoadOrGenerateRandomBrUlaPrefix(void);
 
     void EvaluateRoutingPolicy(void);
@@ -853,7 +905,7 @@ private:
 
     void HandleRouterAdvertisement(const InfraIf::Icmp6Packet &aPacket, const Ip6::Address &aSrcAddress);
     void HandleRouterSolicit(const InfraIf::Icmp6Packet &aPacket, const Ip6::Address &aSrcAddress);
-    void HandleNeighborAdvertisement(const InfraIf::Icmp6Packet &aPacket, const Ip6::Address &aSrcAddress);
+    void HandleNeighborAdvertisement(const InfraIf::Icmp6Packet &aPacket);
     bool ShouldProcessPrefixInfoOption(const Ip6::Nd::PrefixInfoOption &aPio, const Ip6::Prefix &aPrefix);
     bool ShouldProcessRouteInfoOption(const Ip6::Nd::RouteInfoOption &aRio, const Ip6::Prefix &aPrefix);
     void UpdateDiscoveredPrefixTableOnNetDataChange(void);
@@ -890,7 +942,8 @@ private:
     // were advertised as RIO in the last sent RA message.
     OnMeshPrefixArray mAdvertisedPrefixes;
 
-    RoutePreference mRouteInfoOptionPreference;
+    RoutePreference mRioPreference;
+    bool            mUserSetRioPreference;
 
     OnLinkPrefixManager mOnLinkPrefixManager;
 
@@ -908,6 +961,8 @@ private:
 };
 
 } // namespace BorderRouter
+
+DefineMapEnum(otBorderRoutingState, BorderRouter::RoutingManager::State);
 
 } // namespace ot
 

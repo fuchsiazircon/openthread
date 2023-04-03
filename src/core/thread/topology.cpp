@@ -76,6 +76,7 @@ void Neighbor::Info::SetFrom(const Neighbor &aNeighbor)
     mLinkQualityIn    = aNeighbor.GetLinkQualityIn();
     mAverageRssi      = aNeighbor.GetLinkInfo().GetAverageRss();
     mLastRssi         = aNeighbor.GetLinkInfo().GetLastRss();
+    mLinkMargin       = aNeighbor.GetLinkInfo().GetLinkMargin();
     mFrameErrorRate   = aNeighbor.GetLinkInfo().GetFrameErrorRate();
     mMessageErrorRate = aNeighbor.GetLinkInfo().GetMessageErrorRate();
     mRxOnWhenIdle     = aNeighbor.IsRxOnWhenIdle();
@@ -242,23 +243,24 @@ const char *Neighbor::StateToString(State aState)
 void Child::Info::SetFrom(const Child &aChild)
 {
     Clear();
-    mExtAddress         = aChild.GetExtAddress();
-    mTimeout            = aChild.GetTimeout();
-    mRloc16             = aChild.GetRloc16();
-    mChildId            = Mle::ChildIdFromRloc16(aChild.GetRloc16());
-    mNetworkDataVersion = aChild.GetNetworkDataVersion();
-    mAge                = Time::MsecToSec(TimerMilli::GetNow() - aChild.GetLastHeard());
-    mLinkQualityIn      = aChild.GetLinkQualityIn();
-    mAverageRssi        = aChild.GetLinkInfo().GetAverageRss();
-    mLastRssi           = aChild.GetLinkInfo().GetLastRss();
-    mFrameErrorRate     = aChild.GetLinkInfo().GetFrameErrorRate();
-    mMessageErrorRate   = aChild.GetLinkInfo().GetMessageErrorRate();
-    mQueuedMessageCnt   = aChild.GetIndirectMessageCount();
-    mVersion            = ClampToUint8(aChild.GetVersion());
-    mRxOnWhenIdle       = aChild.IsRxOnWhenIdle();
-    mFullThreadDevice   = aChild.IsFullThreadDevice();
-    mFullNetworkData    = (aChild.GetNetworkDataType() == NetworkData::kFullSet);
-    mIsStateRestoring   = aChild.IsStateRestoring();
+    mExtAddress          = aChild.GetExtAddress();
+    mTimeout             = aChild.GetTimeout();
+    mRloc16              = aChild.GetRloc16();
+    mChildId             = Mle::ChildIdFromRloc16(aChild.GetRloc16());
+    mNetworkDataVersion  = aChild.GetNetworkDataVersion();
+    mAge                 = Time::MsecToSec(TimerMilli::GetNow() - aChild.GetLastHeard());
+    mLinkQualityIn       = aChild.GetLinkQualityIn();
+    mAverageRssi         = aChild.GetLinkInfo().GetAverageRss();
+    mLastRssi            = aChild.GetLinkInfo().GetLastRss();
+    mFrameErrorRate      = aChild.GetLinkInfo().GetFrameErrorRate();
+    mMessageErrorRate    = aChild.GetLinkInfo().GetMessageErrorRate();
+    mQueuedMessageCnt    = aChild.GetIndirectMessageCount();
+    mVersion             = ClampToUint8(aChild.GetVersion());
+    mRxOnWhenIdle        = aChild.IsRxOnWhenIdle();
+    mFullThreadDevice    = aChild.IsFullThreadDevice();
+    mFullNetworkData     = (aChild.GetNetworkDataType() == NetworkData::kFullSet);
+    mIsStateRestoring    = aChild.IsStateRestoring();
+    mSupervisionInterval = aChild.GetSupervisionInterval();
 #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_MAC_CSL_TRANSMITTER_ENABLE
     mIsCslSynced = aChild.IsCslSynchronized();
 #else
@@ -546,10 +548,7 @@ void Router::Clear(void)
     Init(instance);
 }
 
-LinkQuality Router::GetTwoWayLinkQuality(void) const
-{
-    return Min(GetLinkQualityIn(), GetLinkQualityOut());
-}
+LinkQuality Router::GetTwoWayLinkQuality(void) const { return Min(GetLinkQualityIn(), GetLinkQualityOut()); }
 
 void Router::SetFrom(const Parent &aParent)
 {
@@ -569,5 +568,26 @@ void Parent::Clear(void)
     memset(reinterpret_cast<void *>(this), 0, sizeof(Parent));
     Init(instance);
 }
+
+bool Router::SetNextHopAndCost(uint8_t aNextHop, uint8_t aCost)
+{
+    bool changed = false;
+
+    if (mNextHop != aNextHop)
+    {
+        mNextHop = aNextHop;
+        changed  = true;
+    }
+
+    if (mCost != aCost)
+    {
+        mCost   = aCost;
+        changed = true;
+    }
+
+    return changed;
+}
+
+bool Router::SetNextHopToInvalid(void) { return SetNextHopAndCost(Mle::kInvalidRouterId, 0); }
 
 } // namespace ot

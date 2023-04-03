@@ -16,6 +16,24 @@
       "message": "Might want to revert this change to help make merges in the future easier.",
       "revId": "6784c2bb9d215a154061c5d5108568bd85ab777b",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "51914d3f_608ad222",
+        "filename": "include/openthread-config-fuchsia-legacy-extensions.h",
+        "patchSetId": 1
+      },
+      "lineNbr": 61,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2023-04-03T23:27:48Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "2820f9b8_b1906085",
+      "revId": "6784c2bb9d215a154061c5d5108568bd85ab777b",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

@@ -16,6 +16,24 @@
       "message": "Looks like some merge failures snuck in.",
       "revId": "1aa631c510605773b1c8e05a889b854e1c37208c",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c35195c7_f1378bfd",
+        "filename": "src/core/thread/csl_tx_scheduler.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 156,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2023-04-03T23:27:48Z",
+      "side": 0,
+      "message": "I think this is the auto-merge results.",
+      "parentUuid": "28033c96_7836aba8",
+      "revId": "1aa631c510605773b1c8e05a889b854e1c37208c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

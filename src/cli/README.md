@@ -23,7 +23,7 @@ Done
 
 - [ba](#ba)
 - [bbr](#bbr)
-- [br](#br)
+- [br](README_BR.md)
 - [bufferinfo](#bufferinfo)
 - [ccathreshold](#ccathreshold)
 - [channel](#channel)
@@ -41,6 +41,7 @@ Done
 - [csl](#csl)
 - [dataset](README_DATASET.md)
 - [delaytimermin](#delaytimermin)
+- [deviceprops](#deviceprops)
 - [diag](#diag)
 - [discover](#discover-channel)
 - [dns](#dns-config)
@@ -67,6 +68,7 @@ Done
 - [log](#log-filename-filename)
 - [mac](#mac-retries-direct)
 - [macfilter](#macfilter)
+- [meshdiag](#meshdiag-topology)
 - [mliid](#mliid-iid)
 - [mlr](#mlr-reg-ipaddr--timeout)
 - [mode](#mode)
@@ -85,11 +87,13 @@ Done
 - [parentpriority](#parentpriority)
 - [partitionid](#partitionid)
 - [ping](#ping-async--i-source-ipaddr-size-count-interval-hoplimit-timeout)
+- [platform](#platform)
 - [pollperiod](#pollperiod-pollperiod)
 - [preferrouterid](#preferrouterid-routerid)
 - [prefix](#prefix)
 - [promiscuous](#promiscuous)
-- [pskc](#pskc--p-keypassphrase)
+- [pskc](#pskc)
+- [pskcref](#pskcref)
 - [radiofilter](#radiofilter)
 - [rcp](#rcp)
 - [region](#region)
@@ -102,6 +106,7 @@ Done
 - [routereligible](#routereligible)
 - [routerselectionjitter](#routerselectionjitter)
 - [routerupgradethreshold](#routerupgradethreshold)
+- [childrouterlinks](#childrouterlinks)
 - [scan](#scan-channel)
 - [service](#service)
 - [singleton](#singleton)
@@ -350,77 +355,13 @@ Started
 Done
 ```
 
-### br
-
-Enbale/disable the Border Routing functionality.
-
-```bash
-> br enable
-Done
-```
-
-```bash
-> br disable
-Done
-```
-
-### br omrprefix
-
-Get the randomly generated off-mesh-routable prefix of the Border Router.
-
-```bash
-> br omrprefix
-fdfc:1ff5:1512:5622::/64
-Done
-```
-
-### br onlinkprefix
-
-Get the randomly generated on-link prefix of the Border Router.
-
-```bash
-> br onlinkprefix
-fd41:2650:a6f5:0::/64
-Done
-```
-
-### br nat64prefix
-
-Get the local NAT64 prefix of the Border Router.
-
-`OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE` is required.
-
-```bash
-> br nat64prefix
-fd14:1078:b3d5:b0b0:0:0::/96
-Done
-```
-
-### br rioprf
-
-Get the preference used when advertising Route Info Options (e.g., for discovered OMR prefixes) in emitted Router Advertisement message.
-
-```bash
-> br rioprf
-med
-Done
-```
-
-### br rioprf \<prf\>
-
-Set the preference (which may be 'high', 'med', or 'low') to use when advertising Route Info Options (e.g., for discovered OMR prefixes) in emitted Router Advertisement message.
-
-```bash
-> br rioprf low
-Done
-```
-
 ### bufferinfo
 
 Show the current message buffer information.
 
 - The `total` shows total number of message buffers in pool.
 - The `free` shows the number of free message buffers.
+- The `max-used` shows the maximum number of used buffers at the same time since OT stack initialization or last `bufferinfo reset`.
 - This is then followed by info about different queues used by OpenThread stack, each line representing info about a queue.
   - The first number shows number messages in the queue.
   - The second number shows number of buffers used by all messages in the queue.
@@ -430,6 +371,7 @@ Show the current message buffer information.
 > bufferinfo
 total: 40
 free: 40
+max-used: 5
 6lo send: 0 0 0
 6lo reas: 0 0 0
 ip6: 0 0 0
@@ -438,6 +380,15 @@ mle: 0 0 0
 coap: 0 0 0
 coap secure: 0 0 0
 application coap: 0 0 0
+Done
+```
+
+### bufferinfo reset
+
+Reset the message buffer counter tracking maximum number buffers in use at the same time.
+
+```bash
+> bufferinfo reset
 Done
 ```
 
@@ -674,10 +625,10 @@ Print table of attached children.
 
 ```bash
 > child table
-| ID  | RLOC16 | Timeout    | Age        | LQ In | C_VN |R|D|N|Ver|CSL|QMsgCnt| Extended MAC     |
-+-----+--------+------------+------------+-------+------+-+-+-+---+---+-------+------------------+
-|   1 | 0xc801 |        240 |         24 |     3 |  131 |1|0|0|  3| 0 |     0 | 4ecede68435358ac |
-|   2 | 0xc802 |        240 |          2 |     3 |  131 |0|0|0|  3| 1 |     0 | a672a601d2ce37d8 |
+| ID  | RLOC16 | Timeout    | Age        | LQ In | C_VN |R|D|N|Ver|CSL|QMsgCnt|Suprvsn| Extended MAC     |
++-----+--------+------------+------------+-------+------+-+-+-+---+---+-------+-------+------------------+
+|   1 | 0xc801 |        240 |         24 |     3 |  131 |1|0|0|  3| 0 |     0 |   129 | 4ecede68435358ac |
+|   2 | 0xc802 |        240 |          2 |     3 |  131 |0|0|0|  3| 1 |     0 |     0 | a672a601d2ce37d8 |
 Done
 ```
 
@@ -691,11 +642,13 @@ Child ID: 1
 Rloc: 9c01
 Ext Addr: e2b3540590b0fd87
 Mode: rn
+CSL Synchronized: 1
 Net Data: 184
 Timeout: 100
 Age: 0
 Link Quality In: 3
 RSSI: -20
+Supervision Interval: 129
 Done
 ```
 
@@ -788,6 +741,27 @@ Set the Child Supervision Check Timeout value.
 
 ```bash
 > childsupervision checktimeout 30
+Done
+```
+
+### childsupervision failcounter
+
+Get the current value of supervision check timeout failure counter.
+
+The counter tracks the number of supervision check failures on the child. It is incremented when the child does not hear from its parent within the specified check timeout interval.
+
+```bash
+> childsupervision failcounter
+0
+Done
+```
+
+### childsupervision failcounter reset
+
+Reset the supervision check timeout failure counter to zero.
+
+```bash
+> childsupervision failcounter reset
 Done
 ```
 
@@ -1083,6 +1057,44 @@ Set the minimal delay timer (in seconds).
 Done
 ```
 
+### deviceprops
+
+Get the current device properties.
+
+```bash
+> deviceprops
+PowerSupply      : external
+IsBorderRouter   : yes
+SupportsCcm      : no
+IsUnstable       : no
+WeightAdjustment : 0
+Done
+```
+
+### deviceprops \<power-supply\> \<is-br\> \<supports-ccm\> \<is-unstable\> \<weight-adjustment\>
+
+Set the device properties which are then used to determine and set the Leader Weight.
+
+- power-supply: `battery`, `external`, `external-stable`, or `external-unstable`.
+- weight-adjustment: Valid range is from -16 to +16. Clamped if not within the range.
+
+```bash
+> deviceprops battery 0 0 0 -5
+Done
+
+> deviceprops
+PowerSupply      : battery
+IsBorderRouter   : no
+SupportsCcm      : no
+IsUnstable       : no
+WeightAdjustment : -5
+Done
+
+> leaderweight
+51
+Done
+```
+
 ### discover \[channel\]
 
 Perform an MLE Discovery operation.
@@ -1109,16 +1121,19 @@ Server: [fd00:0:0:0:0:0:0:1]:1234
 ResponseTimeout: 5000 ms
 MaxTxAttempts: 2
 RecursionDesired: no
+TransportProtocol: udp
 Done
 >
 ```
 
-### dns config \[DNS server IP\] \[DNS server port\] \[response timeout (ms)\] \[max tx attempts\] \[recursion desired (boolean)\]
+### dns config \[DNS server IP\] \[DNS server port\] \[response timeout (ms)\] \[max tx attempts\] \[recursion desired (boolean)\] \[transport protocol\]
 
 Set the default query config.
 
+To set protocol effectively to tcp `OPENTHREAD_CONFIG_DNS_CLIENT_OVER_TCP_ENABLE` is required.
+
 ```bash
-> dns config fd00::1 1234 5000 2 0
+> dns config fd00::1 1234 5000 2 0 tcp
 Done
 
 > dns config
@@ -1126,6 +1141,7 @@ Server: [fd00:0:0:0:0:0:0:1]:1234
 ResponseTimeout: 5000 ms
 MaxTxAttempts: 2
 RecursionDesired: no
+TransportProtocol: tcp
 Done
 ```
 
@@ -1143,11 +1159,13 @@ RecursionDesired: yes
 Done
 ```
 
-### dns resolve \<hostname\> \[DNS server IP\] \[DNS server port\] \[response timeout (ms)\] \[max tx attempts\] \[recursion desired (boolean)\]
+### dns resolve \<hostname\> \[DNS server IP\] \[DNS server port\] \[response timeout (ms)\] \[max tx attempts\] \[recursion desired (boolean)\] \[transport protocol\]
 
 Send DNS Query to obtain IPv6 address for given hostname.
 
 The parameters after `hostname` are optional. Any unspecified (or zero) value for these optional parameters is replaced by the value from the current default config (`dns config`).
+
+To use tcp, `OPENTHREAD_CONFIG_DNS_CLIENT_OVER_TCP_ENABLE` is required.
 
 ```bash
 > dns resolve ipv6.google.com
@@ -1163,6 +1181,23 @@ The DNS server IP can be an IPv4 address, which will be synthesized to an IPv6 a
 Synthesized IPv6 DNS server address: fdde:ad00:beef:2:0:0:808:808
 DNS response for example.com. - fd4c:9574:3720:2:0:0:5db8:d822 TTL:20456
 Done
+```
+
+### dns resolve4 \<hostname\> \[DNS server IP\] \[DNS server port\] \[response timeout (ms)\] \[max tx attempts\] \[recursion desired (boolean)\]
+
+Send DNS query to obtain IPv4 address for a given hostname and provide the NAT64 synthesized IPv6 addresses for the IPv4 addresses from the query response.
+
+Requires `OPENTHREAD_CONFIG_DNS_CLIENT_NAT64_ENABLE`.
+
+The parameters after `hostname` are optional. Any unspecified (or zero) value for these optional parameters is replaced by the value from the current default config (`dns config`).
+
+This command requires a NAT64 prefix to be configured and present in Thread Network Data.
+
+For example, if a NAT64 prefix of `2001:db8:122:344::/96` is used within the Thread mesh, the outputted IPv6 address corresponds to an IPv4 address of `142.250.191.78` for the `ipv4.google.com` host:
+
+```bash
+> dns resolve4 ipv4.google.com
+> DNS response for ipv4.google.com - 2001:db8:122:344:0:0:8efa:bf4e TTL: 20456
 ```
 
 ### dns browse \<service-name\> \[DNS server IP\] \[DNS server port\] \[response timeout (ms)\] \[max tx attempts\] \[recursion desired (boolean)\]
@@ -1187,7 +1222,17 @@ instance2
 Done
 ```
 
-> Note: The DNS server IP can be an IPv4 address, which will be synthesized to an IPv6 address using the preferred NAT64 prefix from the network data. The command will return `InvalidState` when the DNS server IP is an IPv4 address but the preferred NAT64 prefix is unavailable.
+```bash
+> dns browse _airplay._tcp.default.service.arpa
+DNS browse response for _airplay._tcp.default.service.arpa.
+Gabe's Mac mini
+    Port:7000, Priority:0, Weight:0, TTL:10
+    Host:Gabes-Mac-mini.default.service.arpa.
+    HostAddress:fd97:739d:386a:1:1c2e:d83c:fcbe:9cf4 TTL:10
+Done
+```
+
+> Note: The DNS server IP can be an IPv4 address, which will be synthesized to an IPv6 address using the preferred NAT64 prefix from the network data. The command will return `InvalidState` when the DNS server IP is an IPv4 address but the preferred NAT64 prefix is unavailable. When testing DNS-SD discovery proxy, the zone is not `local` and instead should be `default.service.arpa`.
 
 ### dns service \<service-instance-label\> \<service-name\> \[DNS server IP\] \[DNS server port\] \[response timeout (ms)\] \[max tx attempts\] \[recursion desired (boolean)\]
 
@@ -1832,6 +1877,141 @@ Set the log level.
 Done
 ```
 
+### meshdiag topology [ip6-addrs][children]
+
+Discover network topology (list of routers and their connections).
+
+This command requires `OPENTHREAD_CONFIG_MESH_DIAG_ENABLE` and `OPENTHREAD_FTD`.
+
+Parameters are optional and indicate additional items to discover. Can be added in any order.
+
+- `ip6-addrs` to discover the list of IPv6 addresses of every router.
+- `children` to discover the child table of every router.
+
+Output lists all discovered routers. Information per router:
+
+- Router ID
+- RLOC16
+- Extended MAC address
+- Thread Version (if known).
+- Whether the router is this device is itself (`me`)
+- Whether the router is the parent of this device when device is a child (`parent`)
+- Whether the router is `leader`
+- Whether the router acts as a border router providing external connectivity (`br`)
+- List of routers to which this router has a link:
+  - `3-links`: Router IDs to which this router has a incoming link with link quality 3
+  - `2-links`: Router IDs to which this router has a incoming link with link quality 2
+  - `1-links`: Router IDs to which this router has a incoming link with link quality 1
+  - If a list if empty, it is omitted in the out.
+- If `ip6-addrs`, list of IPv6 addresses of the router
+- If `children`, list of all children of the router. Information per child:
+  - RLOC16
+  - Incoming Link Quality from perspective of parent to child (zero indicates unknown)
+  - Child Device mode (`r` rx-on-when-idle, `d` Full Thread Device, `n` Full Network Data, `-` no flags set)
+  - Whether the child is this device itself (`me`)
+  - Whether the child acts as a border router providing external connectivity (`br`)
+
+Discover network topology:
+
+```bash
+> meshdiag topology
+id:02 rloc16:0x0800 ext-addr:8aa57d2c603fe16c ver:4 - me - leader
+   3-links:{ 46 }
+id:46 rloc16:0xb800 ext-addr:fe109d277e0175cc ver:4
+   3-links:{ 02 51 57 }
+id:33 rloc16:0x8400 ext-addr:d2e511a146b9e54d ver:4
+   3-links:{ 51 57 }
+id:51 rloc16:0xcc00 ext-addr:9aab43ababf05352 ver:4
+   3-links:{ 33 57 }
+   2-links:{ 46 }
+id:57 rloc16:0xe400 ext-addr:dae9c4c0e9da55ff ver:4
+   3-links:{ 46 51 }
+   1-links:{ 33 }
+Done
+```
+
+Discover network topology with router's IPv6 addresses and children:
+
+```bash
+> meshdiag topology children ip6-addrs
+id:62 rloc16:0xf800 ext-addr:ce349873897233a5 ver:4 - me - br
+   3-links:{ 46 }
+   ip6-addrs:
+       fdde:ad00:beef:0:0:ff:fe00:f800
+       fdde:ad00:beef:0:211d:39e9:6b2e:4ad1
+       fe80:0:0:0:cc34:9873:8972:33a5
+   children: none
+id:02 rloc16:0x0800 ext-addr:8aa57d2c603fe16c ver:4 - leader - br
+   3-links:{ 46 51 }
+   ip6-addrs:
+       fdde:ad00:beef:0:0:ff:fe00:fc00
+       fdde:ad00:beef:0:0:ff:fe00:800
+       fdde:ad00:beef:0:8a36:a3eb:47ae:a9b0
+       fe80:0:0:0:88a5:7d2c:603f:e16c
+   children:
+       rloc16:0x0803 lq:3, mode:rn
+       rloc16:0x0804 lq:3, mode:rdn
+id:33 rloc16:0x8400 ext-addr:d2e511a146b9e54d ver:4
+   3-links:{ 57 }
+   ip6-addrs:
+       fdde:ad00:beef:0:0:ff:fe00:8400
+       fdde:ad00:beef:0:824:a126:cf19:a9f4
+       fe80:0:0:0:d0e5:11a1:46b9:e54d
+   children: none
+id:51 rloc16:0xcc00 ext-addr:9aab43ababf05352 ver:4
+   3-links:{ 02 46 57 }
+   ip6-addrs:
+       fdde:ad00:beef:0:0:ff:fe00:cc00
+       fdde:ad00:beef:0:2986:bba3:12d0:1dd2
+       fe80:0:0:0:98ab:43ab:abf0:5352
+   children: none
+id:57 rloc16:0xe400 ext-addr:dae9c4c0e9da55ff ver:4
+   3-links:{ 33 51 }
+   ip6-addrs:
+       fdde:ad00:beef:0:0:ff:fe00:e400
+       fdde:ad00:beef:0:87d0:550:bc18:9920
+       fe80:0:0:0:d8e9:c4c0:e9da:55ff
+   children:
+       rloc16:0xe402 lq:3, mode:rn - br
+       rloc16:0xe403 lq:3, mode:rn
+id:46 rloc16:0xb800 ext-addr:fe109d277e0175cc ver:4
+   3-links:{ 02 51 62 }
+   ip6-addrs:
+       fdde:ad00:beef:0:0:ff:fe00:b800
+       fdde:ad00:beef:0:df4d:2994:d85c:c337
+       fe80:0:0:0:fc10:9d27:7e01:75cc
+   children: none
+Done
+```
+
+Discover network topology with children:
+
+```bash
+> meshdiag topology children
+id:02 rloc16:0x0800 ext-addr:8aa57d2c603fe16c ver:4 - parent - leader - br
+   3-links:{ 46 51 }
+   children:
+       rloc16:0x0803 lq:0, mode:rn
+       rloc16:0x0804 lq:0, mode:rdn - me
+id:46 rloc16:0xb800 ext-addr:fe109d277e0175cc ver:4
+   3-links:{ 02 51 62 }
+   children: none
+id:33 rloc16:0x8400 ext-addr:d2e511a146b9e54d ver:4
+   3-links:{ 57 }
+   children: none
+id:51 rloc16:0xcc00 ext-addr:9aab43ababf05352 ver:4
+   3-links:{ 02 46 57 }
+   children: none
+id:57 rloc16:0xe400 ext-addr:dae9c4c0e9da55ff ver:4
+   3-links:{ 33 51 }
+   children:
+       rloc16:0xe402 lq:3, mode:rn - br
+       rloc16:0xe403 lq:3, mode:rn
+id:62 rloc16:0xf800 ext-addr:ce349873897233a5 ver:4 - br
+   3-links:{ 46 }
+   children: none
+```
+
 ### mliid \<iid\>
 
 Set the Mesh Local IID.
@@ -2056,6 +2236,19 @@ Get the NAT64 translator packet and error counters.
 |   Illegal Pkt |                       0 |                       0 |
 |   Unsup Proto |                       0 |                       0 |
 |    No Mapping |                       2 |                       0 |
+Done
+```
+
+### neighbor linkquality
+
+Print link quality info for all neighbors.
+
+```bash
+> neighbor linkquality
+| RLOC16 | Extended MAC     | Frame Error | Msg Error | Avg RSS | Last RSS | Age   |
++--------+------------------+-------------+-----------+---------+----------+-------+
+| 0xe800 | 9e2fa4e1b84f92db |      0.00 % |    0.00 % |     -46 |      -48 |     1 |
+| 0xc001 | 0ad7ed6beaa6016d |      4.67 % |    0.08 % |     -68 |      -72 |    10 |
 Done
 ```
 
@@ -2336,9 +2529,19 @@ Stop sending ICMPv6 Echo Requests.
 Done
 ```
 
+### platform
+
+Print the current platform
+
+```bash
+> platform
+NRF52840
+Done
+```
+
 ### pollperiod
 
-Get the customized data poll period of sleepy end device (milliseconds). Only for certification test
+Get the customized data poll period of sleepy end device (milliseconds). Only for certification test.
 
 ```bash
 > pollperiod
@@ -2348,10 +2551,20 @@ Done
 
 ### pollperiod \<pollperiod\>
 
-Set the customized data poll period for sleepy end device (milliseconds >= 10ms). Only for certification test
+Set the customized data poll period for sleepy end device (milliseconds >= 10ms). Only for certification test.
 
 ```bash
 > pollperiod 10
+Done
+```
+
+### pskc
+
+Get pskc in hex format.
+
+```bash
+> pskc
+00000000000000000000000000000000
 Done
 ```
 
@@ -2363,6 +2576,29 @@ With `-p` generate pskc from \<passphrase\> (UTF-8 encoded) together with **curr
 > pskc 67c0c203aa0b042bfb5381c47aef4d9e
 Done
 > pskc -p 123456
+Done
+```
+
+### pskcref
+
+Get pskc key reference.
+
+`OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE` is required.
+
+```bash
+> pskcref
+0x80000000
+Done
+```
+
+### pskcref \<keyref\>
+
+Set pskc key reference as \<keyref\>.
+
+`OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE` is required.
+
+```bash
+> pskcref 0x20017
 Done
 ```
 
@@ -2729,6 +2965,25 @@ Set the ROUTER_UPGRADE_THRESHOLD value.
 
 ```bash
 > routerupgradethreshold 16
+Done
+```
+
+### childrouterlinks
+
+Get the MLE_CHILD_ROUTER_LINKS value.
+
+```bash
+> childrouterlinks
+16
+Done
+```
+
+### childrouterlinks \<number_of_links\>
+
+Set the MLE_CHILD_ROUTER_LINKS value.
+
+```bash
+> childrouterlinks 16
 Done
 ```
 

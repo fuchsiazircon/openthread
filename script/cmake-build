@@ -65,10 +65,12 @@ set -euxo pipefail
 OT_CMAKE_NINJA_TARGET=${OT_CMAKE_NINJA_TARGET:-}
 
 OT_SRCDIR="$(cd "$(dirname "$0")"/.. && pwd)"
-
 readonly OT_SRCDIR
-readonly OT_PLATFORMS=(simulation posix)
-readonly OT_POSIX_SIM_COMMON_OPTIONS=(
+
+OT_PLATFORMS=(simulation posix)
+readonly OT_PLATFORMS
+
+OT_POSIX_SIM_COMMON_OPTIONS=(
     "-DOT_ANYCAST_LOCATOR=ON"
     "-DOT_BORDER_AGENT=ON"
     "-DOT_BORDER_ROUTER=ON"
@@ -79,7 +81,6 @@ readonly OT_POSIX_SIM_COMMON_OPTIONS=(
     "-DOT_COMMISSIONER=ON"
     "-DOT_CHANNEL_MANAGER=ON"
     "-DOT_CHANNEL_MONITOR=ON"
-    "-DOT_CHILD_SUPERVISION=ON"
     "-DOT_DATASET_UPDATER=ON"
     "-DOT_DHCP6_CLIENT=ON"
     "-DOT_DHCP6_SERVER=ON"
@@ -90,7 +91,6 @@ readonly OT_POSIX_SIM_COMMON_OPTIONS=(
     "-DOT_IP6_FRAGM=ON"
     "-DOT_JAM_DETECTION=ON"
     "-DOT_JOINER=ON"
-    "-DOT_LEGACY=ON"
     "-DOT_MAC_FILTER=ON"
     "-DOT_MTD_NETDIAG=ON"
     "-DOT_NEIGHBOR_DISCOVERY_AGENT=ON"
@@ -106,6 +106,7 @@ readonly OT_POSIX_SIM_COMMON_OPTIONS=(
     "-DOT_RCP_RESTORATION_MAX_COUNT=2"
     "-DOT_UPTIME=ON"
 )
+readonly OT_POSIX_SIM_COMMON_OPTIONS
 
 die()
 {
@@ -154,13 +155,16 @@ main()
     case "${platform}" in
         posix)
             local_options+=(
+                "-DOT_TCP=OFF"
                 "-DOT_LOG_OUTPUT=PLATFORM_DEFINED"
                 "-DOT_POSIX_MAX_POWER_TABLE=ON"
             )
             options+=("${OT_POSIX_SIM_COMMON_OPTIONS[@]}" "${local_options[@]}")
             ;;
         simulation)
-            local_options=("-DOT_LINK_RAW=ON")
+            local_options=("-DOT_LINK_RAW=ON"
+                "-DOT_DNS_CLIENT_OVER_TCP=ON"
+            )
             options+=("${OT_POSIX_SIM_COMMON_OPTIONS[@]}" "${local_options[@]}")
             ;;
         *)

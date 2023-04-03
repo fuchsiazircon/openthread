@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "28033c96_7836aba8",
+        "filename": "src/core/thread/csl_tx_scheduler.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 156,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2023-04-03T22:10:47Z",
+      "side": 0,
+      "message": "Looks like some merge failures snuck in.",
+      "revId": "1aa631c510605773b1c8e05a889b854e1c37208c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

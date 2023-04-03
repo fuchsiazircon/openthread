@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "db7366f4_4e921545",
+        "filename": "include/openthread-config-fuchsia-legacy-extensions.h",
+        "patchSetId": 3
+      },
+      "lineNbr": 65,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2023-04-03T23:49:48Z",
+      "side": 1,
+      "message": "Oops, some whitespace snuck in.",
+      "revId": "61199347b5f18fc1dd4b9e55d0937b62569c8634",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

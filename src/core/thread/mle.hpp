@@ -36,6 +36,7 @@
 
 #include "openthread-core-config.h"
 
+#include "common/callback.hpp"
 #include "common/encoding.hpp"
 #include "common/locator.hpp"
 #include "common/log.hpp"
@@ -72,6 +73,8 @@ namespace ot {
  * @}
  */
 
+class SupervisionListener;
+
 /**
  * @namespace ot::Mle
  *
@@ -99,6 +102,7 @@ class Mle : public InstanceLocator, private NonCopyable
 {
     friend class DiscoverScanner;
     friend class ot::Notifier;
+    friend class ot::SupervisionListener;
 #if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE || OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
     friend class ot::LinkMetrics::LinkMetrics;
 #endif
@@ -418,6 +422,14 @@ public:
     Parent &GetParent(void) { return mParent; }
 
     /**
+     * This method gets the parent when operating in End Device mode.
+     *
+     * @returns A reference to the parent.
+     *
+     */
+    const Parent &GetParent(void) const { return mParent; }
+
+    /**
      * The method retrieves information about the parent.
      *
      * @param[out] aParentInfo     Reference to a parent information structure.
@@ -495,7 +507,7 @@ public:
      * @returns The RLOC16 assigned to the Thread interface.
      *
      */
-    uint16_t GetRloc16(void) const;
+    uint16_t GetRloc16(void) const { return mRloc16; }
 
     /**
      * This method returns a reference to the RLOC assigned to the Thread interface.
@@ -619,7 +631,10 @@ public:
      * @param[in]  aContext  A pointer to application-specific context.
      *
      */
-    void RegisterParentResponseStatsCallback(otThreadParentResponseCallback aCallback, void *aContext);
+    void RegisterParentResponseStatsCallback(otThreadParentResponseCallback aCallback, void *aContext)
+    {
+        mParentResponseCallback.Set(aCallback, aContext);
+    }
 
     /**
      * This method requests MLE layer to prepare and send a shorter version of Child ID Request message by only
@@ -684,7 +699,7 @@ public:
      * @returns CSL metric.
      *
      */
-    uint64_t CalcParentCslMetric(const Mac::CslAccuracy &aCslAccuracy);
+    uint64_t CalcParentCslMetric(const Mac::CslAccuracy &aCslAccuracy) const;
 
 #endif // OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE
 
@@ -830,7 +845,7 @@ protected:
 #endif
     };
 
-    static constexpr uint8_t kMaxTlvListSize = 16; ///< Maximum number of TLVs in a `TlvList`.
+    static constexpr uint8_t kMaxTlvListSize = 32; ///< Maximum number of TLVs in a `TlvList`.
 
     /**
      * This type represents a list of TLVs (array of TLV types).
@@ -1105,6 +1120,17 @@ protected:
          */
         Error AppendAddressRegistrationTlv(AddressRegistrationMode aMode = kAppendAllAddresses);
 
+        /**
+         * This method appends a Supervision Interval TLV to the message.
+         *
+         * @param[in]  aInterval  The interval value.
+         *
+         * @retval kErrorNone    Successfully appended the Supervision Interval TLV.
+         * @retval kErrorNoBufs  Insufficient buffers available to append the Supervision Interval TLV.
+         *
+         */
+        Error AppendSupervisionIntervalTlv(uint16_t aInterval);
+
 #if OPENTHREAD_CONFIG_TIME_SYNC_ENABLE
         /**
          * This method appends a Time Request TLV to the message.
@@ -1334,7 +1360,7 @@ protected:
         /**
          * This method reads CSL Clock Accuracy TLV from a message.
          *
-         * @param[out]      A reference to output the CSL accuracy.
+         * @param[out] aCslAccuracy A reference to output the CSL accuracy.
          *
          * @retval kErrorNone       Successfully read the TLV.
          * @retval kErrorNotFound   TLV was not found in the message.
@@ -1342,6 +1368,20 @@ protected:
          *
          */
         Error ReadCslClockAccuracyTlv(Mac::CslAccuracy &aCslAccuracy) const;
+#endif
+
+#if OPENTHREAD_FTD
+        /**
+         * This method reads and validates Route TLV from a message.
+         *
+         * @param[out] aRouteTlv    A reference to output the read Route TLV.
+         *
+         * @retval kErrorNone       Successfully read and validated the Route TLV.
+         * @retval kErrorNotFound   TLV was not found in the message.
+         * @retval kErrorParse      TLV was found but could not be parsed or is not valid.
+         *
+         */
+        Error ReadRouteTlv(RouteTlv &aRouteTlv) const;
 #endif
 
     private:
@@ -1383,11 +1423,21 @@ protected:
         {
         }
 
-        RxMessage &             mMessage;      ///< The MLE message.
+        /**
+         * This method indicates whether the `mNeighbor` (neighbor from which message was received) is non-null and
+         * in valid state.
+         *
+         * @retval TRUE  If `mNeighbor` is non-null and in valid state.
+         * @retval FALSE If `mNeighbor` is `nullptr` or not in valid state.
+         *
+         */
+        bool IsNeighborStateValid(void) const { return (mNeighbor != nullptr) && mNeighbor->IsStateValid(); }
+
+        RxMessage              &mMessage;      ///< The MLE message.
         const Ip6::MessageInfo &mMessageInfo;  ///< The `MessageInfo` associated with the message.
         uint32_t                mFrameCounter; ///< The frame counter from aux security header.
         uint32_t                mKeySequence;  ///< The key sequence from aux security header.
-        Neighbor *              mNeighbor;     ///< Neighbor from which message was received (can be `nullptr`).
+        Neighbor               *mNeighbor;     ///< Neighbor from which message was received (can be `nullptr`).
         Class                   mClass;        ///< The message class (authoritative, peer, or unknown).
     };
 
@@ -1424,6 +1474,22 @@ protected:
      *
      */
     void SetAttachState(AttachState aState);
+
+    /**
+     * This method initializes a given @p aNeighbor with information from @p aRxInfo.
+     *
+     * This method updates the following properties on @p aNeighbor from @p aRxInfo:
+     *
+     * - Sets the Extended MAC address from `MessageInfo` peer IPv6 address IID.
+     * - Clears the `GetLinkInfo()` and adds RSS from the `GetThreadLinkInfo()`.
+     * - Resets the link failure counter (`ResetLinkFailures()`).
+     * - Sets the "last heard" time to now (`SetLastHeard()`).
+     *
+     * @param[in,out] aNeighbor   The `Neighbor` to initialize.
+     * @param[in]     aRxInfo     The `RxtInfo` to use for initialization.
+     *
+     */
+    void InitNeighbor(Neighbor &aNeighbor, const RxInfo &aRxInfo);
 
     /**
      * This method clears the parent candidate.
@@ -1467,8 +1533,8 @@ protected:
      * @retval kErrorNoBufs   Insufficient buffers to generate the MLE Data Request message.
      *
      */
-    Error SendDataRequest(const Ip6::Address &                       aDestination,
-                          const uint8_t *                            aTlvs,
+    Error SendDataRequest(const Ip6::Address                        &aDestination,
+                          const uint8_t                             *aTlvs,
                           uint8_t                                    aTlvsLength,
                           uint16_t                                   aDelay,
                           const LinkMetrics::LinkMetrics::QueryInfo &aQueryInfo)
@@ -1684,6 +1750,8 @@ protected:
 
 #endif
 
+    void ScheduleMessageTransmissionTimer(void);
+
 private:
     // Declare early so we can use in as `TimerMilli` callbacks.
     void HandleAttachTimer(void);
@@ -1711,6 +1779,10 @@ protected:
     AttachTimer   mAttachTimer;              ///< The timer for driving the attach process.
     DelayTimer    mDelayedResponseTimer;     ///< The timer to delay MLE responses.
     MsgTxTimer    mMessageTransmissionTimer; ///< The timer for (re-)sending of MLE messages (e.g. Child Update).
+#if OPENTHREAD_FTD
+    uint8_t mLinkRequestAttempts; ///< Number of remaining link requests to send after reset.
+    bool    mWasLeader;           ///< Indicating if device was leader before reset.
+#endif
 
 private:
     static constexpr uint8_t kMleHopLimit        = 255;
@@ -1738,6 +1810,10 @@ private:
     static constexpr uint8_t kNextAttachCycleNumParentRequestToRouters = 1;
 
     static constexpr uint32_t kDetachGracefullyTimeout = 1000;
+
+    static constexpr uint32_t kStoreFrameCounterAhead   = OPENTHREAD_CONFIG_STORE_FRAME_COUNTER_AHEAD;
+    static constexpr uint8_t  kMaxIpAddressesToRegister = OPENTHREAD_CONFIG_MLE_IP_ADDRS_TO_REGISTER;
+    static constexpr uint32_t kDefaultCslTimeout        = OPENTHREAD_CONFIG_CSL_TIMEOUT;
 
     enum StartMode : uint8_t // Used in `Start()`.
     {
@@ -1810,7 +1886,8 @@ private:
         }
 
     private:
-        static constexpr uint8_t kKeyIdMode2Mic32 = (Mac::Frame::kKeyIdMode2 | Mac::Frame::kSecEncMic32);
+        static constexpr uint8_t kKeyIdMode2Mic32 =
+            static_cast<uint8_t>(Mac::Frame::kKeyIdMode2) | static_cast<uint8_t>(Mac::Frame::kSecurityEncMic32);
 
         uint8_t  mSecurityControl;
         uint32_t mFrameCounter;
@@ -1897,7 +1974,6 @@ private:
     void        SendDelayedResponse(TxMessage &aMessage, const DelayedResponseMetadata &aMetadata);
     static void HandleUdpReceive(void *aContext, otMessage *aMessage, const otMessageInfo *aMessageInfo);
     void        HandleUdpReceive(Message &aMessage, const Ip6::MessageInfo &aMessageInfo);
-    void        ScheduleMessageTransmissionTimer(void);
     void        ReestablishLinkWithNeighbor(Neighbor &aNeighbor);
     static void HandleDetachGracefullyTimer(Timer &aTimer);
     void        HandleDetachGracefullyTimer(void);
@@ -1905,8 +1981,8 @@ private:
     Error       SendChildUpdateRequest(bool aAppendChallenge, uint32_t aTimeout);
 
 #if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE || OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
-    Error SendDataRequest(const Ip6::Address &                       aDestination,
-                          const uint8_t *                            aTlvs,
+    Error SendDataRequest(const Ip6::Address                        &aDestination,
+                          const uint8_t                             *aTlvs,
                           uint8_t                                    aTlvsLength,
                           uint16_t                                   aDelay,
                           const LinkMetrics::LinkMetrics::QueryInfo *aQueryInfo = nullptr);
@@ -1915,8 +1991,8 @@ private:
 #endif
 
 #if OPENTHREAD_FTD
-    static void HandleDetachGracefullyAddressReleaseResponse(void *               aContext,
-                                                             otMessage *          aMessage,
+    static void HandleDetachGracefullyAddressReleaseResponse(void                *aContext,
+                                                             otMessage           *aMessage,
                                                              const otMessageInfo *aMessageInfo,
                                                              Error                aResult);
     void        HandleDetachGracefullyAddressReleaseResponse(void);
@@ -1962,16 +2038,16 @@ private:
     bool IsBetterParent(uint16_t                aRloc16,
                         LinkQuality             aLinkQuality,
                         uint8_t                 aLinkMargin,
-                        const ConnectivityTlv & aConnectivityTlv,
+                        const ConnectivityTlv  &aConnectivityTlv,
                         uint16_t                aVersion,
                         const Mac::CslAccuracy &aCslAccuracy);
     bool IsNetworkDataNewer(const LeaderData &aLeaderData);
 
     Error ProcessMessageSecurity(Crypto::AesCcm::Mode    aMode,
-                                 Message &               aMessage,
+                                 Message                &aMessage,
                                  const Ip6::MessageInfo &aMessageInfo,
                                  uint16_t                aCmdOffset,
-                                 const SecurityHeader &  aHeader);
+                                 const SecurityHeader   &aHeader);
 
 #if OPENTHREAD_CONFIG_TMF_NETDATA_SERVICE_ENABLE
     ServiceAloc *FindInServiceAlocs(uint16_t aAloc16);
@@ -2011,6 +2087,7 @@ private:
 
     bool mHasRestored;
     bool mReceivedResponseFromParent;
+    bool mInitiallyAttachedAsSleepy;
 
     Ip6::Udp::Socket mSocket;
     uint32_t         mTimeout;
@@ -2018,6 +2095,7 @@ private:
     uint32_t mCslTimeout;
 #endif
 
+    uint16_t mRloc16;
     uint16_t mPreviousParentRloc;
 
 #if OPENTHREAD_CONFIG_PARENT_SEARCH_ENABLE
@@ -2045,12 +2123,10 @@ private:
     Ip6::Netif::MulticastAddress mLinkLocalAllThreadNodes;
     Ip6::Netif::MulticastAddress mRealmLocalAllThreadNodes;
 
-    DetachGracefullyTimer      mDetachGracefullyTimer;
-    otDetachGracefullyCallback mDetachGracefullyCallback;
-    void *                     mDetachGracefullyContext;
+    DetachGracefullyTimer                mDetachGracefullyTimer;
+    Callback<otDetachGracefullyCallback> mDetachGracefullyCallback;
 
-    otThreadParentResponseCallback mParentResponseCb;
-    void *                         mParentResponseCbContext;
+    Callback<otThreadParentResponseCallback> mParentResponseCallback;
 };
 
 } // namespace Mle

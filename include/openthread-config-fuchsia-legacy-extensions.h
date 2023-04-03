@@ -58,10 +58,8 @@
 using namespace ot;
 
 OT_TOOL_WEAK
-void otPlatOtnsStatus(const char *aStatus)
-{
-    LogAlways("[OTNS] %s", aStatus);
-}
+void otPlatOtnsStatus(const char *aStatus) { LogAlways("[OTNS] %s", aStatus); }
+
 #endif // OPENTHREAD_CONFIG_OTNS_ENABLE
 
 #endif  // OPENTHREAD_INCLUDE_OPENTHREAD_CONFIG_FUCHSIA_LEGACY_EXTENSIONS_H_

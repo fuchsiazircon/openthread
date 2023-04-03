@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2016, The OpenThread Authors.
+ *  Copyright (c) 2022, The OpenThread Authors.
  *  All rights reserved.
  *
  *  Redistribution and use in source and binary forms, with or without
@@ -28,57 +28,71 @@
 
 /**
  * @file
- * @brief
- *  This file includes definitions for performing Password-Based Key Derivation Function 2 (PBKDF2) using CMAC.
+ *   This file implements function for generating and processing MLE TLVs.
  */
 
-#ifndef PBKDF2_CMAC_HPP_
-#define PBKDF2_CMAC_HPP_
+#include "mle_tlvs.hpp"
 
-#include "openthread-core-config.h"
-
-#include <stdint.h>
+#include "common/code_utils.hpp"
 
 namespace ot {
-namespace Crypto {
-namespace Pbkdf2 {
+namespace Mle {
 
-/**
- * @addtogroup core-security
- *
- * @{
- *
- */
+#if !OPENTHREAD_CONFIG_MLE_LONG_ROUTES_ENABLE
 
-constexpr uint16_t kMaxSaltLength = 30; ///< Max SALT length: salt prefix (6) + extended panid (8) + network name (16)
+void RouteTlv::Init(void)
+{
+    SetType(kRoute);
+    SetLength(sizeof(*this) - sizeof(Tlv));
+    mRouterIdMask.Clear();
+    memset(mRouteData, 0, sizeof(mRouteData));
+}
 
-/**
- * This function performs PKCS#5 PBKDF2 using CMAC (AES-CMAC-PRF-128).
- *
- * @param[in]     aPassword          Password to use when generating key.
- * @param[in]     aPasswordLen       Length of password.
- * @param[in]     aSalt              Salt to use when generating key.
- * @param[in]     aSaltLen           Length of salt.
- * @param[in]     aIterationCounter  Iteration count.
- * @param[in]     aKeyLen            Length of generated key in bytes.
- * @param[out]    aKey               A pointer to the generated key.
- *
- */
-void GenerateKey(const uint8_t *aPassword,
-                 uint16_t       aPasswordLen,
-                 const uint8_t *aSalt,
-                 uint16_t       aSaltLen,
-                 uint32_t       aIterationCounter,
-                 uint16_t       aKeyLen,
-                 uint8_t *      aKey);
+bool RouteTlv::IsValid(void) const
+{
+    bool    isValid = false;
+    uint8_t numAllocatedIds;
 
-/**
- * @}
- *
- */
+    VerifyOrExit(GetLength() >= sizeof(mRouterIdSequence) + sizeof(mRouterIdMask));
 
-} // namespace Pbkdf2
-} // namespace Crypto
+    numAllocatedIds = mRouterIdMask.GetNumberOfAllocatedIds();
+    VerifyOrExit(numAllocatedIds <= Mle::kMaxRouters);
+
+    isValid = (GetRouteDataLength() >= numAllocatedIds);
+
+exit:
+    return isValid;
+}
+
+#endif // #if !OPENTHREAD_CONFIG_MLE_LONG_ROUTES_ENABLE
+
+void ConnectivityTlv::IncrementLinkQuality(LinkQuality aLinkQuality)
+{
+    switch (aLinkQuality)
+    {
+    case kLinkQuality0:
+        break;
+    case kLinkQuality1:
+        mLinkQuality1++;
+        break;
+    case kLinkQuality2:
+        mLinkQuality2++;
+        break;
+    case kLinkQuality3:
+        mLinkQuality3++;
+        break;
+    }
+}
+
+int8_t ConnectivityTlv::GetParentPriority(void) const
+{
+    return Preference::From2BitUint(mFlags >> kFlagsParentPriorityOffset);
+}
+
+void ConnectivityTlv::SetParentPriority(int8_t aParentPriority)
+{
+    mFlags = static_cast<uint8_t>(Preference::To2BitUint(aParentPriority) << kFlagsParentPriorityOffset);
+}
+
+} // namespace Mle
 } // namespace ot
-
-#endif // PBKDF2_CMAC_HPP_

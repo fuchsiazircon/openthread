@@ -39,11 +39,10 @@ import socket
 import select
 
 # Test description:
-#   This test verifies the advertisement of local NAT64 prefix in Thread network
+#   This test verifies publishing the local NAT64 prefix in Thread network
 #   when no NAT64 prefix found on infrastructure interface.
-#
-#   TODO: add checks for outbound connectivity from Thread device to IPv4 host
-#         after OTBR change is ready.
+#   It also verifies the outbound connectivity from a Thread device to
+#   an IPv4 host address.
 #
 # Topology:
 #    ----------------(eth)--------------------
@@ -117,7 +116,9 @@ class Nat64SingleBorderRouter(thread_cert.TestCase):
         self.simulator.go(5)
 
         br.start()
-        br.enable_nat64()
+        # When feature flag is enabled, NAT64 might be disabled by default. So
+        # ensure NAT64 is enabled here.
+        br.nat64_set_enabled(True)
         self.simulator.go(config.LEADER_STARTUP_DELAY)
         br.bash("service bind9 stop")
         self.simulator.go(330)

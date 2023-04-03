@@ -151,6 +151,7 @@ SOURCES_COMMON                                  = \
     api/link_metrics_api.cpp                      \
     api/link_raw_api.cpp                          \
     api/logging_api.cpp                           \
+    api/mesh_diag_api.cpp                         \
     api/message_api.cpp                           \
     api/multi_radio_api.cpp                       \
     api/nat64_api.cpp                             \
@@ -198,6 +199,7 @@ SOURCES_COMMON                                  = \
     common/log.cpp                                \
     common/message.cpp                            \
     common/notifier.cpp                           \
+    common/preference.cpp                         \
     common/random.cpp                             \
     common/settings.cpp                           \
     common/string.cpp                             \
@@ -210,11 +212,9 @@ SOURCES_COMMON                                  = \
     crypto/aes_ccm.cpp                            \
     crypto/aes_ecb.cpp                            \
     crypto/crypto_platform.cpp                    \
-    crypto/ecdsa.cpp                              \
     crypto/hkdf_sha256.cpp                        \
     crypto/hmac_sha256.cpp                        \
     crypto/mbedtls.cpp                            \
-    crypto/pbkdf2_cmac.cpp                        \
     crypto/sha256.cpp                             \
     crypto/storage.cpp                            \
     diags/factory_diags.cpp                       \
@@ -253,6 +253,7 @@ SOURCES_COMMON                                  = \
     net/dhcp6_server.cpp                          \
     net/dns_client.cpp                            \
     net/dns_dso.cpp                               \
+    net/dns_platform.cpp                          \
     net/dns_types.cpp                             \
     net/dnssd_server.cpp                          \
     net/icmp6.cpp                                 \
@@ -283,6 +284,7 @@ SOURCES_COMMON                                  = \
     thread/announce_begin_server.cpp              \
     thread/announce_sender.cpp                    \
     thread/anycast_locator.cpp                    \
+    thread/child_supervision.cpp                  \
     thread/child_table.cpp                        \
     thread/csl_tx_scheduler.cpp                   \
     thread/discover_scanner.cpp                   \
@@ -299,6 +301,7 @@ SOURCES_COMMON                                  = \
     thread/mesh_forwarder_mtd.cpp                 \
     thread/mle.cpp                                \
     thread/mle_router.cpp                         \
+    thread/mle_tlvs.cpp                           \
     thread/mle_types.cpp                          \
     thread/mlr_manager.cpp                        \
     thread/neighbor_table.cpp                     \
@@ -323,14 +326,15 @@ SOURCES_COMMON                                  = \
     thread/uri_paths.cpp                          \
     utils/channel_manager.cpp                     \
     utils/channel_monitor.cpp                     \
-    utils/child_supervision.cpp                   \
     utils/flash.cpp                               \
     utils/heap.cpp                                \
     utils/history_tracker.cpp                     \
     utils/jam_detector.cpp                        \
+    utils/mesh_diag.cpp                           \
     utils/otns.cpp                                \
     utils/parse_cmdline.cpp                       \
     utils/ping_sender.cpp                         \
+    utils/power_calibration.cpp                   \
     utils/slaac_address.cpp                       \
     utils/srp_client_buffers.cpp                  \
     $(NULL)
@@ -345,6 +349,7 @@ RADIO_SOURCES_COMMON                       = \
     api/tasklet_api.cpp                      \
     common/binary_search.cpp                 \
     common/error.cpp                         \
+    common/frame_builder.cpp                 \
     common/instance.cpp                      \
     common/log.cpp                           \
     common/random.cpp                        \
@@ -367,6 +372,7 @@ RADIO_SOURCES_COMMON                       = \
     radio/radio_platform.cpp                 \
     thread/link_quality.cpp                  \
     utils/parse_cmdline.cpp                  \
+    utils/power_calibration.cpp              \
     $(NULL)
 
 EXTRA_DIST                                 = \
@@ -433,6 +439,7 @@ HEADERS_COMMON                                  = \
     common/as_core_type.hpp                       \
     common/binary_search.hpp                      \
     common/bit_vector.hpp                         \
+    common/callback.hpp                           \
     common/clearable.hpp                          \
     common/code_utils.hpp                         \
     common/const_cast.hpp                         \
@@ -466,6 +473,7 @@ HEADERS_COMMON                                  = \
     common/owned_ptr.hpp                          \
     common/owning_list.hpp                        \
     common/pool.hpp                               \
+    common/preference.hpp                         \
     common/ptr_wrapper.hpp                        \
     common/random.hpp                             \
     common/retain_ptr.hpp                         \
@@ -507,6 +515,7 @@ HEADERS_COMMON                                  = \
     config/link_raw.h                             \
     config/logging.h                              \
     config/mac.h                                  \
+    config/mesh_diag.h                            \
     config/misc.h                                 \
     config/mle.h                                  \
     config/nat64.h                                \
@@ -515,6 +524,7 @@ HEADERS_COMMON                                  = \
     config/parent_search.h                        \
     config/ping_sender.h                          \
     config/platform.h                             \
+    config/power_calibration.h                    \
     config/radio_link.h                           \
     config/sntp_client.h                          \
     config/srp_client.h                           \
@@ -528,7 +538,6 @@ HEADERS_COMMON                                  = \
     crypto/hkdf_sha256.hpp                        \
     crypto/hmac_sha256.hpp                        \
     crypto/mbedtls.hpp                            \
-    crypto/pbkdf2_cmac.hpp                        \
     crypto/sha256.hpp                             \
     crypto/storage.hpp                            \
     diags/factory_diags.hpp                       \
@@ -598,6 +607,7 @@ HEADERS_COMMON                                  = \
     thread/announce_sender.hpp                    \
     thread/anycast_locator.hpp                    \
     thread/child_mask.hpp                         \
+    thread/child_supervision.hpp                  \
     thread/child_table.hpp                        \
     thread/csl_tx_scheduler.hpp                   \
     thread/discover_scanner.hpp                   \
@@ -643,14 +653,15 @@ HEADERS_COMMON                                  = \
     thread/version.hpp                            \
     utils/channel_manager.hpp                     \
     utils/channel_monitor.hpp                     \
-    utils/child_supervision.hpp                   \
     utils/flash.hpp                               \
     utils/heap.hpp                                \
     utils/history_tracker.hpp                     \
     utils/jam_detector.hpp                        \
+    utils/mesh_diag.hpp                           \
     utils/otns.hpp                                \
     utils/parse_cmdline.hpp                       \
     utils/ping_sender.hpp                         \
+    utils/power_calibration.hpp                   \
     utils/slaac_address.hpp                       \
     utils/srp_client_buffers.hpp                  \
     $(NULL)

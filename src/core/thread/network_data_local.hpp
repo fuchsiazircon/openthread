@@ -151,7 +151,7 @@ public:
     Error AddService(uint32_t           aEnterpriseNumber,
                      const ServiceData &aServiceData,
                      bool               aServerStable,
-                     const ServerData & aServerData);
+                     const ServerData  &aServerData);
 
     /**
      * This method removes a Service entry from the Thread Network local data.

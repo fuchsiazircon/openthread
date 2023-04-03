@@ -46,7 +46,7 @@ CslTxScheduler::Callbacks::Callbacks(Instance &aInstance)
 
 inline Error CslTxScheduler::Callbacks::PrepareFrameForChild(Mac::TxFrame &aFrame,
                                                              FrameContext &aContext,
-                                                             Child &       aChild)
+                                                             Child        &aChild)
 {
     return Get<IndirectSender>().PrepareFrameForChild(aFrame, aContext, aChild);
 }
@@ -54,7 +54,7 @@ inline Error CslTxScheduler::Callbacks::PrepareFrameForChild(Mac::TxFrame &aFram
 inline void CslTxScheduler::Callbacks::HandleSentFrameToChild(const Mac::TxFrame &aFrame,
                                                               const FrameContext &aContext,
                                                               Error               aError,
-                                                              Child &             aChild)
+                                                              Child              &aChild)
 {
     Get<IndirectSender>().HandleSentFrameToChild(aFrame, aContext, aError, aChild);
 }
@@ -90,6 +90,7 @@ void CslTxScheduler::Update(void)
     {
         // `Mac` has already started the CSL tx, so wait for tx done callback
         // to call `RescheduleCslTx`
+        mCslTxChild->ResetCslTxAttempts();
         mCslTxChild                      = nullptr;
         mFrameContext.mMessageNextOffset = 0;
     }
@@ -122,7 +123,7 @@ void CslTxScheduler::Clear(void)
 void CslTxScheduler::RescheduleCslTx(void)
 {
     uint32_t minDelayTime = Time::kMaxDuration;
-    Child *  bestChild    = nullptr;
+    Child   *bestChild    = nullptr;
 
     for (Child &child : Get<ChildTable>().Iterate(Child::kInStateAnyExceptInvalid))
     {
@@ -152,13 +153,18 @@ void CslTxScheduler::RescheduleCslTx(void)
 }
 
 uint32_t CslTxScheduler::GetNextCslTransmissionDelay(const Child &aChild,
+<<<<<<< HEAD   (372342 [openthread] Enable external heap flag)
                                                      uint32_t &   aDelayFromLastRx,
+=======
+                                                     uint32_t    &aDelayFromLastRx,
+>>>>>>> BRANCH (4577fb [csl] take into account radio header for aiming at the CSL p)
                                                      uint32_t     aAheadUs) const
 {
-    uint64_t radioNow      = otPlatRadioGetNow(&GetInstance());
-    uint32_t periodInUs    = aChild.GetCslPeriod() * kUsPerTenSymbols;
-    uint64_t firstTxWindow = aChild.GetLastRxTimestamp() + aChild.GetCslPhase() * kUsPerTenSymbols;
-    uint64_t nextTxWindow  = radioNow - (radioNow % periodInUs) + (firstTxWindow % periodInUs);
+    uint64_t radioNow   = otPlatRadioGetNow(&GetInstance());
+    uint32_t periodInUs = aChild.GetCslPeriod() * kUsPerTenSymbols;
+    uint64_t firstTxWindow =
+        aChild.GetLastRxTimestamp() - kRadioHeaderShrDuration + aChild.GetCslPhase() * kUsPerTenSymbols;
+    uint64_t nextTxWindow = radioNow - (radioNow % periodInUs) + (firstTxWindow % periodInUs);
 
     while (nextTxWindow < radioNow + aAheadUs)
     {
@@ -213,6 +219,14 @@ Mac::TxFrame *CslTxScheduler::HandleFrameRequest(Mac::TxFrames &aTxFrames)
     frame->SetChannel(mCslTxChild->GetCslChannel() == 0 ? Get<Mac::Mac>().GetPanChannel()
                                                         : mCslTxChild->GetCslChannel());
 
+<<<<<<< HEAD   (372342 [openthread] Enable external heap flag)
+=======
+    if (frame->GetChannel() != Get<Mac::Mac>().GetPanChannel())
+    {
+        frame->SetRxChannelAfterTxDone(Get<Mac::Mac>().GetPanChannel());
+    }
+
+>>>>>>> BRANCH (4577fb [csl] take into account radio header for aiming at the CSL p)
     delay = GetNextCslTransmissionDelay(*mCslTxChild, txDelay, /* aAheadUs */ 0);
 
     // We make sure that delay is less than `mCslFrameRequestAheadUs`
@@ -243,10 +257,7 @@ exit:
 
 #else // OPENTHREAD_CONFIG_RADIO_LINK_IEEE_802_15_4_ENABLE
 
-Mac::TxFrame *CslTxScheduler::HandleFrameRequest(Mac::TxFrames &)
-{
-    return nullptr;
-}
+Mac::TxFrame *CslTxScheduler::HandleFrameRequest(Mac::TxFrames &) { return nullptr; }
 
 #endif // OPENTHREAD_CONFIG_RADIO_LINK_IEEE_802_15_4_ENABLE
 
@@ -263,7 +274,7 @@ void CslTxScheduler::HandleSentFrame(const Mac::TxFrame &aFrame, Error aError)
     HandleSentFrame(aFrame, aError, *child);
 
 exit:
-    return;
+    RescheduleCslTx();
 }
 
 void CslTxScheduler::HandleSentFrame(const Mac::TxFrame &aFrame, Error aError, Child &aChild)
@@ -315,7 +326,6 @@ void CslTxScheduler::HandleSentFrame(const Mac::TxFrame &aFrame, Error aError, C
             }
         }
 
-        RescheduleCslTx();
         ExitNow();
 
     default:

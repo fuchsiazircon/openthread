@@ -84,9 +84,6 @@
 /* Define to 1 if you want to use channel monitor feature */
 #define OPENTHREAD_CONFIG_CHANNEL_MONITOR_ENABLE 1
 
-/* Define to 1 if you want to use child supervision feature */
-#define OPENTHREAD_CONFIG_CHILD_SUPERVISION_ENABLE 1
-
 /* Define to 1 to enable dtls support. */
 #define OPENTHREAD_CONFIG_DTLS_ENABLE 1
 
@@ -206,5 +203,11 @@
  *
  */
 #define OPENTHREAD_CONFIG_UPTIME_ENABLE 1
+
+/**
+ * This is needed for fuchsia to compile for the change:
+ * https://github.com/openthread/openthread/commit/287ff433fb20279d444ffdb1b5a49678d6c847f6
+ */
+#define OPENTHREAD_POSIX_CONFIG_RCP_TIME_SYNC_INTERVAL (60 * 1000 * 1000)
 
 #endif // THIRD_PARTY_OPENTHREAD_INCLUDE_OPENTHREAD_CONFIG_FUCHSIA_H_

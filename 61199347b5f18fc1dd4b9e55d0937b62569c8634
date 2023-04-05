@@ -34,6 +34,24 @@
       "parentUuid": "db7366f4_4e921545",
       "revId": "61199347b5f18fc1dd4b9e55d0937b62569c8634",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "9e053f73_2a606901",
+        "filename": "include/openthread-config-fuchsia-legacy-extensions.h",
+        "patchSetId": 3
+      },
+      "lineNbr": 65,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2023-04-05T18:19:03Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "889cc206_7c92a843",
+      "revId": "61199347b5f18fc1dd4b9e55d0937b62569c8634",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

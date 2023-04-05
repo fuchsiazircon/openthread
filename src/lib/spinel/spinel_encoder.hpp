@@ -683,7 +683,7 @@ private:
         kMaxNestedStructs     = 4,  ///< Maximum number of nested structs.
     };
 
-    Spinel::Buffer &              mNcpBuffer;
+    Spinel::Buffer               &mNcpBuffer;
     Spinel::Buffer::WritePosition mStructPosition[kMaxNestedStructs];
     uint8_t                       mNumOpenStructs;
 

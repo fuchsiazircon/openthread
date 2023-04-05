@@ -1570,7 +1570,16 @@ class OTCI(object):
                 routes_output.append(line)
 
         netdata['routes'] = self.__parse_routes(routes_output)
-        netdata['services'] = self.__parse_services(output)
+
+        services_output = []
+        while True:
+            line = output.pop(0)
+            if line == 'Contexts:':
+                break
+            else:
+                services_output.append(line)
+
+        netdata['services'] = self.__parse_services(services_output)
 
         return netdata
 
@@ -1622,9 +1631,9 @@ class OTCI(object):
         routes = []
         for line in output:
             line = line.split()
-            if line[1] == 's':
-                prefix, _, prf, rloc16 = line
-                stable = True
+            if len(line) == 4:
+                prefix, flags, prf, rloc16 = line
+                stable = 's' in flags
             else:
                 prefix, prf, rloc16 = line
                 stable = False

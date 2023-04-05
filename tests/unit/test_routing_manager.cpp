@@ -187,18 +187,12 @@ otError otPlatRadioTransmit(otInstance *, otRadioFrame *)
     return OT_ERROR_NONE;
 }
 
-otRadioFrame *otPlatRadioGetTransmitBuffer(otInstance *)
-{
-    return &sRadioTxFrame;
-}
+otRadioFrame *otPlatRadioGetTransmitBuffer(otInstance *) { return &sRadioTxFrame; }
 
 //----------------------------------------------------------------------------------------------------------------------
 // `otPlatAlaram
 
-void otPlatAlarmMilliStop(otInstance *)
-{
-    sAlarmOn = false;
-}
+void otPlatAlarmMilliStop(otInstance *) { sAlarmOn = false; }
 
 void otPlatAlarmMilliStartAt(otInstance *, uint32_t aT0, uint32_t aDt)
 {
@@ -206,10 +200,7 @@ void otPlatAlarmMilliStartAt(otInstance *, uint32_t aT0, uint32_t aDt)
     sAlarmTime = aT0 + aDt;
 }
 
-uint32_t otPlatAlarmMilliGetNow(void)
-{
-    return sNow;
-}
+uint32_t otPlatAlarmMilliGetNow(void) { return sNow; }
 
 //---------------------------------------------------------------------------------------------------------------------
 // otPlatInfraIf
@@ -223,7 +214,7 @@ bool otPlatInfraIfHasAddress(uint32_t aInfraIfIndex, const otIp6Address *aAddres
 
 otError otPlatInfraIfSendIcmp6Nd(uint32_t            aInfraIfIndex,
                                  const otIp6Address *aDestAddress,
-                                 const uint8_t *     aBuffer,
+                                 const uint8_t      *aBuffer,
                                  uint16_t            aBufferLength)
 {
     Icmp6Packet packet;
@@ -656,9 +647,9 @@ struct DefaultRoute
 };
 
 void SendRouterAdvert(const Ip6::Address &aRouterAddress,
-                      const Pio *         aPios,
+                      const Pio          *aPios,
                       uint16_t            aNumPios,
-                      const Rio *         aRios,
+                      const Rio          *aRios,
                       uint16_t            aNumRios,
                       const DefaultRoute &aDefaultRoute)
 {
@@ -720,7 +711,7 @@ void SendRouterAdvert(const Ip6::Address &aRouterAddress, const DefaultRoute &aD
 
 struct OnLinkPrefix : public Pio
 {
-    OnLinkPrefix(const Ip6::Prefix & aPrefix,
+    OnLinkPrefix(const Ip6::Prefix  &aPrefix,
                  uint32_t            aValidLifetime,
                  uint32_t            aPreferredLifetime,
                  const Ip6::Address &aRouterAddress)
@@ -734,7 +725,7 @@ struct OnLinkPrefix : public Pio
 
 struct RoutePrefix : public Rio
 {
-    RoutePrefix(const Ip6::Prefix & aPrefix,
+    RoutePrefix(const Ip6::Prefix  &aPrefix,
                 uint32_t            aValidLifetime,
                 RoutePreference     aPreference,
                 const Ip6::Address &aRouterAddress)
@@ -760,7 +751,7 @@ template <uint16_t kNumOnLinkPrefixes> void VerifyPrefixTable(const OnLinkPrefix
 
 void VerifyPrefixTable(const OnLinkPrefix *aOnLinkPrefixes,
                        uint16_t            aNumOnLinkPrefixes,
-                       const RoutePrefix * aRoutePrefixes,
+                       const RoutePrefix  *aRoutePrefixes,
                        uint16_t            aNumRoutePrefixes)
 {
     BorderRouter::RoutingManager::PrefixTableIterator iter;
@@ -829,13 +820,19 @@ void VerifyPrefixTable(const OnLinkPrefix *aOnLinkPrefixes,
     VerifyOrQuit(routePrefixCount == aNumRoutePrefixes);
 }
 
-void InitTest(bool aEnablBorderRouting = false)
+void InitTest(bool aEnablBorderRouting = false, bool aAfterReset = false)
 {
     //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     // Initialize OT instance.
 
     sNow      = 0;
     sInstance = static_cast<Instance *>(testInitInstance());
+
+    uint32_t delay = 10000;
+    if (aAfterReset)
+    {
+        delay += 26000; // leader reset sync delay
+    }
 
     memset(&sRadioTxFrame, 0, sizeof(sRadioTxFrame));
     sRadioTxFrame.mPsdu = sRadioTxFramePsdu;
@@ -855,7 +852,7 @@ void InitTest(bool aEnablBorderRouting = false)
     //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     // Ensure device starts as leader.
 
-    AdvanceTime(10000);
+    AdvanceTime(delay);
 
     VerifyOrQuit(otThreadGetDeviceRole(sInstance) == OT_DEVICE_ROLE_LEADER);
 
@@ -2552,7 +2549,7 @@ void TestSavedOnLinkPrefixes(void)
 
     testFreeInstance(sInstance);
 
-    InitTest(/* aEnablBorderRouting */ true);
+    InitTest(/* aEnablBorderRouting */ true, /* aAfterReset */ true);
 
     SuccessOrQuit(sInstance->Get<BorderRouter::RoutingManager>().SetEnabled(true));
 
@@ -2590,7 +2587,7 @@ void TestSavedOnLinkPrefixes(void)
 
     testFreeInstance(sInstance);
 
-    InitTest(/* aEnablBorderRouting */ true);
+    InitTest(/* aEnablBorderRouting */ true, /* aAfterReset */ true);
 
     sExpectedPio = kPioAdvertisingLocalOnLink;
 
@@ -2636,7 +2633,7 @@ void TestSavedOnLinkPrefixes(void)
 
     testFreeInstance(sInstance);
 
-    InitTest();
+    InitTest(/* aEnablBorderRouting */ false, /* aAfterReset */ true);
 
     //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     // Start Routing Manager.
@@ -2687,7 +2684,7 @@ void TestSavedOnLinkPrefixes(void)
     Log("Disabling and re-enabling OT Instance again");
 
     testFreeInstance(sInstance);
-    InitTest();
+    InitTest(/* aEnablBorderRouting */ false, /* aAfterReset */ true);
 
     SuccessOrQuit(sInstance->Get<BorderRouter::RoutingManager>().SetEnabled(true));
     AdvanceTime(100);

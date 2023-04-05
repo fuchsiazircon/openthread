@@ -36,6 +36,24 @@
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "30bb671f_16e90de2",
+        "filename": "src/core/thread/csl_tx_scheduler.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 156,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2023-04-05T18:18:19Z",
+      "side": 0,
+      "message": "Acknowledged",
+      "parentUuid": "88d4869d_b55fbdb0",
+      "revId": "28c7a4de818af0b58f7103e286c69de03b21eb7d",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "0e2c64aa_5db4ec05",
@@ -67,6 +85,24 @@
       "side": 0,
       "message": "This too...",
       "parentUuid": "0e2c64aa_5db4ec05",
+      "revId": "28c7a4de818af0b58f7103e286c69de03b21eb7d",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "00498842_d66a4778",
+        "filename": "src/core/thread/csl_tx_scheduler.cpp",
+        "patchSetId": 3
+      },
+      "lineNbr": 222,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2023-04-05T18:18:19Z",
+      "side": 0,
+      "message": "Acknowledged",
+      "parentUuid": "8724969e_72c9d51b",
       "revId": "28c7a4de818af0b58f7103e286c69de03b21eb7d",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }

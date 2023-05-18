@@ -1,5 +1,5 @@
 #
-#  Copyright (c) 2016-2017, The OpenThread Authors.
+#  Copyright (c) 2023, The OpenThread Authors.
 #  All rights reserved.
 #
 #  Redistribution and use in source and binary forms, with or without
@@ -26,26 +26,14 @@
 #  POSSIBILITY OF SUCH DAMAGE.
 #
 
-include $(abs_top_nlbuild_autotools_dir)/automake/pre.am
+# This file provides an example on how to implement a CLI vendor extension.
 
-# Always package (e.g. for 'make dist') these subdirectories.
+target_compile_definitions(ot-config INTERFACE "OPENTHREAD_CONFIG_CLI_MAX_USER_CMD_ENTRIES=2")
 
-DIST_SUBDIRS                            = \
-    thread-cert                           \
-    $(NULL)
+add_library(cli-extension-example cli_extension_example.c)
 
-# Always build (e.g. for 'make all') these subdirectories.
+target_link_libraries(cli-extension-example PRIVATE ot-config)
 
-SUBDIRS                                 = \
-    $(NULL)
+target_include_directories(cli-extension-example PUBLIC ${OT_PUBLIC_INCLUDES} PRIVATE ${COMMON_INCLUDES})
 
-if OPENTHREAD_POSIX
-if OPENTHREAD_ENABLE_CLI
-SUBDIRS                                += \
-    thread-cert                           \
-    $(NULL)
-endif
-endif
-
-include $(abs_top_nlbuild_autotools_dir)/automake/post.am
-
+set(OT_CLI_VENDOR_TARGET cli-extension-example)

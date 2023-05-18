@@ -1,5 +1,7 @@
+<<<<<<< HEAD   (dd18bd Merge remote-tracking branch 'origin/upstream/main' into HEA)
+=======
 #
-#  Copyright (c) 2016-2017, The OpenThread Authors.
+#  Copyright (c) 2020, The OpenThread Authors.
 #  All rights reserved.
 #
 #  Redistribution and use in source and binary forms, with or without
@@ -26,26 +28,35 @@
 #  POSSIBILITY OF SUCH DAMAGE.
 #
 
-include $(abs_top_nlbuild_autotools_dir)/automake/pre.am
+add_executable(ot-ncp-mtd
+    main.c
+    ncp.c
+)
 
-# Always package (e.g. for 'make dist') these subdirectories.
+target_include_directories(ot-ncp-mtd PRIVATE ${COMMON_INCLUDES})
 
-DIST_SUBDIRS                            = \
-    thread-cert                           \
-    $(NULL)
+if(NOT DEFINED OT_PLATFORM_LIB_MTD)
+    set(OT_PLATFORM_LIB_MTD ${OT_PLATFORM_LIB})
+endif()
 
-# Always build (e.g. for 'make all') these subdirectories.
+target_link_libraries(ot-ncp-mtd PRIVATE
+    openthread-ncp-mtd
+    ${OT_PLATFORM_LIB_MTD}
+    openthread-mtd
+    ${OT_PLATFORM_LIB_MTD}
+    openthread-ncp-mtd
+    ${OT_MBEDTLS}
+    ot-config-mtd
+    ot-config
+)
 
-SUBDIRS                                 = \
-    $(NULL)
+if(OT_LINKER_MAP)
+    if("${CMAKE_CXX_COMPILER_ID}" MATCHES "AppleClang")
+        target_link_libraries(ot-ncp-mtd PRIVATE -Wl,-map,ot-ncp-mtd.map)
+    else()
+        target_link_libraries(ot-ncp-mtd PRIVATE -Wl,-Map=ot-ncp-mtd.map)
+    endif()
+endif()
 
-if OPENTHREAD_POSIX
-if OPENTHREAD_ENABLE_CLI
-SUBDIRS                                += \
-    thread-cert                           \
-    $(NULL)
-endif
-endif
-
-include $(abs_top_nlbuild_autotools_dir)/automake/post.am
-
+install(TARGETS ot-ncp-mtd DESTINATION bin)
+>>>>>>> BRANCH (f8f6cf [routing-manager] add `OmrPrefixManager` (#9062))

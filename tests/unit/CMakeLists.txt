@@ -30,7 +30,6 @@ set(COMMON_INCLUDES
     ${PROJECT_SOURCE_DIR}/include
     ${PROJECT_SOURCE_DIR}/src
     ${PROJECT_SOURCE_DIR}/src/core
-    ${PROJECT_SOURCE_DIR}/examples/platforms/simulation
 )
 
 set(COMMON_COMPILE_OPTIONS
@@ -257,6 +256,27 @@ target_link_libraries(ot-test-dns
 )
 
 add_test(NAME ot-test-dns COMMAND ot-test-dns)
+
+add_executable(ot-test-dns-client
+    test_dns_client.cpp
+)
+
+target_include_directories(ot-test-dns-client
+    PRIVATE
+        ${COMMON_INCLUDES}
+)
+
+target_compile_options(ot-test-dns-client
+    PRIVATE
+        ${COMMON_COMPILE_OPTIONS}
+)
+
+target_link_libraries(ot-test-dns-client
+    PRIVATE
+        ${COMMON_LIBS}
+)
+
+add_test(NAME ot-test-dns-client COMMAND ot-test-dns-client)
 
 add_executable(ot-test-dso
     test_dso.cpp
@@ -1032,10 +1052,17 @@ add_executable(ot-test-timer
 add_executable(ot-test-toolchain
     test_toolchain.cpp test_toolchain_c.c
 )
+
 target_include_directories(ot-test-toolchain
     PRIVATE
         ${COMMON_INCLUDES}
 )
+
+target_link_libraries(ot-test-toolchain
+    PRIVATE
+        ${COMMON_LIBS}
+)
+
 add_test(NAME ot-test-toolchain COMMAND ot-test-toolchain)
 
 target_include_directories(ot-test-timer

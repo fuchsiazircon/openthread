@@ -1,5 +1,7 @@
+<<<<<<< HEAD   (dd18bd Merge remote-tracking branch 'origin/upstream/main' into HEA)
+=======
 #
-#  Copyright (c) 2016-2017, The OpenThread Authors.
+#  Copyright (c) 2020, The OpenThread Authors.
 #  All rights reserved.
 #
 #  Redistribution and use in source and binary forms, with or without
@@ -26,26 +28,36 @@
 #  POSSIBILITY OF SUCH DAMAGE.
 #
 
-include $(abs_top_nlbuild_autotools_dir)/automake/pre.am
+add_executable(ot-cli-mtd
+    cli_uart.cpp
+    main.c
+)
 
-# Always package (e.g. for 'make dist') these subdirectories.
+target_include_directories(ot-cli-mtd PRIVATE ${COMMON_INCLUDES})
 
-DIST_SUBDIRS                            = \
-    thread-cert                           \
-    $(NULL)
+if(NOT DEFINED OT_PLATFORM_LIB_MTD)
+    set(OT_PLATFORM_LIB_MTD ${OT_PLATFORM_LIB})
+endif()
 
-# Always build (e.g. for 'make all') these subdirectories.
+target_link_libraries(ot-cli-mtd PRIVATE
+    openthread-cli-mtd
+    ${OT_PLATFORM_LIB_MTD}
+    openthread-mtd
+    ${OT_PLATFORM_LIB_MTD}
+    openthread-cli-mtd
+    ${OT_MBEDTLS}
+    ot-config-mtd
+    ot-config
+)
 
-SUBDIRS                                 = \
-    $(NULL)
+if(OT_LINKER_MAP)
+    if("${CMAKE_CXX_COMPILER_ID}" MATCHES "AppleClang")
+        target_link_libraries(ot-cli-mtd PRIVATE -Wl,-map,ot-cli-mtd.map)
+    else()
+        target_link_libraries(ot-cli-mtd PRIVATE -Wl,-Map=ot-cli-mtd.map)
+    endif()
+endif()
 
-if OPENTHREAD_POSIX
-if OPENTHREAD_ENABLE_CLI
-SUBDIRS                                += \
-    thread-cert                           \
-    $(NULL)
-endif
-endif
-
-include $(abs_top_nlbuild_autotools_dir)/automake/post.am
-
+install(TARGETS ot-cli-mtd
+    DESTINATION bin)
+>>>>>>> BRANCH (323ffd [cli] add CLI `MacFilter` sub-module (#9088))

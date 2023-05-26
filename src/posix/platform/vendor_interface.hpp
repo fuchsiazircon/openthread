@@ -144,13 +144,19 @@ public:
     uint32_t GetBusSpeed(void) const;
 
     /**
-     * This method hardware resets the RCP.
-     *
-     * @retval OT_ERROR_NONE            Successfully reset the RCP.
-     * @retval OT_ERROR_NOT_IMPLEMENT   The hardware reset is not implemented.
+     * This method is called when RCP failure detected and resets internal states of the interface.
      *
      */
-    otError HardwareReset(void);
+    void OnRcpReset(void);
+
+    /**
+     * This method is called when RCP is reset to recreate the connection with it.
+     *
+     * @retval OT_ERROR_NONE    Reset the connection successfully.
+     * @retval OT_ERROR_FAILED  Failed to reset the connection.
+     *
+     */
+    otError ResetConnection(void);
 
     /**
      * This method returns the RCP interface metrics.

@@ -35,7 +35,12 @@ config("openthread_config") {
     "-Wno-extra-semi",
     "-Wno-unused-but-set-variable",
   ]
-  defines = []
+  defines = [
+    # Avoid sensitivity to __DATE__ and __TIME__ to keep the build
+    # deterministic, reproducible, and cache-friendly.
+    # Using openthread's git commit id would be acceptable as well.
+    "OPENTHREAD_BUILD_DATETIME=\"deterministic\"",
+  ]
   if (openthread_config_file != "") {
     defines += [ "OPENTHREAD_CONFIG_FILE=${openthread_config_file}" ]
   }

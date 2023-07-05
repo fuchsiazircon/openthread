@@ -86,7 +86,9 @@
 #if OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE || OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE
 #include <openthread/nat64.h>
 #endif
-
+#if OPENTHREAD_CONFIG_RADIO_STATS_ENABLE && (OPENTHREAD_FTD || OPENTHREAD_MTD)
+#include <openthread/radio_stats.h>
+#endif
 #include "common/new.hpp"
 #include "common/string.hpp"
 #include "mac/channel_mask.hpp"
@@ -114,6 +116,9 @@ Interpreter::Interpreter(Instance *aInstance, otCliOutputCallback aCallback, voi
 #endif
 #if OPENTHREAD_CLI_DNS_ENABLE
     , mDns(aInstance, *this)
+#endif
+#if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2)
+    , mBbr(aInstance, *this)
 #endif
 #if OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE
     , mBr(aInstance, *this)
@@ -338,7 +343,6 @@ otError Interpreter::SetUserCommands(const otCliCommand *aCommands, uint8_t aLen
     return error;
 }
 
-#if OPENTHREAD_FTD || OPENTHREAD_MTD
 otError Interpreter::ParseEnableOrDisable(const Arg &aArg, bool &aEnable)
 {
     otError error = OT_ERROR_NONE;
@@ -358,6 +362,8 @@ otError Interpreter::ParseEnableOrDisable(const Arg &aArg, bool &aEnable)
 
     return error;
 }
+
+#if OPENTHREAD_FTD || OPENTHREAD_MTD
 
 otError Interpreter::ParseJoinerDiscerner(Arg &aArg, otJoinerDiscerner &aDiscerner)
 {
@@ -607,12 +613,12 @@ template <> otError Interpreter::Process<Cmd("br")>(Arg aArgs[]) { return mBr.Pr
 template <> otError Interpreter::Process<Cmd("nat64")>(Arg aArgs[])
 {
     otError error = OT_ERROR_NONE;
-    bool    enable;
 
     if (aArgs[0].IsEmpty())
     {
         ExitNow(error = OT_ERROR_INVALID_COMMAND);
     }
+
     /**
      * @cli nat64 (enable,disable)
      * @code
@@ -628,9 +634,8 @@ template <> otError Interpreter::Process<Cmd("nat64")>(Arg aArgs[])
      * #otNat64SetEnabled
      *
      */
-    if (ParseEnableOrDisable(aArgs[0], enable) == OT_ERROR_NONE)
+    if (ProcessEnableDisable(aArgs, otNat64SetEnabled) == OT_ERROR_NONE)
     {
-        otNat64SetEnabled(GetInstancePtr(), enable);
     }
     /**
      * @cli nat64 state
@@ -681,25 +686,44 @@ template <> otError Interpreter::Process<Cmd("nat64")>(Arg aArgs[])
 #endif
     }
 #if OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE
-    /**
-     * @cli nat64 cidr
-     * @code
-     * nat64 cidr
-     * 192.168.255.0/24
-     * Done
-     * @endcode
-     * @par api_copy
-     * #otNat64GetCidr
-     *
-     */
     else if (aArgs[0] == "cidr")
     {
         otIp4Cidr cidr;
-        char      cidrString[OT_IP4_CIDR_STRING_SIZE];
 
-        SuccessOrExit(error = otNat64GetCidr(GetInstancePtr(), &cidr));
-        otIp4CidrToString(&cidr, cidrString, sizeof(cidrString));
-        OutputLine("%s", cidrString);
+        /**
+         * @cli nat64 cidr
+         * @code
+         * nat64 cidr
+         * 192.168.255.0/24
+         * Done
+         * @endcode
+         * @par api_copy
+         * #otNat64GetCidr
+         *
+         */
+        if (aArgs[1].IsEmpty())
+        {
+            char cidrString[OT_IP4_CIDR_STRING_SIZE];
+
+            SuccessOrExit(error = otNat64GetCidr(GetInstancePtr(), &cidr));
+            otIp4CidrToString(&cidr, cidrString, sizeof(cidrString));
+            OutputLine("%s", cidrString);
+        }
+        /**
+         * @cli nat64 cidr <cidr>
+         * @code
+         * nat64 cidr 192.168.255.0/24
+         * Done
+         * @endcode
+         * @par api_copy
+         * #otPlatNat64SetIp4Cidr
+         *
+         */
+        else
+        {
+            SuccessOrExit(error = otIp4CidrFromString(aArgs[1].GetCString(), &cidr));
+            error = otNat64SetIp4Cidr(GetInstancePtr(), &cidr);
+        }
     }
     /**
      * @cli nat64 mappings
@@ -883,405 +907,8 @@ void Interpreter::OutputNat64Counters(const otNat64Counters &aCounters)
 #endif // OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE || OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE
 
 #if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2)
-template <> otError Interpreter::Process<Cmd("bbr")>(Arg aArgs[])
-{
-    otError                error = OT_ERROR_INVALID_COMMAND;
-    otBackboneRouterConfig config;
 
-    /**
-     * @cli bbr
-     * @code
-     * bbr
-     * BBR Primary:
-     * server16: 0xE400
-     * seqno:    10
-     * delay:    120 secs
-     * timeout:  300 secs
-     * Done
-     * @endcode
-     * @code
-     * bbr
-     * BBR Primary: None
-     * Done
-     * @endcode
-     * @par
-     * Returns the current Primary Backbone Router information for the Thread device.
-     */
-    if (aArgs[0].IsEmpty())
-    {
-        if (otBackboneRouterGetPrimary(GetInstancePtr(), &config) == OT_ERROR_NONE)
-        {
-            OutputLine("BBR Primary:");
-            OutputLine("server16: 0x%04X", config.mServer16);
-            OutputLine("seqno:    %u", config.mSequenceNumber);
-            OutputLine("delay:    %u secs", config.mReregistrationDelay);
-            OutputLine("timeout:  %lu secs", ToUlong(config.mMlrTimeout));
-        }
-        else
-        {
-            OutputLine("BBR Primary: None");
-        }
-
-        error = OT_ERROR_NONE;
-    }
-#if OPENTHREAD_FTD && OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
-    else
-    {
-        if (aArgs[0] == "mgmt")
-        {
-            if (aArgs[1].IsEmpty())
-            {
-                ExitNow(error = OT_ERROR_INVALID_COMMAND);
-            }
-#if OPENTHREAD_CONFIG_BACKBONE_ROUTER_DUA_NDPROXYING_ENABLE && OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
-            /**
-             * @cli bbr mgmt dua
-             * @code
-             * bbr mgmt dua 1 2f7c235e5025a2fd
-             * Done
-             * @endcode
-             * @code
-             * bbr mgmt dua 160
-             * Done
-             * @endcode
-             * @cparam bbr mgmt dua @ca{status|coap-code} [@ca{meshLocalIid}]
-             * For `status` or `coap-code`, use:
-             * *    0: ST_DUA_SUCCESS
-             * *    1: ST_DUA_REREGISTER
-             * *    2: ST_DUA_INVALID
-             * *    3: ST_DUA_DUPLICATE
-             * *    4: ST_DUA_NO_RESOURCES
-             * *    5: ST_DUA_BBR_NOT_PRIMARY
-             * *    6: ST_DUA_GENERAL_FAILURE
-             * *    160: COAP code 5.00
-             * @par
-             * With the `meshLocalIid` included, this command configures the response status
-             * for the next DUA registration. Without `meshLocalIid`, respond to the next
-             * DUA.req with the specified `status` or `coap-code`.
-             * @par
-             * Available when `OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE` is enabled.
-             * @sa otBackboneRouterConfigNextDuaRegistrationResponse
-             */
-            else if (aArgs[1] == "dua")
-            {
-                uint8_t                   status;
-                otIp6InterfaceIdentifier *mlIid = nullptr;
-                otIp6InterfaceIdentifier  iid;
-
-                SuccessOrExit(error = aArgs[2].ParseAsUint8(status));
-
-                if (!aArgs[3].IsEmpty())
-                {
-                    SuccessOrExit(error = aArgs[3].ParseAsHexString(iid.mFields.m8));
-                    mlIid = &iid;
-                    VerifyOrExit(aArgs[4].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
-                }
-
-                otBackboneRouterConfigNextDuaRegistrationResponse(GetInstancePtr(), mlIid, status);
-                ExitNow();
-            }
-#endif
-#if OPENTHREAD_CONFIG_BACKBONE_ROUTER_MULTICAST_ROUTING_ENABLE
-            else if (aArgs[1] == "mlr")
-            {
-                error = ProcessBackboneRouterMgmtMlr(aArgs + 2);
-                ExitNow();
-            }
-#endif
-        }
-        SuccessOrExit(error = ProcessBackboneRouterLocal(aArgs));
-    }
-
-exit:
-#endif // OPENTHREAD_FTD && OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
-    return error;
-}
-
-#if OPENTHREAD_FTD && OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
-
-#if OPENTHREAD_CONFIG_BACKBONE_ROUTER_MULTICAST_ROUTING_ENABLE
-otError Interpreter::ProcessBackboneRouterMgmtMlr(Arg aArgs[])
-{
-    otError error = OT_ERROR_INVALID_COMMAND;
-
-    /**
-     * @cli bbr mgmt mlr listener
-     * @code
-     * bbr mgmt mlr listener
-     * ff04:0:0:0:0:0:0:abcd 3534000
-     * ff04:0:0:0:0:0:0:eeee 3537610
-     * Done
-     * @endcode
-     * @par
-     * Returns the Multicast Listeners with the #otBackboneRouterMulticastListenerInfo
-     * `mTimeout` in seconds.
-     * @par
-     * Available when `OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE` and
-     * `OPENTHREAD_CONFIG_BACKBONE_ROUTER_MULTICAST_ROUTING_ENABLE` are enabled.
-     * @sa otBackboneRouterMulticastListenerGetNext
-     */
-    if (aArgs[0] == "listener")
-    {
-        if (aArgs[1].IsEmpty())
-        {
-            PrintMulticastListenersTable();
-            ExitNow(error = OT_ERROR_NONE);
-        }
-
-#if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
-        /**
-         * @cli bbr mgmt mlr listener clear
-         * @code
-         * bbr mgmt mlr listener clear
-         * Done
-         * @endcode
-         * @par api_copy
-         * #otBackboneRouterMulticastListenerClear
-         */
-        if (aArgs[1] == "clear")
-        {
-            otBackboneRouterMulticastListenerClear(GetInstancePtr());
-            error = OT_ERROR_NONE;
-        }
-        /**
-         * @cli bbr mgmt mlr listener add
-         * @code
-         * bbr mgmt mlr listener add ff04::1
-         * Done
-         * @endcode
-         * @code
-         * bbr mgmt mlr listener add ff04::2 300
-         * Done
-         * @endcode
-         * @cparam bbr mgmt mlr listener add @ca{ipaddress} [@ca{timeout-seconds}]
-         * @par api_copy
-         * #otBackboneRouterMulticastListenerAdd
-         */
-        else if (aArgs[1] == "add")
-        {
-            otIp6Address address;
-            uint32_t     timeout = 0;
-
-            SuccessOrExit(error = aArgs[2].ParseAsIp6Address(address));
-
-            if (!aArgs[3].IsEmpty())
-            {
-                SuccessOrExit(error = aArgs[3].ParseAsUint32(timeout));
-                VerifyOrExit(aArgs[4].IsEmpty(), error = OT_ERROR_INVALID_ARGS);
-            }
-
-            error = otBackboneRouterMulticastListenerAdd(GetInstancePtr(), &address, timeout);
-        }
-    }
-    /**
-     * @cli bbr mgmt mlr response
-     * @code
-     * bbr mgmt mlr response 2
-     * Done
-     * @endcode
-     * @cparam bbr mgmt mlr response @ca{status-code}
-     * For `status-code`, use:
-     * *    0: ST_MLR_SUCCESS
-     * *    2: ST_MLR_INVALID
-     * *    3: ST_MLR_NO_PERSISTENT
-     * *    4: ST_MLR_NO_RESOURCES
-     * *    5: ST_MLR_BBR_NOT_PRIMARY
-     * *    6: ST_MLR_GENERAL_FAILURE
-     * @par api_copy
-     * #otBackboneRouterConfigNextMulticastListenerRegistrationResponse
-     */
-    else if (aArgs[0] == "response")
-    {
-        error = ProcessSet(aArgs + 1, otBackboneRouterConfigNextMulticastListenerRegistrationResponse);
-#endif
-    }
-
-exit:
-    return error;
-}
-
-void Interpreter::PrintMulticastListenersTable(void)
-{
-    otBackboneRouterMulticastListenerIterator iter = OT_BACKBONE_ROUTER_MULTICAST_LISTENER_ITERATOR_INIT;
-    otBackboneRouterMulticastListenerInfo     listenerInfo;
-
-    while (otBackboneRouterMulticastListenerGetNext(GetInstancePtr(), &iter, &listenerInfo) == OT_ERROR_NONE)
-    {
-        OutputIp6Address(listenerInfo.mAddress);
-        OutputLine(" %lu", ToUlong(listenerInfo.mTimeout));
-    }
-}
-
-#endif // OPENTHREAD_CONFIG_BACKBONE_ROUTER_MULTICAST_ROUTING_ENABLE
-
-otError Interpreter::ProcessBackboneRouterLocal(Arg aArgs[])
-{
-    otError                error = OT_ERROR_NONE;
-    otBackboneRouterConfig config;
-    bool                   enable;
-
-    /**
-     * @cli bbr (enable,disable)
-     * @code
-     * bbr enable
-     * Done
-     * @endcode
-     * @code
-     * bbr disable
-     * Done
-     * @endcode
-     * @par api_copy
-     * #otBackboneRouterSetEnabled
-     */
-    if (ParseEnableOrDisable(aArgs[0], enable) == OT_ERROR_NONE)
-    {
-        otBackboneRouterSetEnabled(GetInstancePtr(), enable);
-    }
-    /**
-     * @cli bbr jitter (get,set)
-     * @code
-     * bbr jitter
-     * 20
-     * Done
-     * @endcode
-     * @code
-     * bbr jitter 10
-     * Done
-     * @endcode
-     * @cparam bbr jitter [@ca{jitter}]
-     * @par
-     * Gets or sets jitter (in seconds) for Backbone Router registration.
-     * @par
-     * Available when `OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE` is enabled.
-     * @sa otBackboneRouterGetRegistrationJitter
-     * @sa otBackboneRouterSetRegistrationJitter
-     */
-    else if (aArgs[0] == "jitter")
-    {
-        error = ProcessGetSet(aArgs + 1, otBackboneRouterGetRegistrationJitter, otBackboneRouterSetRegistrationJitter);
-    }
-    /**
-     * @cli bbr register
-     * @code
-     * bbr register
-     * Done
-     * @endcode
-     * @par api_copy
-     * #otBackboneRouterRegister
-     */
-    else if (aArgs[0] == "register")
-    {
-        SuccessOrExit(error = otBackboneRouterRegister(GetInstancePtr()));
-    }
-    /**
-     * @cli bbr state
-     * @code
-     * bbr state
-     * Disabled
-     * Done
-     * @endcode
-     * @code
-     * bbr state
-     * Primary
-     * Done
-     * @endcode
-     * @code
-     * bbr state
-     * Secondary
-     * Done
-     * @endcode
-     * @par
-     * Available when `OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE` is enabled.
-     * @par api_copy
-     * #otBackboneRouterGetState
-     */
-    else if (aArgs[0] == "state")
-    {
-        static const char *const kStateStrings[] = {
-            "Disabled",  // (0) OT_BACKBONE_ROUTER_STATE_DISABLED
-            "Secondary", // (1) OT_BACKBONE_ROUTER_STATE_SECONDARY
-            "Primary",   // (2) OT_BACKBONE_ROUTER_STATE_PRIMARY
-        };
-
-        static_assert(0 == OT_BACKBONE_ROUTER_STATE_DISABLED, "OT_BACKBONE_ROUTER_STATE_DISABLED value is incorrect");
-        static_assert(1 == OT_BACKBONE_ROUTER_STATE_SECONDARY, "OT_BACKBONE_ROUTER_STATE_SECONDARY value is incorrect");
-        static_assert(2 == OT_BACKBONE_ROUTER_STATE_PRIMARY, "OT_BACKBONE_ROUTER_STATE_PRIMARY value is incorrect");
-
-        OutputLine("%s", Stringify(otBackboneRouterGetState(GetInstancePtr()), kStateStrings));
-    }
-    /**
-     * @cli bbr config
-     * @code
-     * bbr config
-     * seqno:    10
-     * delay:    120 secs
-     * timeout:  300 secs
-     * Done
-     * @endcode
-     * @par api_copy
-     * #otBackboneRouterGetConfig
-     */
-    else if (aArgs[0] == "config")
-    {
-        otBackboneRouterGetConfig(GetInstancePtr(), &config);
-
-        if (aArgs[1].IsEmpty())
-        {
-            OutputLine("seqno:    %u", config.mSequenceNumber);
-            OutputLine("delay:    %u secs", config.mReregistrationDelay);
-            OutputLine("timeout:  %lu secs", ToUlong(config.mMlrTimeout));
-        }
-        else
-        {
-            // Set local Backbone Router configuration.
-            /**
-             * @cli bbr config (set)
-             * @code
-             * bbr config seqno 20 delay 30
-             * Done
-             * @endcode
-             * @cparam bbr config [seqno @ca{seqno}] [delay @ca{delay}] [timeout @ca{timeout}]
-             * @par
-             * `bbr register` should be issued explicitly to register Backbone Router service to Leader
-             * for Secondary Backbone Router.
-             * @par api_copy
-             * #otBackboneRouterSetConfig
-             */
-            for (Arg *arg = &aArgs[1]; !arg->IsEmpty(); arg++)
-            {
-                if (*arg == "seqno")
-                {
-                    arg++;
-                    SuccessOrExit(error = arg->ParseAsUint8(config.mSequenceNumber));
-                }
-                else if (*arg == "delay")
-                {
-                    arg++;
-                    SuccessOrExit(error = arg->ParseAsUint16(config.mReregistrationDelay));
-                }
-                else if (*arg == "timeout")
-                {
-                    arg++;
-                    SuccessOrExit(error = arg->ParseAsUint32(config.mMlrTimeout));
-                }
-                else
-                {
-                    ExitNow(error = OT_ERROR_INVALID_ARGS);
-                }
-            }
-
-            SuccessOrExit(error = otBackboneRouterSetConfig(GetInstancePtr(), &config));
-        }
-    }
-    else
-    {
-        error = OT_ERROR_INVALID_COMMAND;
-    }
-
-exit:
-    return error;
-}
-#endif // OPENTHREAD_FTD && OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
+template <> otError Interpreter::Process<Cmd("bbr")>(Arg aArgs[]) { return mBbr.Process(aArgs); }
 
 /**
  * @cli domainname
@@ -1506,32 +1133,13 @@ exit:
 #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
 template <> otError Interpreter::Process<Cmd("ccm")>(Arg aArgs[])
 {
-    otError error = OT_ERROR_NONE;
-    bool    enable;
-
-    VerifyOrExit(!aArgs[0].IsEmpty(), error = OT_ERROR_INVALID_COMMAND);
-
-    SuccessOrExit(error = ParseEnableOrDisable(aArgs[0], enable));
-    otThreadSetCcmEnabled(GetInstancePtr(), enable);
-
-exit:
-    return error;
+    return ProcessEnableDisable(aArgs, otThreadSetCcmEnabled);
 }
 
 template <> otError Interpreter::Process<Cmd("tvcheck")>(Arg aArgs[])
 {
-    otError error = OT_ERROR_NONE;
-    bool    enable;
-
-    VerifyOrExit(!aArgs[0].IsEmpty(), error = OT_ERROR_INVALID_COMMAND);
-
-    SuccessOrExit(error = ParseEnableOrDisable(aArgs[0], enable));
-    otThreadSetThreadVersionCheckEnabled(GetInstancePtr(), enable);
-
-exit:
-    return error;
+    return ProcessEnableDisable(aArgs, otThreadSetThreadVersionCheckEnabled);
 }
-
 #endif
 
 /**
@@ -2233,15 +1841,9 @@ template <> otError Interpreter::Process<Cmd("coaps")>(Arg aArgs[]) { return mCo
 template <> otError Interpreter::Process<Cmd("coex")>(Arg aArgs[])
 {
     otError error = OT_ERROR_NONE;
-    bool    enable;
 
-    if (aArgs[0].IsEmpty())
+    if (ProcessEnableDisable(aArgs, otPlatRadioIsCoexEnabled, otPlatRadioSetCoexEnabled) == OT_ERROR_NONE)
     {
-        OutputEnabledDisabledStatus(otPlatRadioIsCoexEnabled(GetInstancePtr()));
-    }
-    else if (ParseEnableOrDisable(aArgs[0], enable) == OT_ERROR_NONE)
-    {
-        error = otPlatRadioSetCoexEnabled(GetInstancePtr(), enable);
     }
     else if (aArgs[0] == "metrics")
     {
@@ -2944,23 +2546,23 @@ template <> otError Interpreter::Process<Cmd("dns")>(Arg aArgs[]) { return mDns.
 #endif
 
 #if OPENTHREAD_FTD
-const char *EidCacheStateToString(otCacheEntryState aState)
-{
-    static const char *const kStateStrings[4] = {
-        "cache",
-        "snoop",
-        "query",
-        "retry",
-    };
-
-    return Interpreter::Stringify(aState, kStateStrings);
-}
-
 void Interpreter::OutputEidCacheEntry(const otCacheEntryInfo &aEntry)
 {
+    static const char *const kStateStrings[] = {
+        "cache", // (0) OT_CACHE_ENTRY_STATE_CACHED
+        "snoop", // (1) OT_CACHE_ENTRY_STATE_SNOOPED
+        "query", // (2) OT_CACHE_ENTRY_STATE_QUERY
+        "retry", // (3) OT_CACHE_ENTRY_STATE_RETRY_QUERY
+    };
+
+    static_assert(0 == OT_CACHE_ENTRY_STATE_CACHED, "OT_CACHE_ENTRY_STATE_CACHED value is incorrect");
+    static_assert(1 == OT_CACHE_ENTRY_STATE_SNOOPED, "OT_CACHE_ENTRY_STATE_SNOOPED value is incorrect");
+    static_assert(2 == OT_CACHE_ENTRY_STATE_QUERY, "OT_CACHE_ENTRY_STATE_QUERY value is incorrect");
+    static_assert(3 == OT_CACHE_ENTRY_STATE_RETRY_QUERY, "OT_CACHE_ENTRY_STATE_RETRY_QUERY value is incorrect");
+
     OutputIp6Address(aEntry.mTarget);
     OutputFormat(" %04x", aEntry.mRloc16);
-    OutputFormat(" %s", EidCacheStateToString(aEntry.mState));
+    OutputFormat(" %s", Stringify(aEntry.mState, kStateStrings));
     OutputFormat(" canEvict=%d", aEntry.mCanEvict);
 
     if (aEntry.mState == OT_CACHE_ENTRY_STATE_CACHED)
@@ -3616,10 +3218,6 @@ template <> otError Interpreter::Process<Cmd("ipmaddr")>(Arg aArgs[])
      */
     else if (aArgs[0] == "promiscuous")
     {
-        if (aArgs[1].IsEmpty())
-        {
-            OutputEnabledDisabledStatus(otIp6IsMulticastPromiscuousEnabled(GetInstancePtr()));
-        }
         /**
          * @cli ipmaddr promiscuous (enable,disable)
          * @code
@@ -3634,13 +3232,8 @@ template <> otError Interpreter::Process<Cmd("ipmaddr")>(Arg aArgs[])
          * @par api_copy
          * #otIp6SetMulticastPromiscuousEnabled
          */
-        else
-        {
-            bool enable;
-
-            SuccessOrExit(error = ParseEnableOrDisable(aArgs[1], enable));
-            otIp6SetMulticastPromiscuousEnabled(GetInstancePtr(), enable);
-        }
+        error =
+            ProcessEnableDisable(aArgs + 1, otIp6IsMulticastPromiscuousEnabled, otIp6SetMulticastPromiscuousEnabled);
     }
     /**
      * @cli ipmaddr llatn
@@ -3843,6 +3436,7 @@ template <> otError Interpreter::Process<Cmd("leaderweight")>(Arg aArgs[])
     return ProcessGetSet(aArgs, otThreadGetLocalLeaderWeight, otThreadSetLocalLeaderWeight);
 }
 
+#if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_3_1)
 template <> otError Interpreter::Process<Cmd("deviceprops")>(Arg aArgs[])
 {
     static const char *const kPowerSupplyStrings[4] = {
@@ -3941,6 +3535,7 @@ template <> otError Interpreter::Process<Cmd("deviceprops")>(Arg aArgs[])
 exit:
     return error;
 }
+#endif // #if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_3_1)
 
 #endif // OPENTHREAD_FTD
 
@@ -4508,6 +4103,20 @@ exit:
 #endif // OPENTHREAD_FTD
 
 #if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
+/**
+ * @cli mliid
+ * @code
+ * mliid 1122334455667788
+ * Done
+ * @endcode
+ * @par
+ * It must be used before Thread stack is enabled.
+ * @par
+ * Only for testing/reference device.
+ * @par api_copy
+ * #otIp6SetMeshLocalIid
+ * @cparam mliid @ca{iid}
+ */
 template <> otError Interpreter::Process<Cmd("mliid")>(Arg aArgs[])
 {
     otError                  error = OT_ERROR_NONE;
@@ -4524,7 +4133,37 @@ exit:
 #endif
 
 #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_TMF_PROXY_MLR_ENABLE && OPENTHREAD_CONFIG_COMMISSIONER_ENABLE
-
+/**
+ * @cli mlr reg
+ * @code
+ * mlr reg ff04::1
+ * status 0, 0 failed
+ * Done
+ * @endcode
+ * @code
+ * mlr reg ff04::1 ff04::2 ff02::1
+ * status 2, 1 failed
+ * ff02:0:0:0:0:0:0:1
+ * Done
+ * @endcode
+ * @code
+ * mlr reg ff04::1 ff04::2 1000
+ * status 0, 0 failed
+ * Done
+ * @endcode
+ * @code
+ * mlr reg ff04::1 ff04::2 0
+ * status 0, 0 failed
+ * Done
+ * @endcode
+ * @par
+ * Omit timeout to use the default MLR timeout on the Primary Backbone Router.
+ * @par
+ * Use timeout = 0 to deregister Multicast Listeners.
+ * @par api_copy
+ * #otIp6RegisterMulticastListeners
+ * @cparam mlr reg @ca{ipaddr} [@ca{timeout}]
+ */
 template <> otError Interpreter::Process<Cmd("mlr")>(Arg aArgs[])
 {
     otError error = OT_ERROR_INVALID_COMMAND;
@@ -4612,6 +4251,24 @@ template <> otError Interpreter::Process<Cmd("mode")>(Arg aArgs[])
         ExitNow();
     }
 
+    /**
+     * @cli mode (get,set)
+     * @code
+     * mode rdn
+     * Done
+     * @endcode
+     * @code
+     * mode -
+     * Done
+     * @endcode
+     * @par api_copy
+     * #otThreadSetLinkMode
+     * @cparam mode [@ca{rdn}]
+     * - `-`: -: no flags set (rx-off-when-idle, minimal Thread device, stable network data)
+     * - `r`: rx-on-when-idle
+     * - `d`: Full Thread Device
+     * - `n`: Full Network Data
+     */
     if (aArgs[0] != "-")
     {
         for (const char *arg = aArgs[0].GetCString(); *arg != '\0'; arg++)
@@ -4642,6 +4299,18 @@ exit:
     return error;
 }
 
+/**
+ * @cli multiradio
+ * @code
+ * multiradio
+ * [15.4, TREL]
+ * Done
+ * @endcode
+ * @par
+ * Get the list of supported radio links by the device.
+ * @par
+ * This command is always available, even when only a single radio is supported by the device.
+ */
 template <> otError Interpreter::Process<Cmd("multiradio")>(Arg aArgs[])
 {
     otError error = OT_ERROR_NONE;
@@ -4669,6 +4338,17 @@ template <> otError Interpreter::Process<Cmd("multiradio")>(Arg aArgs[])
     {
         otMultiRadioNeighborInfo multiRadioInfo;
 
+        /**
+         * @cli multiradio neighbor list
+         * @code
+         * multiradio neighbor list
+         * ExtAddr:3a65bc38dbe4a5be, RLOC16:0xcc00, Radios:[15.4(255), TREL(255)]
+         * ExtAddr:17df23452ee4a4be, RLOC16:0x1300, Radios:[15.4(255)]
+         * Done
+         * @endcode
+         * @par api_copy
+         * #otMultiRadioGetNeighborInfo
+         */
         if (aArgs[1] == "list")
         {
             otNeighborInfoIterator iterator = OT_NEIGHBOR_INFO_ITERATOR_INIT;
@@ -4690,6 +4370,17 @@ template <> otError Interpreter::Process<Cmd("multiradio")>(Arg aArgs[])
         }
         else
         {
+            /**
+             * @cli multiradio neighbor
+             * @code
+             * multiradio neighbor 3a65bc38dbe4a5be
+             * [15.4(255), TREL(255)]
+             * Done
+             * @endcode
+             * @par api_copy
+             * #otMultiRadioGetNeighborInfo
+             * @cparam multiradio neighbor @ca{ext-address}
+             */
             otExtAddress extAddress;
 
             SuccessOrExit(error = aArgs[1].ParseAsHexString(extAddress.m8));
@@ -6149,24 +5840,110 @@ template <> otError Interpreter::Process<Cmd("preferrouterid")>(Arg aArgs[])
 #if OPENTHREAD_CONFIG_MAC_FILTER_ENABLE && OPENTHREAD_CONFIG_RADIO_LINK_IEEE_802_15_4_ENABLE
 template <> otError Interpreter::Process<Cmd("radiofilter")>(Arg aArgs[])
 {
-    otError error = OT_ERROR_NONE;
-
-    if (aArgs[0].IsEmpty())
-    {
-        OutputEnabledDisabledStatus(otLinkIsRadioFilterEnabled(GetInstancePtr()));
-    }
-    else
-    {
-        bool enable;
-
-        SuccessOrExit(error = ParseEnableOrDisable(aArgs[0], enable));
-        otLinkSetRadioFilterEnabled(GetInstancePtr(), enable);
-    }
-
-exit:
-    return error;
+    return ProcessEnableDisable(aArgs, otLinkIsRadioFilterEnabled, otLinkSetRadioFilterEnabled);
 }
 #endif
+
+#if OPENTHREAD_CONFIG_RADIO_STATS_ENABLE
+inline unsigned long UsToSInt(uint64_t aUs) { return ToUlong(static_cast<uint32_t>(aUs / 1000000)); }
+inline unsigned long UsToSDec(uint64_t aUs) { return ToUlong(static_cast<uint32_t>(aUs % 1000000)); }
+
+void Interpreter::OutputRadioStatsTime(const char *aTimeName, uint64_t aTimeUs, uint64_t aTotalTimeUs)
+{
+    uint32_t timePercentInt = static_cast<uint32_t>(aTimeUs * 100 / aTotalTimeUs);
+    uint32_t timePercentDec = static_cast<uint32_t>((aTimeUs * 100 % aTotalTimeUs) * 100 / aTotalTimeUs);
+
+    OutputLine("%s Time: %lu.%06lus (%lu.%02lu%%)", aTimeName, UsToSInt(aTimeUs), UsToSDec(aTimeUs),
+               ToUlong(timePercentInt), ToUlong(timePercentDec));
+}
+#endif // OPENTHREAD_CONFIG_RADIO_STATS_ENABLE
+
+template <> otError Interpreter::Process<Cmd("radio")>(Arg aArgs[])
+{
+    otError error = OT_ERROR_NONE;
+
+    /**
+     * @cli radio (enable,disable)
+     * @code
+     * radio enable
+     * Done
+     * @endcode
+     * @code
+     * radio disable
+     * Done
+     * @endcode
+     * @cparam radio [@ca{enable|disable}]
+     * @sa otLinkSetEnabled
+     * @par
+     * Enables or disables the radio.
+     */
+    if (ProcessEnableDisable(aArgs, otLinkSetEnabled) == OT_ERROR_NONE)
+    {
+    }
+#if OPENTHREAD_CONFIG_RADIO_STATS_ENABLE
+    /**
+     * @cli radio stats
+     * @code
+     * radio stats
+     * Radio Statistics:
+     * Total Time: 67.756s
+     * Tx Time: 0.022944s (0.03%)
+     * Rx Time: 1.482353s (2.18%)
+     * Sleep Time: 66.251128s (97.77%)
+     * Disabled Time: 0.000080s (0.00%)
+     * Done
+     * @endcode
+     * @par api_copy
+     * #otRadioTimeStatsGet
+     */
+    else if (aArgs[0] == "stats")
+    {
+        if (aArgs[1].IsEmpty())
+        {
+            const otRadioTimeStats *radioStats = nullptr;
+            uint64_t                totalTimeUs;
+
+            radioStats = otRadioTimeStatsGet(GetInstancePtr());
+
+            totalTimeUs =
+                radioStats->mSleepTime + radioStats->mTxTime + radioStats->mRxTime + radioStats->mDisabledTime;
+            if (totalTimeUs == 0)
+            {
+                OutputLine("Total Time is 0!");
+            }
+            else
+            {
+                OutputLine("Radio Statistics:");
+                OutputLine("Total Time: %lu.%03lus", ToUlong(static_cast<uint32_t>(totalTimeUs / 1000000)),
+                           ToUlong((totalTimeUs % 1000000) / 1000));
+                OutputRadioStatsTime("Tx", radioStats->mTxTime, totalTimeUs);
+                OutputRadioStatsTime("Rx", radioStats->mRxTime, totalTimeUs);
+                OutputRadioStatsTime("Sleep", radioStats->mSleepTime, totalTimeUs);
+                OutputRadioStatsTime("Disabled", radioStats->mDisabledTime, totalTimeUs);
+            }
+        }
+        /**
+         * @cli radio stats clear
+         * @code
+         * radio stats clear
+         * Done
+         * @endcode
+         * @par api_copy
+         * #otRadioTimeStatsReset
+         */
+        else if (aArgs[1] == "clear")
+        {
+            otRadioTimeStatsReset(GetInstancePtr());
+        }
+    }
+#endif // OPENTHREAD_CONFIG_RADIO_STATS_ENABLE
+    else
+    {
+        error = OT_ERROR_INVALID_COMMAND;
+    }
+
+    return error;
+}
 
 template <> otError Interpreter::Process<Cmd("rcp")>(Arg aArgs[])
 {
@@ -6564,24 +6341,19 @@ template <> otError Interpreter::Process<Cmd("routerdowngradethreshold")>(Arg aA
     return ProcessGetSet(aArgs, otThreadGetRouterDowngradeThreshold, otThreadSetRouterDowngradeThreshold);
 }
 
+/**
+ * @cli routereligible
+ * @code
+ * routereligible
+ * Enabled
+ * Done
+ * @endcode
+ * @sa otThreadIsRouterEligible
+ * @par
+ * Indicates whether the router role is enabled or disabled.
+ */
 template <> otError Interpreter::Process<Cmd("routereligible")>(Arg aArgs[])
 {
-    otError error = OT_ERROR_NONE;
-    /**
-     * @cli routereligible
-     * @code
-     * routereligible
-     * Enabled
-     * Done
-     * @endcode
-     * @sa otThreadIsRouterEligible
-     * @par
-     * Indicates whether the router role is enabled or disabled.
-     */
-    if (aArgs[0].IsEmpty())
-    {
-        OutputEnabledDisabledStatus(otThreadIsRouterEligible(GetInstancePtr()));
-    }
     /**
      * @cli routereligible (enable,disable)
      * @code
@@ -6597,17 +6369,9 @@ template <> otError Interpreter::Process<Cmd("routereligible")>(Arg aArgs[])
      * @par
      * Enables or disables the router role.
      */
-    else
-    {
-        bool enable;
-
-        SuccessOrExit(error = ParseEnableOrDisable(aArgs[0], enable));
-        error = otThreadSetRouterEligible(GetInstancePtr(), enable);
-    }
-
-exit:
-    return error;
+    return ProcessEnableDisable(aArgs, otThreadIsRouterEligible, otThreadSetRouterEligible);
 }
+
 /**
  * @cli routerselectionjitter
  * @code
@@ -7141,27 +6905,13 @@ exit:
 template <> otError Interpreter::Process<Cmd("trel")>(Arg aArgs[])
 {
     otError error = OT_ERROR_NONE;
-    bool    enable;
 
-    if (aArgs[0].IsEmpty())
+    if (ProcessEnableDisable(aArgs, otTrelIsEnabled, otTrelSetEnabled) == OT_ERROR_NONE)
     {
-        OutputEnabledDisabledStatus(otTrelIsEnabled(GetInstancePtr()));
-    }
-    else if (ParseEnableOrDisable(aArgs[0], enable) == OT_ERROR_NONE)
-    {
-        otTrelSetEnabled(GetInstancePtr(), enable);
     }
     else if (aArgs[0] == "filter")
     {
-        if (aArgs[1].IsEmpty())
-        {
-            OutputEnabledDisabledStatus(otTrelIsFilterEnabled(GetInstancePtr()));
-        }
-        else
-        {
-            SuccessOrExit(error = ParseEnableOrDisable(aArgs[1], enable));
-            otTrelSetFilterEnabled(GetInstancePtr(), enable);
-        }
+        error = ProcessEnableDisable(aArgs + 1, otTrelIsFilterEnabled, otTrelSetFilterEnabled);
     }
     else if (aArgs[0] == "peers")
     {
@@ -7608,6 +7358,76 @@ void Interpreter::Initialize(otInstance *aInstance, otCliOutputCallback aCallbac
     Interpreter::sInterpreter = new (&sInterpreterRaw) Interpreter(instance, aCallback, aContext);
 }
 
+otError Interpreter::ProcessEnableDisable(Arg aArgs[], SetEnabledHandler aSetEnabledHandler)
+{
+    otError error = OT_ERROR_NONE;
+    bool    enable;
+
+    if (ParseEnableOrDisable(aArgs[0], enable) == OT_ERROR_NONE)
+    {
+        aSetEnabledHandler(GetInstancePtr(), enable);
+    }
+    else
+    {
+        error = OT_ERROR_INVALID_COMMAND;
+    }
+
+    return error;
+}
+
+otError Interpreter::ProcessEnableDisable(Arg aArgs[], SetEnabledHandlerFailable aSetEnabledHandler)
+{
+    otError error = OT_ERROR_NONE;
+    bool    enable;
+
+    if (ParseEnableOrDisable(aArgs[0], enable) == OT_ERROR_NONE)
+    {
+        error = aSetEnabledHandler(GetInstancePtr(), enable);
+    }
+    else
+    {
+        error = OT_ERROR_INVALID_COMMAND;
+    }
+
+    return error;
+}
+
+otError Interpreter::ProcessEnableDisable(Arg               aArgs[],
+                                          IsEnabledHandler  aIsEnabledHandler,
+                                          SetEnabledHandler aSetEnabledHandler)
+{
+    otError error = OT_ERROR_NONE;
+
+    if (aArgs[0].IsEmpty())
+    {
+        OutputEnabledDisabledStatus(aIsEnabledHandler(GetInstancePtr()));
+    }
+    else
+    {
+        error = ProcessEnableDisable(aArgs, aSetEnabledHandler);
+    }
+
+    return error;
+}
+
+otError Interpreter::ProcessEnableDisable(Arg                       aArgs[],
+                                          IsEnabledHandler          aIsEnabledHandler,
+                                          SetEnabledHandlerFailable aSetEnabledHandler)
+{
+    otError error = OT_ERROR_NONE;
+
+    if (aArgs[0].IsEmpty())
+    {
+        OutputEnabledDisabledStatus(aIsEnabledHandler(GetInstancePtr()));
+    }
+    else
+    {
+        error = ProcessEnableDisable(aArgs, aSetEnabledHandler);
+    }
+
+    return error;
+}
+
 void Interpreter::OutputPrompt(void)
 {
 #if OPENTHREAD_CONFIG_CLI_PROMPT_ENABLE
@@ -7707,7 +7527,7 @@ otError Interpreter::ProcessCommand(Arg aArgs[])
 #endif
         CmdEntry("detach"),
 #endif // OPENTHREAD_FTD || OPENTHREAD_MTD
-#if OPENTHREAD_FTD
+#if OPENTHREAD_FTD && (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_3_1)
         CmdEntry("deviceprops"),
 #endif
 #if OPENTHREAD_CONFIG_DIAG_ENABLE
@@ -7826,6 +7646,9 @@ otError Interpreter::ProcessCommand(Arg aArgs[])
 #if OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE
         CmdEntry("pskcref"),
 #endif
+#endif
+#if OPENTHREAD_CONFIG_RADIO_STATS_ENABLE
+        CmdEntry("radio"),
 #endif
 #if OPENTHREAD_CONFIG_MAC_FILTER_ENABLE && OPENTHREAD_CONFIG_RADIO_LINK_IEEE_802_15_4_ENABLE
         CmdEntry("radiofilter"),

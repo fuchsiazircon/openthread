@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "4450d08d_d7ad3594",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 1
+      },
+      "lineNbr": 10,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2023-07-13T22:23:57Z",
+      "side": 1,
+      "message": "Let\u0027s mention the specific commit hash in the commit log.",
+      "revId": "b960e0a1a31706c6831312bc4dfce407fac70c3a",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

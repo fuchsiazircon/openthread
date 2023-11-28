@@ -1002,8 +1002,8 @@ void otLinkSetPcapCallback(otInstance *aInstance, otLinkPcapCallback aPcapCallba
  *
  * @param[in]  aInstance A pointer to an OpenThread instance.
  *
- * @retval true   Promiscuous mode is enabled.
- * @retval false  Promiscuous mode is not enabled.
+ * @retval TRUE   Promiscuous mode is enabled.
+ * @retval FALSE  Promiscuous mode is not enabled.
  *
  */
 bool otLinkIsPromiscuous(otInstance *aInstance);
@@ -1031,7 +1031,7 @@ otError otLinkSetPromiscuous(otInstance *aInstance, bool aPromiscuous);
  * @returns The CSL channel.
  *
  */
-uint8_t otLinkCslGetChannel(otInstance *aInstance);
+uint8_t otLinkGetCslChannel(otInstance *aInstance);
 
 /**
  * Sets the CSL channel.
@@ -1044,29 +1044,40 @@ uint8_t otLinkCslGetChannel(otInstance *aInstance);
  * @retval OT_ERROR_INVALID_ARGS   Invalid @p aChannel.
  *
  */
-otError otLinkCslSetChannel(otInstance *aInstance, uint8_t aChannel);
+otError otLinkSetCslChannel(otInstance *aInstance, uint8_t aChannel);
 
 /**
- * Gets the CSL period.
+ * Represents CSL period ten symbols unit in microseconds.
  *
- * @param[in]  aInstance      A pointer to an OpenThread instance.
- *
- * @returns The CSL period in units of 10 symbols.
+ * The CSL period (in micro seconds) MUST be a multiple of this value.
  *
  */
-uint16_t otLinkCslGetPeriod(otInstance *aInstance);
+#define OT_LINK_CSL_PERIOD_TEN_SYMBOLS_UNIT_IN_USEC (160)
 
 /**
- * Sets the CSL period in units of 10 symbols. Disable CSL by setting this parameter to `0`.
+ * Gets the CSL period in microseconds
  *
  * @param[in]  aInstance      A pointer to an OpenThread instance.
- * @param[in]  aPeriod        The CSL period in units of 10 symbols.
+ *
+ * @returns The CSL period in microseconds.
+ *
+ */
+uint32_t otLinkGetCslPeriod(otInstance *aInstance);
+
+/**
+ * Sets the CSL period in microseconds. Disable CSL by setting this parameter to `0`.
+ *
+ * The CSL period MUST be a multiple of `OT_LINK_CSL_PERIOD_TEN_SYMBOLS_UNIT_IN_USEC`, otherwise `OT_ERROR_INVALID_ARGS`
+ * is returned.
+ *
+ * @param[in]  aInstance      A pointer to an OpenThread instance.
+ * @param[in]  aPeriod        The CSL period in microseconds.
  *
  * @retval OT_ERROR_NONE           Successfully set the CSL period.
- * @retval OT_ERROR_INVALID_ARGS   Invalid CSL period.
+ * @retval OT_ERROR_INVALID_ARGS   Invalid CSL period
  *
  */
-otError otLinkCslSetPeriod(otInstance *aInstance, uint16_t aPeriod);
+otError otLinkSetCslPeriod(otInstance *aInstance, uint32_t aPeriod);
 
 /**
  * Gets the CSL timeout.
@@ -1076,7 +1087,7 @@ otError otLinkCslSetPeriod(otInstance *aInstance, uint16_t aPeriod);
  * @returns The CSL timeout in seconds.
  *
  */
-uint32_t otLinkCslGetTimeout(otInstance *aInstance);
+uint32_t otLinkGetCslTimeout(otInstance *aInstance);
 
 /**
  * Sets the CSL timeout in seconds.
@@ -1088,7 +1099,7 @@ uint32_t otLinkCslGetTimeout(otInstance *aInstance);
  * @retval OT_ERROR_INVALID_ARGS   Invalid CSL timeout.
  *
  */
-otError otLinkCslSetTimeout(otInstance *aInstance, uint32_t aTimeout);
+otError otLinkSetCslTimeout(otInstance *aInstance, uint32_t aTimeout);
 
 /**
  * Returns the current CCA (Clear Channel Assessment) failure rate.
@@ -1121,11 +1132,31 @@ otError otLinkSetEnabled(otInstance *aInstance, bool aEnable);
  *
  * @param[in]  aInstance A pointer to an OpenThread instance.
  *
- * @retval true   Link layer is enabled.
- * @retval false  Link layer is not enabled.
+ * @retval TRUE   Link layer is enabled.
+ * @retval FALSE  Link layer is not enabled.
  *
  */
 bool otLinkIsEnabled(otInstance *aInstance);
+
+/**
+ * Indicates whether or not CSL is enabled.
+ *
+ * @param[in]  aInstance A pointer to an OpenThread instance.
+ *
+ * @retval TRUE   Link layer is CSL enabled.
+ * @retval FALSE  Link layer is not CSL enabled.
+ *
+ */
+bool otLinkIsCslEnabled(otInstance *aInstance);
+
+/**
+ * Indicates whether the device is connected to a parent which supports CSL.
+ *
+ * @retval TRUE   If parent supports CSL.
+ * @retval FALSE  If parent does not support CSL.
+ *
+ */
+bool otLinkIsCslSupported(otInstance *aInstance);
 
 /**
  * Instructs the device to send an empty IEEE 802.15.4 data frame.

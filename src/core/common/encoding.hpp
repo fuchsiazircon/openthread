@@ -45,11 +45,9 @@
 #endif
 #endif
 
-#include <limits.h>
 #include <stdint.h>
 
 namespace ot {
-namespace Encoding {
 
 inline uint16_t Swap16(uint16_t v) { return (((v & 0x00ffU) << 8) & 0xff00) | (((v & 0xff00U) >> 8) & 0x00ff); }
 
@@ -81,8 +79,6 @@ inline uint32_t Reverse32(uint32_t v)
 
     return v;
 }
-
-#define BitVectorBytes(x) static_cast<uint8_t>(((x) + (CHAR_BIT - 1)) / CHAR_BIT)
 
 namespace BigEndian {
 
@@ -383,7 +379,7 @@ inline void WriteUint64(uint64_t aValue, uint8_t *aBuffer)
 }
 
 } // namespace LittleEndian
-} // namespace Encoding
+
 } // namespace ot
 
 #endif // ENCODING_HPP_

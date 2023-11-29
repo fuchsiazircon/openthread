@@ -37,10 +37,10 @@
 #if (OPENTHREAD_CONFIG_DATASET_UPDATER_ENABLE || OPENTHREAD_CONFIG_CHANNEL_MANAGER_ENABLE) && OPENTHREAD_FTD
 
 #include "common/code_utils.hpp"
-#include "common/instance.hpp"
 #include "common/locator_getters.hpp"
 #include "common/log.hpp"
 #include "common/random.hpp"
+#include "instance/instance.hpp"
 #include "meshcop/timestamp.hpp"
 
 namespace ot {
@@ -132,6 +132,10 @@ void DatasetUpdater::PreparePendingDataset(void)
         if (Get<PendingDatasetManager>().GetTimestamp() != nullptr)
         {
             timestamp = *Get<PendingDatasetManager>().GetTimestamp();
+        }
+        else
+        {
+            timestamp.Clear();
         }
 
         timestamp.AdvanceRandomTicks();

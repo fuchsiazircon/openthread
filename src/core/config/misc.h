@@ -142,6 +142,16 @@
 #endif
 
 /**
+ * @def OPENTHREAD_CONFIG_MULTIPAN_RCP_ENABLE
+ *
+ * Define to 1 to enable multipan RCP support.
+ *
+ */
+#ifndef OPENTHREAD_CONFIG_MULTIPAN_RCP_ENABLE
+#define OPENTHREAD_CONFIG_MULTIPAN_RCP_ENABLE 0
+#endif
+
+/**
  * @def OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
  *
  * Define to 1 to enable Thread Test Harness reference device support.
@@ -521,6 +531,26 @@
 #endif
 
 /**
+ * @def OPENTHREAD_CONFIG_MULTIPLE_STATIC_INSTANCE_ENABLE
+ *
+ * Define to 1 to enable multiple static instance support.
+ *
+ */
+#ifndef OPENTHREAD_CONFIG_MULTIPLE_STATIC_INSTANCE_ENABLE
+#define OPENTHREAD_CONFIG_MULTIPLE_STATIC_INSTANCE_ENABLE 0
+#endif
+
+/**
+ * @def OPENTHREAD_CONFIG_MULTIPLE_INSTANCE_NUM
+ *
+ * Define number of OpenThread instance for static allocation buffer.
+ *
+ */
+#ifndef OPENTHREAD_CONFIG_MULTIPLE_INSTANCE_NUM
+#define OPENTHREAD_CONFIG_MULTIPLE_INSTANCE_NUM 3
+#endif
+
+/**
  * @def OPENTHREAD_CONFIG_ALLOW_EMPTY_NETWORK_NAME
  *
  * Define as 1 to enable support for an empty network name (zero-length: "")
@@ -528,6 +558,18 @@
  */
 #ifndef OPENTHREAD_CONFIG_ALLOW_EMPTY_NETWORK_NAME
 #define OPENTHREAD_CONFIG_ALLOW_EMPTY_NETWORK_NAME 0
+#endif
+
+/**
+ * @def OPENTHREAD_CONFIG_OPERATIONAL_DATASET_AUTO_INIT
+ *
+ * Define as 1 to enable support for locally initializing an Active Operational Dataset.
+ *
+ * @note This functionality is deprecated and not recommended.
+ *
+ */
+#ifndef OPENTHREAD_CONFIG_OPERATIONAL_DATASET_AUTO_INIT
+#define OPENTHREAD_CONFIG_OPERATIONAL_DATASET_AUTO_INIT 0
 #endif
 
 #endif // CONFIG_MISC_H_

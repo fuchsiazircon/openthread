@@ -200,7 +200,7 @@ public:
          * MUST be used when Active Timestamp component is present in the Dataset, otherwise its behavior is
          * undefined.
          *
-         * @returns The Active Timestamp in the Dataset.
+         * @param[out] aTimestamp  A reference to output the Active Timestamp in the Dataset.
          *
          */
         void GetActiveTimestamp(Timestamp &aTimestamp) const { aTimestamp.SetFromTimestamp(mActiveTimestamp); }
@@ -231,7 +231,7 @@ public:
          * MUST be used when Pending Timestamp component is present in the Dataset, otherwise its behavior
          * is undefined.
          *
-         * @returns The Pending Timestamp in the Dataset.
+         * @param[out] aTimestamp  A reference to output the Pending Timestamp in the Dataset.
          *
          */
         void GetPendingTimestamp(Timestamp &aTimestamp) const { aTimestamp.SetFromTimestamp(mPendingTimestamp); }
@@ -770,6 +770,9 @@ public:
      *
      * @tparam ValueType    The type of TLV's Value.
      *
+     * Specializations of this template method are provided for `uint16_t` and `uint32_t` types which ensure big-endian
+     * encoding is used.
+     *
      * @param[in] aType     The TLV Type.
      * @param[in] aValue    The TLV Value (of type `ValueType`).
      *
@@ -780,6 +783,9 @@ public:
     template <typename ValueType> Error SetTlv(Tlv::Type aType, const ValueType &aValue)
     {
         static_assert(!TypeTraits::IsPointer<ValueType>::kValue, "ValueType must not be a pointer");
+        static_assert(!TypeTraits::IsSame<ValueType, uint16_t>::kValue, "Specialization must be used for uint16_t");
+        static_assert(!TypeTraits::IsSame<ValueType, uint32_t>::kValue, "Specialization must be used for uint32_t");
+        static_assert(!TypeTraits::IsSame<ValueType, uint64_t>::kValue, "Specialization must be used for uint64_t");
 
         return SetTlv(aType, &aValue, sizeof(ValueType));
     }
@@ -912,6 +918,35 @@ public:
      */
     static const char *TypeToString(Type aType);
 
+#if OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE
+
+    /**
+     * Saves a given TLV value in secure storage and clears the TLV value by setting all value bytes to zero.
+     *
+     * If the Dataset does not contain the @p aTlvType, no action is performed.
+     *
+     * @param[in] aTlvType    The TLV type.
+     * @param[in] aKeyRef     The `KeyRef` to use with secure storage.
+     *
+     */
+    void SaveTlvInSecureStorageAndClearValue(Tlv::Type aTlvType, Crypto::Storage::KeyRef aKeyRef);
+
+    /**
+     * Reads and updates a given TLV value in Dataset from secure storage.
+     *
+     * If the Dataset does not contain the @p aTlvType, no action is performed and `kErrorNone` is returned.
+     *
+     * @param[in] aTlvType    The TLV type.
+     * @param[in] aKeyRef     The `KeyRef` to use with secure storage.
+     *
+     * @retval kErrorNone    Successfully read the TLV value from secure storage and updated the Dataset.
+     * @retval KErrorFailed  Could not read the @aKeyRef from secure storage.
+     *
+     */
+    Error ReadTlvFromSecureStorage(Tlv::Type aTlvType, Crypto::Storage::KeyRef aKeyRef);
+
+#endif // OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE
+
 private:
     void RemoveTlv(Tlv *aTlv);
 
@@ -932,7 +967,7 @@ private:
  */
 template <> inline Error Dataset::SetTlv(Tlv::Type aType, const uint16_t &aValue)
 {
-    uint16_t value = Encoding::BigEndian::HostSwap16(aValue);
+    uint16_t value = BigEndian::HostSwap16(aValue);
 
     return SetTlv(aType, &value, sizeof(uint16_t));
 }
@@ -949,7 +984,7 @@ template <> inline Error Dataset::SetTlv(Tlv::Type aType, const uint16_t &aValue
  */
 template <> inline Error Dataset::SetTlv(Tlv::Type aType, const uint32_t &aValue)
 {
-    uint32_t value = Encoding::BigEndian::HostSwap32(aValue);
+    uint32_t value = BigEndian::HostSwap32(aValue);
 
     return SetTlv(aType, &value, sizeof(uint32_t));
 }

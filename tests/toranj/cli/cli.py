@@ -387,11 +387,13 @@ class Node(object):
         routes_index = outputs.index('Routes:')
         services_index = outputs.index('Services:')
         contexts_index = outputs.index('Contexts:')
+        commissioning_index = outputs.index('Commissioning:')
         result = {}
         result['prefixes'] = outputs[1:routes_index]
         result['routes'] = outputs[routes_index + 1:services_index]
         result['services'] = outputs[services_index + 1:contexts_index]
-        result['contexts'] = outputs[contexts_index + 1:]
+        result['contexts'] = outputs[contexts_index + 1:commissioning_index]
+        result['commissioning'] = outputs[commissioning_index + 1:]
 
         return result
 
@@ -456,6 +458,12 @@ class Node(object):
         else:
             verify(False)
         return counter
+
+    #- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+    # Misc
+
+    def get_mle_adv_imax(self):
+        return self._cli_single_output('mleadvimax')
 
     #- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     # UDP
@@ -712,6 +720,30 @@ class Node(object):
         for service in self.srp_server_get_services():
             if (instance_name == service['instance'] and service_name == service['name']):
                 return service
+
+    #- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+    # br
+
+    def br_init(self, if_inex, is_running):
+        self._cli_no_output('br init', if_inex, is_running)
+
+    def br_enable(self):
+        self._cli_no_output('br enable')
+
+    def br_disable(self):
+        self._cli_no_output('br disable')
+
+    def br_get_state(self):
+        return self._cli_single_output('br state')
+
+    def br_get_routeprf(self):
+        return self._cli_single_output('br routeprf')
+
+    def br_set_routeprf(self, prf):
+        self._cli_no_output('br routeprf', prf)
+
+    def br_clear_routeprf(self):
+        self._cli_no_output('br routeprf clear')
 
     # ------------------------------------------------------------------------------------------------------------------
     # Helper methods

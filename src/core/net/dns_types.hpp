@@ -59,9 +59,6 @@ namespace ot {
  */
 namespace Dns {
 
-using ot::Encoding::BigEndian::HostSwap16;
-using ot::Encoding::BigEndian::HostSwap32;
-
 /**
  * @addtogroup core-dns
  *
@@ -92,7 +89,7 @@ public:
      * @returns The Message ID value.
      *
      */
-    uint16_t GetMessageId(void) const { return HostSwap16(mMessageId); }
+    uint16_t GetMessageId(void) const { return BigEndian::HostSwap16(mMessageId); }
 
     /**
      * Sets the Message ID.
@@ -100,7 +97,7 @@ public:
      * @param[in]  aMessageId The Message ID value.
      *
      */
-    void SetMessageId(uint16_t aMessageId) { mMessageId = HostSwap16(aMessageId); }
+    void SetMessageId(uint16_t aMessageId) { mMessageId = BigEndian::HostSwap16(aMessageId); }
 
     /**
      * Sets the Message ID to a crypto-secure randomly generated number.
@@ -331,7 +328,7 @@ public:
      * @returns The number of entries in question section.
      *
      */
-    uint16_t GetQuestionCount(void) const { return HostSwap16(mQdCount); }
+    uint16_t GetQuestionCount(void) const { return BigEndian::HostSwap16(mQdCount); }
 
     /**
      * Sets the number of entries in question section.
@@ -339,7 +336,7 @@ public:
      * @param[in]  aCount The number of entries in question section.
      *
      */
-    void SetQuestionCount(uint16_t aCount) { mQdCount = HostSwap16(aCount); }
+    void SetQuestionCount(uint16_t aCount) { mQdCount = BigEndian::HostSwap16(aCount); }
 
     /**
      * Returns the number of entries in answer section.
@@ -347,7 +344,7 @@ public:
      * @returns The number of entries in answer section.
      *
      */
-    uint16_t GetAnswerCount(void) const { return HostSwap16(mAnCount); }
+    uint16_t GetAnswerCount(void) const { return BigEndian::HostSwap16(mAnCount); }
 
     /**
      * Sets the number of entries in answer section.
@@ -355,7 +352,7 @@ public:
      * @param[in]  aCount The number of entries in answer section.
      *
      */
-    void SetAnswerCount(uint16_t aCount) { mAnCount = HostSwap16(aCount); }
+    void SetAnswerCount(uint16_t aCount) { mAnCount = BigEndian::HostSwap16(aCount); }
 
     /**
      * Returns the number of entries in authority records section.
@@ -363,7 +360,7 @@ public:
      * @returns The number of entries in authority records section.
      *
      */
-    uint16_t GetAuthorityRecordCount(void) const { return HostSwap16(mNsCount); }
+    uint16_t GetAuthorityRecordCount(void) const { return BigEndian::HostSwap16(mNsCount); }
 
     /**
      * Sets the number of entries in authority records section.
@@ -371,7 +368,7 @@ public:
      * @param[in]  aCount The number of entries in authority records section.
      *
      */
-    void SetAuthorityRecordCount(uint16_t aCount) { mNsCount = HostSwap16(aCount); }
+    void SetAuthorityRecordCount(uint16_t aCount) { mNsCount = BigEndian::HostSwap16(aCount); }
 
     /**
      * Returns the number of entries in additional records section.
@@ -379,7 +376,7 @@ public:
      * @returns The number of entries in additional records section.
      *
      */
-    uint16_t GetAdditionalRecordCount(void) const { return HostSwap16(mArCount); }
+    uint16_t GetAdditionalRecordCount(void) const { return BigEndian::HostSwap16(mArCount); }
 
     /**
      * Sets the number of entries in additional records section.
@@ -387,7 +384,7 @@ public:
      * @param[in]  aCount The number of entries in additional records section.
      *
      */
-    void SetAdditionalRecordCount(uint16_t aCount) { mArCount = HostSwap16(aCount); }
+    void SetAdditionalRecordCount(uint16_t aCount) { mArCount = BigEndian::HostSwap16(aCount); }
 
 private:
     // Protocol Constants (RFC 1035).
@@ -687,26 +684,6 @@ public:
     static Error AppendLabel(const char *aLabel, Message &aMessage);
 
     /**
-     * Encodes and appends a single name label of specified length to a message.
-     *
-     * The @p aLabel is assumed to contain a single name label of given @p aLength.  @p aLabel must not contain
-     * '\0' characters within the length @p aLength. Unlike `AppendMultipleLabels()` which parses the label string
-     * and treats it as sequence of multiple (dot-separated) labels, this method always appends @p aLabel as a single
-     * whole label. This allows the label string to even contain dot '.' character, which, for example, is useful for
-     * "Service Instance Names" where <Instance> portion is a user-friendly name and can contain dot characters.
-     *
-     * @param[in] aLabel         The label string to append. MUST NOT be `nullptr`.
-     * @param[in] aLength        The length of the label to append.
-     * @param[in] aMessage       The message to append to.
-     *
-     * @retval kErrorNone         Successfully encoded and appended the name label to @p aMessage.
-     * @retval kErrorInvalidArgs  @p aLabel is not valid (e.g., label length is not within valid range).
-     * @retval kErrorNoBufs       Insufficient available buffers to grow the message.
-     *
-     */
-    static Error AppendLabel(const char *aLabel, uint8_t aLength, Message &aMessage);
-
-    /**
      * Encodes and appends a sequence of name labels to a given message.
      *
      * The @p aLabels must follow  "<label1>.<label2>.<label3>", i.e., a sequence of labels separated by dot '.' char.
@@ -727,33 +704,6 @@ public:
      *
      */
     static Error AppendMultipleLabels(const char *aLabels, Message &aMessage);
-
-    /**
-     * Encodes and appends a sequence of name labels within the specified length to a given message.
-     * Stops appending labels if @p aLength characters are read or '\0' is found before @p aLength
-     * characters.
-     *
-     * Is useful for appending a number of labels of the name instead of appending all labels.
-     *
-     * The @p aLabels must follow  "<label1>.<label2>.<label3>", i.e., a sequence of labels separated by dot '.' char.
-     * E.g., "_http._tcp", "_http._tcp." (same as previous one), "host-1.test".
-     *
-     * Validates that the @p aLabels is a valid name format, i.e., no empty label, and labels are
-     * `kMaxLabelLength` (63) characters or less.
-     *
-     * @note This method NEVER adds a label terminator (empty label) to the message, even in the case where @p aLabels
-     * ends with a dot character, e.g., "host-1.test." is treated same as "host-1.test".
-     *
-     * @param[in]  aLabels            A name label string. Can be `nullptr` (then treated as "").
-     * @param[in]  aLength            The max length of the name labels to encode.
-     * @param[in]  aMessage           The message to which to append the encoded name.
-     *
-     * @retval kErrorNone         Successfully encoded and appended the name label(s) to @p aMessage.
-     * @retval kErrorInvalidArgs  Name label @p aLabels is not valid.
-     * @retval kErrorNoBufs       Insufficient available buffers to grow the message.
-     *
-     */
-    static Error AppendMultipleLabels(const char *aLabels, uint8_t aLength, Message &aMessage);
 
     /**
      * Appends a name label terminator to a message.
@@ -978,6 +928,25 @@ public:
     static Error CompareName(const Message &aMessage, uint16_t &aOffset, const Name &aName);
 
     /**
+     * Extracts label(s) from a full name by checking that it contains a given suffix name (e.g., suffix name can be
+     * a domain name) and removing it.
+     *
+     * Both @p aName and @p aSuffixName must be full DNS name and end with ('.'), otherwise the behavior of this method
+     * is undefined.
+     *
+     * @param[in]   aName           The full name to extract labels from.
+     * @param[in]   aSuffixName     The suffix name (e.g. can be domain name).
+     * @param[out]  aLabels         Pointer to buffer to copy the extracted labels.
+     * @param[in]   aLabelsSize     Size of @p aLabels buffer.
+     *
+     * @retval kErrorNone     Successfully extracted the labels, @p aLabels is updated.
+     * @retval kErrorParse    @p aName does not contain @p aSuffixName.
+     * @retval kErrorNoBufs   Could not fit the labels in @p aLabelsSize.
+     *
+     */
+    static Error ExtractLabels(const char *aName, const char *aSuffixName, char *aLabels, uint16_t aLabelsSize);
+
+    /**
      * Tests if a DNS name is a sub-domain of a given domain.
      *
      * Both @p aName and @p aDomain can end without dot ('.').
@@ -1056,6 +1025,8 @@ private:
     {
     }
 
+    static Error AppendLabel(const char *aLabel, uint8_t aLength, Message &aMessage);
+
     const char    *mString;  // String containing the name or `nullptr` if name is not from string.
     const Message *mMessage; // Message containing the encoded name, or `nullptr` if `Name` is not from message.
     uint16_t       mOffset;  // Offset in `mMessage` to the start of name (used when name is from `mMessage`).
@@ -1081,6 +1052,14 @@ public:
      *
      */
     static constexpr uint8_t kMaxKeyLength = OT_DNS_TXT_KEY_MAX_LENGTH;
+
+    /**
+     * Maximum length of TXT key string supported by `Iterator`.
+     *
+     * This is selected to be longer than recommended `kMaxKeyLength` to handle cases where longer keys are used.
+     *
+     */
+    static constexpr uint8_t kMaxIterKeyLength = OT_DNS_TXT_KEY_ITER_MAX_LENGTH;
 
     /**
      * Represents an iterator for TXT record entries (key/value pairs).
@@ -1109,9 +1088,9 @@ public:
          * The `Iterator` instance MUST be initialized using `Init()` before calling this method and the TXT data
          * buffer used to initialize the iterator MUST persist and remain unchanged.
          *
-         * If the parsed key string length is smaller than or equal to `kMaxKeyLength` (recommended max key length)
-         * the key string is returned in `mKey` in @p aEntry. But if the key is longer, then `mKey` is set to NULL and
-         * the entire encoded TXT entry is returned in `mValue` and `mValueLength`.
+         * If the parsed key string length is smaller than or equal to `kMaxIterKeyLength` the key string is returned
+         * in `mKey` in @p aEntry. But if the key is longer, then `mKey` is set to `nullptr` the entire encoded TXT
+         * entry is returned in `mValue` and `mValueLength`.
          *
          * @param[out] aEntry          A reference to a `TxtEntry` to output the parsed/read entry.
          *
@@ -1192,7 +1171,7 @@ public:
      * @retval kErrorNoBufs        Insufficient available buffers to grow the message.
      *
      */
-    static Error AppendEntries(const TxtEntry *aEntries, uint8_t aNumEntries, Message &aMessage);
+    static Error AppendEntries(const TxtEntry *aEntries, uint16_t aNumEntries, Message &aMessage);
 
     /**
      * Appends an array of `TxtEntry` items to a `MutableData` buffer.
@@ -1206,11 +1185,11 @@ public:
      * @retval kErrorNoBufs        Insufficient available buffers.
      *
      */
-    static Error AppendEntries(const TxtEntry *aEntries, uint8_t aNumEntries, MutableData<kWithUint16Length> &aData);
+    static Error AppendEntries(const TxtEntry *aEntries, uint16_t aNumEntries, MutableData<kWithUint16Length> &aData);
 
 private:
     Error        AppendTo(Appender &aAppender) const;
-    static Error AppendEntries(const TxtEntry *aEntries, uint8_t aNumEntries, Appender &aAppender);
+    static Error AppendEntries(const TxtEntry *aEntries, uint16_t aNumEntries, Appender &aAppender);
 
     static constexpr uint8_t kMaxKeyValueEncodedSize = 255;
     static constexpr char    kKeyValueSeparator      = '=';
@@ -1271,7 +1250,7 @@ public:
      */
     bool Matches(uint16_t aType, uint16_t aClass = kClassInternet) const
     {
-        return (mType == HostSwap16(aType)) && (mClass == HostSwap16(aClass));
+        return (mType == BigEndian::HostSwap16(aType)) && (mClass == BigEndian::HostSwap16(aClass));
     }
 
     /**
@@ -1280,7 +1259,7 @@ public:
      * @returns The type of the resource record.
      *
      */
-    uint16_t GetType(void) const { return HostSwap16(mType); }
+    uint16_t GetType(void) const { return BigEndian::HostSwap16(mType); }
 
     /**
      * Sets the type of the resource record.
@@ -1288,7 +1267,7 @@ public:
      * @param[in]  aType The type of the resource record.
      *
      */
-    void SetType(uint16_t aType) { mType = HostSwap16(aType); }
+    void SetType(uint16_t aType) { mType = BigEndian::HostSwap16(aType); }
 
     /**
      * Returns the class of the resource record.
@@ -1296,7 +1275,7 @@ public:
      * @returns The class of the resource record.
      *
      */
-    uint16_t GetClass(void) const { return HostSwap16(mClass); }
+    uint16_t GetClass(void) const { return BigEndian::HostSwap16(mClass); }
 
     /**
      * Sets the class of the resource record.
@@ -1304,7 +1283,7 @@ public:
      * @param[in]  aClass The class of the resource record.
      *
      */
-    void SetClass(uint16_t aClass) { mClass = HostSwap16(aClass); }
+    void SetClass(uint16_t aClass) { mClass = BigEndian::HostSwap16(aClass); }
 
     /**
      * Returns the time to live field of the resource record.
@@ -1312,7 +1291,7 @@ public:
      * @returns The time to live field of the resource record.
      *
      */
-    uint32_t GetTtl(void) const { return HostSwap32(mTtl); }
+    uint32_t GetTtl(void) const { return BigEndian::HostSwap32(mTtl); }
 
     /**
      * Sets the time to live field of the resource record.
@@ -1320,7 +1299,7 @@ public:
      * @param[in]  aTtl The time to live field of the resource record.
      *
      */
-    void SetTtl(uint32_t aTtl) { mTtl = HostSwap32(aTtl); }
+    void SetTtl(uint32_t aTtl) { mTtl = BigEndian::HostSwap32(aTtl); }
 
     /**
      * Returns the length of the resource record data.
@@ -1328,7 +1307,7 @@ public:
      * @returns The length of the resource record data.
      *
      */
-    uint16_t GetLength(void) const { return HostSwap16(mLength); }
+    uint16_t GetLength(void) const { return BigEndian::HostSwap16(mLength); }
 
     /**
      * Sets the length of the resource record data.
@@ -1336,7 +1315,7 @@ public:
      * @param[in]  aLength The length of the resource record data.
      *
      */
-    void SetLength(uint16_t aLength) { mLength = HostSwap16(aLength); }
+    void SetLength(uint16_t aLength) { mLength = BigEndian::HostSwap16(aLength); }
 
     /**
      * Returns the size of (number of bytes) in resource record and its data RDATA section (excluding the
@@ -1817,7 +1796,7 @@ public:
      * @returns The priority value.
      *
      */
-    uint16_t GetPriority(void) const { return HostSwap16(mPriority); }
+    uint16_t GetPriority(void) const { return BigEndian::HostSwap16(mPriority); }
 
     /**
      * Sets the SRV record's priority value.
@@ -1825,7 +1804,7 @@ public:
      * @param[in]  aPriority  The priority value.
      *
      */
-    void SetPriority(uint16_t aPriority) { mPriority = HostSwap16(aPriority); }
+    void SetPriority(uint16_t aPriority) { mPriority = BigEndian::HostSwap16(aPriority); }
 
     /**
      * Returns the SRV record's weight value.
@@ -1833,7 +1812,7 @@ public:
      * @returns The weight value.
      *
      */
-    uint16_t GetWeight(void) const { return HostSwap16(mWeight); }
+    uint16_t GetWeight(void) const { return BigEndian::HostSwap16(mWeight); }
 
     /**
      * Sets the SRV record's weight value.
@@ -1841,7 +1820,7 @@ public:
      * @param[in]  aWeight  The weight value.
      *
      */
-    void SetWeight(uint16_t aWeight) { mWeight = HostSwap16(aWeight); }
+    void SetWeight(uint16_t aWeight) { mWeight = BigEndian::HostSwap16(aWeight); }
 
     /**
      * Returns the SRV record's port number on the target host for this service.
@@ -1849,7 +1828,7 @@ public:
      * @returns The port number.
      *
      */
-    uint16_t GetPort(void) const { return HostSwap16(mPort); }
+    uint16_t GetPort(void) const { return BigEndian::HostSwap16(mPort); }
 
     /**
      * Sets the SRV record's port number on the target host for this service.
@@ -1857,7 +1836,7 @@ public:
      * @param[in]  aPort  The port number.
      *
      */
-    void SetPort(uint16_t aPort) { mPort = HostSwap16(aPort); }
+    void SetPort(uint16_t aPort) { mPort = BigEndian::HostSwap16(aPort); }
 
     /**
      * Parses and reads the SRV target host name from a message.
@@ -2149,7 +2128,7 @@ public:
      * @returns The type-covered value.
      *
      */
-    uint16_t GetTypeCovered(void) const { return HostSwap16(mTypeCovered); }
+    uint16_t GetTypeCovered(void) const { return BigEndian::HostSwap16(mTypeCovered); }
 
     /**
      * Sets the SIG record's type-covered value.
@@ -2157,7 +2136,7 @@ public:
      * @param[in]  aTypeCovered  The type-covered value.
      *
      */
-    void SetTypeCovered(uint8_t aTypeCovered) { mTypeCovered = HostSwap16(aTypeCovered); }
+    void SetTypeCovered(uint8_t aTypeCovered) { mTypeCovered = BigEndian::HostSwap16(aTypeCovered); }
 
     /**
      * Returns the SIG record's algorithm value.
@@ -2199,7 +2178,7 @@ public:
      * @returns The original TTL value.
      *
      */
-    uint32_t GetOriginalTtl(void) const { return HostSwap32(mOriginalTtl); }
+    uint32_t GetOriginalTtl(void) const { return BigEndian::HostSwap32(mOriginalTtl); }
 
     /**
      * Sets the SIG record's original TTL value.
@@ -2207,7 +2186,7 @@ public:
      * @param[in]  aOriginalTtl  The original TTL value.
      *
      */
-    void SetOriginalTtl(uint32_t aOriginalTtl) { mOriginalTtl = HostSwap32(aOriginalTtl); }
+    void SetOriginalTtl(uint32_t aOriginalTtl) { mOriginalTtl = BigEndian::HostSwap32(aOriginalTtl); }
 
     /**
      * Returns the SIG record's expiration time value.
@@ -2215,7 +2194,7 @@ public:
      * @returns The expiration time value (seconds since Jan 1, 1970).
      *
      */
-    uint32_t GetExpiration(void) const { return HostSwap32(mExpiration); }
+    uint32_t GetExpiration(void) const { return BigEndian::HostSwap32(mExpiration); }
 
     /**
      * Sets the SIG record's expiration time value.
@@ -2223,7 +2202,7 @@ public:
      * @param[in]  aExpiration  The expiration time value (seconds since Jan 1, 1970).
      *
      */
-    void SetExpiration(uint32_t aExpiration) { mExpiration = HostSwap32(aExpiration); }
+    void SetExpiration(uint32_t aExpiration) { mExpiration = BigEndian::HostSwap32(aExpiration); }
 
     /**
      * Returns the SIG record's inception time value.
@@ -2231,7 +2210,7 @@ public:
      * @returns The inception time value (seconds since Jan 1, 1970).
      *
      */
-    uint32_t GetInception(void) const { return HostSwap32(mInception); }
+    uint32_t GetInception(void) const { return BigEndian::HostSwap32(mInception); }
 
     /**
      * Sets the SIG record's inception time value.
@@ -2239,7 +2218,7 @@ public:
      * @param[in]  aInception  The inception time value (seconds since Jan 1, 1970).
      *
      */
-    void SetInception(uint32_t aInception) { mInception = HostSwap32(aInception); }
+    void SetInception(uint32_t aInception) { mInception = BigEndian::HostSwap32(aInception); }
 
     /**
      * Returns the SIG record's key tag value.
@@ -2247,7 +2226,7 @@ public:
      * @returns The key tag value.
      *
      */
-    uint16_t GetKeyTag(void) const { return HostSwap16(mKeyTag); }
+    uint16_t GetKeyTag(void) const { return BigEndian::HostSwap16(mKeyTag); }
 
     /**
      * Sets the SIG record's key tag value.
@@ -2255,7 +2234,7 @@ public:
      * @param[in]  aKeyTag  The key tag value.
      *
      */
-    void SetKeyTag(uint16_t aKeyTag) { mKeyTag = HostSwap16(aKeyTag); }
+    void SetKeyTag(uint16_t aKeyTag) { mKeyTag = BigEndian::HostSwap16(aKeyTag); }
 
     /**
      * Returns a pointer to the start of the record data fields.
@@ -2440,7 +2419,7 @@ public:
      * @returns The option code value.
      *
      */
-    uint16_t GetOptionCode(void) const { return HostSwap16(mOptionCode); }
+    uint16_t GetOptionCode(void) const { return BigEndian::HostSwap16(mOptionCode); }
 
     /**
      * Sets the option code value.
@@ -2448,7 +2427,7 @@ public:
      * @param[in]  aOptionCode  The option code value.
      *
      */
-    void SetOptionCode(uint16_t aOptionCode) { mOptionCode = HostSwap16(aOptionCode); }
+    void SetOptionCode(uint16_t aOptionCode) { mOptionCode = BigEndian::HostSwap16(aOptionCode); }
 
     /**
      * Returns the option length value.
@@ -2456,7 +2435,7 @@ public:
      * @returns The option length (size of option data in bytes).
      *
      */
-    uint16_t GetOptionLength(void) const { return HostSwap16(mOptionLength); }
+    uint16_t GetOptionLength(void) const { return BigEndian::HostSwap16(mOptionLength); }
 
     /**
      * Sets the option length value.
@@ -2464,7 +2443,7 @@ public:
      * @param[in]  aOptionLength  The option length (size of option data in bytes).
      *
      */
-    void SetOptionLength(uint16_t aOptionLength) { mOptionLength = HostSwap16(aOptionLength); }
+    void SetOptionLength(uint16_t aOptionLength) { mOptionLength = BigEndian::HostSwap16(aOptionLength); }
 
     /**
      * Returns the size of (number of bytes) in the Option and its data.
@@ -2537,7 +2516,7 @@ public:
      * @returns The lease interval value (in seconds).
      *
      */
-    uint32_t GetLeaseInterval(void) const { return HostSwap32(mLeaseInterval); }
+    uint32_t GetLeaseInterval(void) const { return BigEndian::HostSwap32(mLeaseInterval); }
 
     /**
      * Returns the Update Lease OPT record's key lease interval value.
@@ -2549,7 +2528,7 @@ public:
      */
     uint32_t GetKeyLeaseInterval(void) const
     {
-        return IsShortVariant() ? GetLeaseInterval() : HostSwap32(mKeyLeaseInterval);
+        return IsShortVariant() ? GetLeaseInterval() : BigEndian::HostSwap32(mKeyLeaseInterval);
     }
 
     /**
@@ -2573,8 +2552,11 @@ private:
     static constexpr uint16_t kShortLength = sizeof(uint32_t);                    // lease only.
     static constexpr uint16_t kLongLength  = sizeof(uint32_t) + sizeof(uint32_t); // lease and key lease values
 
-    void SetLeaseInterval(uint32_t aLeaseInterval) { mLeaseInterval = HostSwap32(aLeaseInterval); }
-    void SetKeyLeaseInterval(uint32_t aKeyLeaseInterval) { mKeyLeaseInterval = HostSwap32(aKeyLeaseInterval); }
+    void SetLeaseInterval(uint32_t aLeaseInterval) { mLeaseInterval = BigEndian::HostSwap32(aLeaseInterval); }
+    void SetKeyLeaseInterval(uint32_t aKeyLeaseInterval)
+    {
+        mKeyLeaseInterval = BigEndian::HostSwap32(aKeyLeaseInterval);
+    }
 
     uint32_t mLeaseInterval;
     uint32_t mKeyLeaseInterval;
@@ -2610,7 +2592,7 @@ public:
      * @returns The type of the question.
      *
      */
-    uint16_t GetType(void) const { return HostSwap16(mType); }
+    uint16_t GetType(void) const { return BigEndian::HostSwap16(mType); }
 
     /**
      * Sets the type of the question.
@@ -2618,7 +2600,7 @@ public:
      * @param[in]  aType The type of the question.
      *
      */
-    void SetType(uint16_t aType) { mType = HostSwap16(aType); }
+    void SetType(uint16_t aType) { mType = BigEndian::HostSwap16(aType); }
 
     /**
      * Returns the class of the question.
@@ -2626,7 +2608,7 @@ public:
      * @returns The class of the question.
      *
      */
-    uint16_t GetClass(void) const { return HostSwap16(mClass); }
+    uint16_t GetClass(void) const { return BigEndian::HostSwap16(mClass); }
 
     /**
      * Sets the class of the question.
@@ -2634,7 +2616,7 @@ public:
      * @param[in]  aClass The class of the question.
      *
      */
-    void SetClass(uint16_t aClass) { mClass = HostSwap16(aClass); }
+    void SetClass(uint16_t aClass) { mClass = BigEndian::HostSwap16(aClass); }
 
 private:
     uint16_t mType;  // The type of the data in question section.

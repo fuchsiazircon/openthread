@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "73e46770_d2bdab4f",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2023-11-30T20:24:38Z",
+      "side": 1,
+      "message": "Don\u0027t forget to update `openthread_upstream_version.gni`",
+      "revId": "b696ebd199561c70e5b7ccaaad81630d5f77f3da",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

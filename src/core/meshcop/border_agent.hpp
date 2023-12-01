@@ -156,6 +156,12 @@ public:
     uint16_t GetUdpProxyPort(void) const { return mUdpProxyPort; }
 
 private:
+<<<<<<< HEAD   (96454d Merge "Merge remote-tracking branch 'origin/upstream/main' i)
+=======
+    static constexpr uint16_t kUdpPort          = OPENTHREAD_CONFIG_BORDER_AGENT_UDP_PORT;
+    static constexpr uint32_t kKeepAliveTimeout = 50 * 1000; // Timeout to reject a commissioner (in msec)
+
+>>>>>>> CHANGE (bfbfeb Revert "[border-agent] simplify `ForwardContext` allocation )
     class ForwardContext : public InstanceLocatorInit
     {
     public:
@@ -176,6 +182,10 @@ private:
     void HandleNotifierEvents(Events aEvents);
 
     Coap::Message::Code CoapCodeFromError(Error aError);
+<<<<<<< HEAD   (96454d Merge "Merge remote-tracking branch 'origin/upstream/main' i)
+=======
+    Error               SendMessage(Coap::Message &aMessage);
+>>>>>>> CHANGE (bfbfeb Revert "[border-agent] simplify `ForwardContext` allocation )
     void                SendErrorMessage(ForwardContext &aForwardContext, Error aError);
     void                SendErrorMessage(const Coap::Message &aRequest, bool aSeparate, Error aError);
 
@@ -191,6 +201,13 @@ private:
                                    const otMessageInfo *aMessageInfo,
                                    Error                aResult);
     void        HandleCoapResponse(ForwardContext &aForwardContext, const Coap::Message *aResponse, Error aResult);
+<<<<<<< HEAD   (96454d Merge "Merge remote-tracking branch 'origin/upstream/main' i)
+=======
+    Error       ForwardToLeader(const Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo, Uri aUri);
+    Error       ForwardToCommissioner(Coap::Message &aForwardMessage, const Message &aMessage);
+    static bool HandleUdpReceive(void *aContext, const otMessage *aMessage, const otMessageInfo *aMessageInfo);
+    bool        HandleUdpReceive(const Message &aMessage, const Ip6::MessageInfo &aMessageInfo);
+>>>>>>> CHANGE (bfbfeb Revert "[border-agent] simplify `ForwardContext` allocation )
 
     Error       ForwardToLeader(const Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo, Uri aUri);
     Error       ForwardToCommissioner(Coap::Message &aForwardMessage, const Message &aMessage);

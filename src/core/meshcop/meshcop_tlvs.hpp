@@ -59,11 +59,6 @@
 namespace ot {
 namespace MeshCoP {
 
-using ot::Encoding::BigEndian::HostSwap16;
-using ot::Encoding::BigEndian::HostSwap32;
-using ot::Encoding::BigEndian::ReadUint24;
-using ot::Encoding::BigEndian::WriteUint24;
-
 /**
  * Implements MeshCoP TLV generation and parsing.
  *
@@ -126,6 +121,7 @@ public:
      */
     static constexpr uint8_t kMaxProvisioningUrlLength = OT_PROVISIONING_URL_MAX_SIZE;
 
+    static constexpr uint8_t kMaxCommissionerIdLength  = 64; ///< Max length of Commissioner ID TLV.
     static constexpr uint8_t kMaxVendorNameLength      = 32; ///< Max length of Vendor Name TLV.
     static constexpr uint8_t kMaxVendorModelLength     = 32; ///< Max length of Vendor Model TLV.
     static constexpr uint8_t kMaxVendorSwVersionLength = 16; ///< Max length of Vendor SW Version TLV.
@@ -164,43 +160,6 @@ public:
     const Tlv *GetNext(void) const { return As<Tlv>(ot::Tlv::GetNext()); }
 
     /**
-     * Reads the requested TLV out of @p aMessage.
-     *
-     * @param[in]   aMessage    A reference to the message.
-     * @param[in]   aType       The Type value to search for.
-     * @param[in]   aMaxLength  Maximum number of bytes to read.
-     * @param[out]  aTlv        A reference to the TLV that will be copied to.
-     *
-     * @retval kErrorNone      Successfully copied the TLV.
-     * @retval kErrorNotFound  Could not find the TLV with Type @p aType.
-     *
-     */
-    static Error FindTlv(const Message &aMessage, Type aType, uint16_t aMaxLength, Tlv &aTlv)
-    {
-        return ot::Tlv::FindTlv(aMessage, static_cast<uint8_t>(aType), aMaxLength, aTlv);
-    }
-
-    /**
-     * Reads the requested TLV out of @p aMessage.
-     *
-     * Can be used independent of whether the read TLV (from message) is an Extended TLV or not.
-     *
-     * @tparam      TlvType     The TlvType to search for (must be a sub-class of `Tlv`).
-     *
-     * @param[in]   aMessage    A reference to the message.
-     * @param[out]  aTlv        A reference to the TLV that will be copied to.
-     *
-     * @retval kErrorNone      Successfully copied the TLV.
-     * @retval kErrorNotFound  Could not find the TLV with Type @p aType.
-     *
-     */
-
-    template <typename TlvType> static Error FindTlv(const Message &aMessage, TlvType &aTlv)
-    {
-        return ot::Tlv::FindTlv(aMessage, aTlv);
-    }
-
-    /**
      * Indicates whether a TLV appears to be well-formed.
      *
      * @param[in]  aTlv  A reference to the TLV.
@@ -209,63 +168,6 @@ public:
      *
      */
     static bool IsValid(const Tlv &aTlv);
-
-    /**
-     * Searches in a given sequence of TLVs to find the first TLV with a given template Type.
-     *
-     * @param[in]  aTlvsStart  A pointer to the start of the sequence of TLVs to search within.
-     * @param[in]  aTlvsLength The length (number of bytes) in TLV sequence.
-     * @param[in]  aType       The TLV Type to search for.
-     *
-     * @returns A pointer to the TLV if found, or `nullptr` if not found.
-     *
-     */
-    static Tlv *FindTlv(uint8_t *aTlvsStart, uint16_t aTlvsLength, Type aType)
-    {
-        return AsNonConst(FindTlv(AsConst(aTlvsStart), aTlvsLength, aType));
-    }
-
-    /**
-     * Searches in a given sequence of TLVs to find the first TLV with a given template Type.
-     *
-     * @param[in]  aTlvsStart  A pointer to the start of the sequence of TLVs to search within.
-     * @param[in]  aTlvsLength The length (number of bytes) in TLV sequence.
-     * @param[in]  aType       The TLV Type to search for.
-     *
-     * @returns A pointer to the TLV if found, or `nullptr` if not found.
-     *
-     */
-    static const Tlv *FindTlv(const uint8_t *aTlvsStart, uint16_t aTlvsLength, Type aType);
-
-    /**
-     * This static template method searches in a given sequence of TLVs to find the first TLV with a give template
-     * `TlvType`.
-     *
-     * @param[in]  aTlvsStart  A pointer to the start of the sequence of TLVs to search within.
-     * @param[in]  aTlvsLength The length (number of bytes) in TLV sequence.
-     *
-     * @returns A pointer to the TLV if found, or `nullptr` if not found.
-     *
-     */
-    template <typename TlvType> static TlvType *FindTlv(uint8_t *aTlvsStart, uint16_t aTlvsLength)
-    {
-        return As<TlvType>(FindTlv(aTlvsStart, aTlvsLength, static_cast<Tlv::Type>(TlvType::kType)));
-    }
-
-    /**
-     * This static template method searches in a given sequence of TLVs to find the first TLV with a give template
-     * `TlvType`.
-     *
-     * @param[in]  aTlvsStart  A pointer to the start of the sequence of TLVs to search within.
-     * @param[in]  aTlvsLength The length (number of bytes) in TLV sequence.
-     *
-     * @returns A pointer to the TLV if found, or `nullptr` if not found.
-     *
-     */
-    template <typename TlvType> static const TlvType *FindTlv(const uint8_t *aTlvsStart, uint16_t aTlvsLength)
-    {
-        return As<TlvType>(FindTlv(aTlvsStart, aTlvsLength, static_cast<Tlv::Type>(TlvType::kType)));
-    }
 
 } OT_TOOL_PACKED_END;
 
@@ -343,6 +245,12 @@ typedef UintTlvInfo<Tlv::kPeriod, uint16_t> PeriodTlv;
 typedef UintTlvInfo<Tlv::kScanDuration, uint16_t> ScanDurationTlv;
 
 /**
+ * Defines Commissioner ID TLV constants and type.s
+ *
+ */
+typedef StringTlvInfo<Tlv::kCommissionerId, Tlv::kMaxCommissionerIdLength> CommissionerIdTlv;
+
+/**
  * Implements Channel TLV generation and parsing.
  *
  */
@@ -391,7 +299,7 @@ public:
      * @returns The Channel value.
      *
      */
-    uint16_t GetChannel(void) const { return HostSwap16(mChannel); }
+    uint16_t GetChannel(void) const { return BigEndian::HostSwap16(mChannel); }
 
     /**
      * Sets the Channel value.
@@ -440,7 +348,7 @@ public:
      * @returns The PAN ID value.
      *
      */
-    uint16_t GetPanId(void) const { return HostSwap16(mPanId); }
+    uint16_t GetPanId(void) const { return BigEndian::HostSwap16(mPanId); }
 
     /**
      * Sets the PAN ID value.
@@ -448,7 +356,7 @@ public:
      * @param[in]  aPanId  The PAN ID value.
      *
      */
-    void SetPanId(uint16_t aPanId) { mPanId = HostSwap16(aPanId); }
+    void SetPanId(uint16_t aPanId) { mPanId = BigEndian::HostSwap16(aPanId); }
 
 private:
     uint16_t mPanId;
@@ -675,7 +583,7 @@ public:
      * @returns The Network Key Sequence value.
      *
      */
-    uint32_t GetNetworkKeySequence(void) const { return HostSwap32(mNetworkKeySequence); }
+    uint32_t GetNetworkKeySequence(void) const { return BigEndian::HostSwap32(mNetworkKeySequence); }
 
     /**
      * Sets the Network Key Sequence value.
@@ -683,7 +591,10 @@ public:
      * @param[in]  aNetworkKeySequence  The Network Key Sequence value.
      *
      */
-    void SetNetworkKeySequence(uint32_t aNetworkKeySequence) { mNetworkKeySequence = HostSwap32(aNetworkKeySequence); }
+    void SetNetworkKeySequence(uint32_t aNetworkKeySequence)
+    {
+        mNetworkKeySequence = BigEndian::HostSwap32(aNetworkKeySequence);
+    }
 
 private:
     uint32_t mNetworkKeySequence;
@@ -836,7 +747,7 @@ public:
      * @returns The Border Agent Locator value.
      *
      */
-    uint16_t GetBorderAgentLocator(void) const { return HostSwap16(mLocator); }
+    uint16_t GetBorderAgentLocator(void) const { return BigEndian::HostSwap16(mLocator); }
 
     /**
      * Sets the Border Agent Locator value.
@@ -844,66 +755,10 @@ public:
      * @param[in]  aLocator  The Border Agent Locator value.
      *
      */
-    void SetBorderAgentLocator(uint16_t aLocator) { mLocator = HostSwap16(aLocator); }
+    void SetBorderAgentLocator(uint16_t aLocator) { mLocator = BigEndian::HostSwap16(aLocator); }
 
 private:
     uint16_t mLocator;
-} OT_TOOL_PACKED_END;
-
-/**
- * Implements the Commissioner ID TLV generation and parsing.
- *
- */
-OT_TOOL_PACKED_BEGIN
-class CommissionerIdTlv : public Tlv, public TlvInfo<Tlv::kCommissionerId>
-{
-public:
-    static constexpr uint8_t kMaxLength = 64; ///< maximum length (bytes)
-
-    /**
-     * Initializes the TLV.
-     *
-     */
-    void Init(void)
-    {
-        SetType(kCommissionerId);
-        SetLength(sizeof(*this) - sizeof(Tlv));
-    }
-
-    /**
-     * Returns the Commissioner ID length.
-     *
-     * @returns The Commissioner ID length.
-     *
-     */
-    uint8_t GetCommissionerIdLength(void) const
-    {
-        return GetLength() <= sizeof(mCommissionerId) ? GetLength() : sizeof(mCommissionerId);
-    }
-
-    /**
-     * Returns the Commissioner ID value.
-     *
-     * @returns The Commissioner ID value.
-     *
-     */
-    const char *GetCommissionerId(void) const { return mCommissionerId; }
-
-    /**
-     * Sets the Commissioner ID value.
-     *
-     * @param[in]  aCommissionerId  A pointer to the Commissioner ID value.
-     *
-     */
-    void SetCommissionerId(const char *aCommissionerId)
-    {
-        uint16_t length = StringLength(aCommissionerId, sizeof(mCommissionerId));
-        memcpy(mCommissionerId, aCommissionerId, length);
-        SetLength(static_cast<uint8_t>(length));
-    }
-
-private:
-    char mCommissionerId[kMaxLength];
 } OT_TOOL_PACKED_END;
 
 /**
@@ -939,7 +794,7 @@ public:
      * @returns The Commissioner Session ID value.
      *
      */
-    uint16_t GetCommissionerSessionId(void) const { return HostSwap16(mSessionId); }
+    uint16_t GetCommissionerSessionId(void) const { return BigEndian::HostSwap16(mSessionId); }
 
     /**
      * Sets the Commissioner Session ID value.
@@ -947,7 +802,7 @@ public:
      * @param[in]  aSessionId  The Commissioner Session ID value.
      *
      */
-    void SetCommissionerSessionId(uint16_t aSessionId) { mSessionId = HostSwap16(aSessionId); }
+    void SetCommissionerSessionId(uint16_t aSessionId) { mSessionId = BigEndian::HostSwap16(aSessionId); }
 
 private:
     uint16_t mSessionId;
@@ -1000,8 +855,8 @@ private:
     static constexpr uint8_t kThread11FlagsLength = 1; // The Thread 1.1 Security Policy Flags length.
     static constexpr uint8_t kThread12FlagsLength = 2; // The Thread 1.2 Security Policy Flags length.
 
-    void     SetRotationTime(uint16_t aRotationTime) { mRotationTime = HostSwap16(aRotationTime); }
-    uint16_t GetRotationTime(void) const { return HostSwap16(mRotationTime); }
+    void     SetRotationTime(uint16_t aRotationTime) { mRotationTime = BigEndian::HostSwap16(aRotationTime); }
+    uint16_t GetRotationTime(void) const { return BigEndian::HostSwap16(mRotationTime); }
     uint8_t  GetFlagsLength(void) const { return GetLength() - sizeof(mRotationTime); }
 
     uint16_t mRotationTime;
@@ -1087,6 +942,16 @@ public:
         kPending = 0,    ///< Pending
         kAccept  = 1,    ///< Accept
     };
+
+    /**
+     * Converts a `State` to a string.
+     *
+     * @param[in] aState  An item state.
+     *
+     * @returns A string representation of @p aState.
+     *
+     */
+    static const char *StateToString(State aState);
 };
 
 /**
@@ -1122,7 +987,7 @@ public:
      * @returns The UDP Port value.
      *
      */
-    uint16_t GetUdpPort(void) const { return HostSwap16(mUdpPort); }
+    uint16_t GetUdpPort(void) const { return BigEndian::HostSwap16(mUdpPort); }
 
     /**
      * Sets the UDP Port value.
@@ -1130,7 +995,7 @@ public:
      * @param[in]  aUdpPort  The UDP Port value.
      *
      */
-    void SetUdpPort(uint16_t aUdpPort) { mUdpPort = HostSwap16(aUdpPort); }
+    void SetUdpPort(uint16_t aUdpPort) { mUdpPort = BigEndian::HostSwap16(aUdpPort); }
 
 private:
     uint16_t mUdpPort;
@@ -1225,7 +1090,7 @@ public:
      * @returns The Delay Timer value.
      *
      */
-    uint32_t GetDelayTimer(void) const { return HostSwap32(mDelayTimer); }
+    uint32_t GetDelayTimer(void) const { return BigEndian::HostSwap32(mDelayTimer); }
 
     /**
      * Sets the Delay Timer value.
@@ -1233,7 +1098,7 @@ public:
      * @param[in]  aDelayTimer  The Delay Timer value.
      *
      */
-    void SetDelayTimer(uint32_t aDelayTimer) { mDelayTimer = HostSwap32(aDelayTimer); }
+    void SetDelayTimer(uint32_t aDelayTimer) { mDelayTimer = BigEndian::HostSwap32(aDelayTimer); }
 
     static constexpr uint32_t kMaxDelayTimer = 259200; ///< Maximum delay timer value for a Pending Dataset in seconds
 
@@ -1397,7 +1262,7 @@ public:
      * @returns The Channel Mask value.
      *
      */
-    uint32_t GetMask(void) const { return Encoding::Reverse32(HostSwap32(mMask)); }
+    uint32_t GetMask(void) const { return Reverse32(BigEndian::HostSwap32(mMask)); }
 
     /**
      * Sets the Channel Mask value.
@@ -1405,7 +1270,7 @@ public:
      * @param[in]  aMask  The Channel Mask value.
      *
      */
-    void SetMask(uint32_t aMask) { mMask = HostSwap32(Encoding::Reverse32(aMask)); }
+    void SetMask(uint32_t aMask) { mMask = BigEndian::HostSwap32(Reverse32(aMask)); }
 
 private:
     uint32_t mMask;
@@ -1628,7 +1493,7 @@ public:
      * @returns The Vendor Stack Vendor OUI value.
      *
      */
-    uint32_t GetOui(void) const { return ReadUint24(mOui); }
+    uint32_t GetOui(void) const { return BigEndian::ReadUint24(mOui); }
 
     /**
      * Returns the Stack Vendor OUI value.
@@ -1636,7 +1501,7 @@ public:
      * @param[in]  aOui  The Vendor Stack Vendor OUI value.
      *
      */
-    void SetOui(uint32_t aOui) { WriteUint24(aOui, mOui); }
+    void SetOui(uint32_t aOui) { BigEndian::WriteUint24(aOui, mOui); }
 
     /**
      * Returns the Build value.
@@ -1644,7 +1509,7 @@ public:
      * @returns The Build value.
      *
      */
-    uint16_t GetBuild(void) const { return (HostSwap16(mBuildRevision) & kBuildMask) >> kBuildOffset; }
+    uint16_t GetBuild(void) const { return (BigEndian::HostSwap16(mBuildRevision) & kBuildMask) >> kBuildOffset; }
 
     /**
      * Sets the Build value.
@@ -1654,8 +1519,8 @@ public:
      */
     void SetBuild(uint16_t aBuild)
     {
-        mBuildRevision =
-            HostSwap16((HostSwap16(mBuildRevision) & ~kBuildMask) | ((aBuild << kBuildOffset) & kBuildMask));
+        mBuildRevision = BigEndian::HostSwap16((BigEndian::HostSwap16(mBuildRevision) & ~kBuildMask) |
+                                               ((aBuild << kBuildOffset) & kBuildMask));
     }
 
     /**
@@ -1664,7 +1529,7 @@ public:
      * @returns The Revision value.
      *
      */
-    uint8_t GetRevision(void) const { return (HostSwap16(mBuildRevision) & kRevMask) >> kRevOffset; }
+    uint8_t GetRevision(void) const { return (BigEndian::HostSwap16(mBuildRevision) & kRevMask) >> kRevOffset; }
 
     /**
      * Sets the Revision value.
@@ -1674,7 +1539,8 @@ public:
      */
     void SetRevision(uint8_t aRevision)
     {
-        mBuildRevision = HostSwap16((HostSwap16(mBuildRevision) & ~kRevMask) | ((aRevision << kRevOffset) & kRevMask));
+        mBuildRevision = BigEndian::HostSwap16((BigEndian::HostSwap16(mBuildRevision) & ~kRevMask) |
+                                               ((aRevision << kRevOffset) & kRevMask));
     }
 
     /**
@@ -1753,7 +1619,7 @@ public:
      * @returns The source port.
      *
      */
-    uint16_t GetSourcePort(void) const { return HostSwap16(mSourcePort); }
+    uint16_t GetSourcePort(void) const { return BigEndian::HostSwap16(mSourcePort); }
 
     /**
      * Updates the source port.
@@ -1761,7 +1627,7 @@ public:
      * @param[in]   aSourcePort     The source port.
      *
      */
-    void SetSourcePort(uint16_t aSourcePort) { mSourcePort = HostSwap16(aSourcePort); }
+    void SetSourcePort(uint16_t aSourcePort) { mSourcePort = BigEndian::HostSwap16(aSourcePort); }
 
     /**
      * Returns the destination port.
@@ -1769,7 +1635,7 @@ public:
      * @returns The destination port.
      *
      */
-    uint16_t GetDestinationPort(void) const { return HostSwap16(mDestinationPort); }
+    uint16_t GetDestinationPort(void) const { return BigEndian::HostSwap16(mDestinationPort); }
 
     /**
      * Updates the destination port.
@@ -1777,7 +1643,7 @@ public:
      * @param[in]   aDestinationPort    The destination port.
      *
      */
-    void SetDestinationPort(uint16_t aDestinationPort) { mDestinationPort = HostSwap16(aDestinationPort); }
+    void SetDestinationPort(uint16_t aDestinationPort) { mDestinationPort = BigEndian::HostSwap16(aDestinationPort); }
 
 private:
     uint16_t mSourcePort;
@@ -2019,7 +1885,7 @@ public:
      * @returns The Vendor OUI value.
      *
      */
-    uint32_t GetOui(void) const { return ReadUint24(mOui); }
+    uint32_t GetOui(void) const { return BigEndian::ReadUint24(mOui); }
 
     /**
      * Sets the Vendor OUI value.
@@ -2027,7 +1893,7 @@ public:
      * @param[in]  aOui The Vendor OUI value.
      *
      */
-    void SetOui(uint32_t aOui) { return WriteUint24(aOui, mOui); }
+    void SetOui(uint32_t aOui) { return BigEndian::WriteUint24(aOui, mOui); }
 
     /**
      * Returns the Adv Data length.

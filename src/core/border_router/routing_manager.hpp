@@ -53,6 +53,8 @@
 #include "border_router/infra_if.hpp"
 #include "common/array.hpp"
 #include "common/error.hpp"
+#include "common/heap_allocatable.hpp"
+#include "common/heap_array.hpp"
 #include "common/linked_list.hpp"
 #include "common/locator.hpp"
 #include "common/message.hpp"
@@ -85,6 +87,7 @@ public:
     typedef NetworkData::RoutePreference       RoutePreference;     ///< Route preference (high, medium, low).
     typedef otBorderRoutingPrefixTableIterator PrefixTableIterator; ///< Prefix Table Iterator.
     typedef otBorderRoutingPrefixTableEntry    PrefixTableEntry;    ///< Prefix Table Entry.
+    typedef otBorderRoutingRouterEntry         RouterEntry;         ///< Router Entry.
 
     /**
      * This constant specifies the maximum number of route prefixes that may be published by `RoutingManager`
@@ -229,6 +232,39 @@ public:
     void ClearRouteInfoOptionPreference(void);
 
     /**
+     * Gets the current preference used for published routes in Network Data.
+     *
+     * The preference is determined as follows:
+     *
+     * - If explicitly set by user by calling `SetRoutePreference()`, the given preference is used.
+     * - Otherwise, it is determined automatically by `RoutingManager` based on the device's role and link quality.
+     *
+     * @returns The current published route preference.
+     *
+     */
+    RoutePreference GetRoutePreference(void) const { return mRoutePublisher.GetPreference(); }
+
+    /**
+     * Explicitly sets the preference of published routes in Network Data.
+     *
+     * After a call to this method, BR will use the given preference. The preference can be cleared by calling
+     * `ClearRoutePreference`()`.
+     *
+     * @param[in] aPreference   The route preference to use.
+     *
+     */
+    void SetRoutePreference(RoutePreference aPreference) { mRoutePublisher.SetPreference(aPreference); }
+
+    /**
+     * Clears a previously set preference value for published routes in Network Data.
+     *
+     * After a call to this method, BR will determine the preference automatically based on the device's role and
+     * link quality (to the parent when acting as end-device).
+     *
+     */
+    void ClearRoutePreference(void) { mRoutePublisher.ClearPreference(); }
+
+    /**
      * Returns the local generated off-mesh-routable (OMR) prefix.
      *
      * The randomly generated 64-bit prefix will be added to the Thread Network Data if there isn't already an OMR
@@ -341,8 +377,8 @@ public:
      *
      * The favored NAT64 prefix can be discovered from infrastructure link or can be the local NAT64 prefix.
      *
-     * @param[out] aPrefix         A reference to output the favored prefix.
-     * @param[out] aPreference     A reference to output the preference associated with the favored prefix.
+     * @param[out] aPrefix           A reference to output the favored prefix.
+     * @param[out] aRoutePreference  A reference to output the preference associated with the favored prefix.
      *
      * @retval  kErrorInvalidState  The Border Routing Manager is not initialized yet.
      * @retval  kErrorNone          Successfully retrieved the NAT64 prefix.
@@ -429,6 +465,21 @@ public:
     Error GetNextPrefixTableEntry(PrefixTableIterator &aIterator, PrefixTableEntry &aEntry) const
     {
         return mDiscoveredPrefixTable.GetNextEntry(aIterator, aEntry);
+    }
+
+    /**
+     * Iterates over discovered router entries on infrastructure link.
+     *
+     * @param[in,out] aIterator  An iterator.
+     * @param[out]    aEntry     A reference to the entry to populate.
+     *
+     * @retval kErrorNone        Got the next router info, @p aEntry is updated and @p aIterator is advanced.
+     * @retval kErrorNotFound    No more routers.
+     *
+     */
+    Error GetNextRouterEntry(PrefixTableIterator &aIterator, RouterEntry &aEntry) const
+    {
+        return mDiscoveredPrefixTable.GetNextRouter(aIterator, aEntry);
     }
 
 #if OPENTHREAD_CONFIG_SRP_SERVER_ENABLE
@@ -584,17 +635,27 @@ private:
 
         TimeMilli CalculateNextStaleTime(TimeMilli aNow) const;
 
+        void DetermineAndSetFlags(Ip6::Nd::RouterAdvertMessage &aRaMessage) const;
+
         void  InitIterator(PrefixTableIterator &aIterator) const;
         Error GetNextEntry(PrefixTableIterator &aIterator, PrefixTableEntry &aEntry) const;
+        Error GetNextRouter(PrefixTableIterator &aIterator, RouterEntry &aEntry) const;
 
         void HandleEntryTimer(void);
         void HandleRouterTimer(void);
 
     private:
+#if !OPENTHREAD_CONFIG_BORDER_ROUTING_USE_HEAP_ENABLE
         static constexpr uint16_t kMaxRouters = OPENTHREAD_CONFIG_BORDER_ROUTING_MAX_DISCOVERED_ROUTERS;
         static constexpr uint16_t kMaxEntries = OPENTHREAD_CONFIG_BORDER_ROUTING_MAX_DISCOVERED_PREFIXES;
+#endif
 
-        class Entry : public LinkedListEntry<Entry>, public Unequatable<Entry>, private Clearable<Entry>
+        class Entry : public LinkedListEntry<Entry>,
+                      public Unequatable<Entry>,
+#if OPENTHREAD_CONFIG_BORDER_ROUTING_USE_HEAP_ENABLE
+                      public Heap::Allocatable<Entry>,
+#endif
+                      private Clearable<Entry>
         {
             friend class LinkedListEntry<Entry>;
             friend class Clearable<Entry>;
@@ -692,7 +753,11 @@ private:
             } mShared;
         };
 
-        struct Router
+        struct Router : public LinkedListEntry<Router>,
+#if OPENTHREAD_CONFIG_BORDER_ROUTING_USE_HEAP_ENABLE
+                        public Heap::Allocatable<Router>,
+#endif
+                        public Clearable<Router>
         {
             // The timeout (in msec) for router staying in active state
             // before starting the Neighbor Solicitation (NS) probes.
@@ -707,38 +772,54 @@ private:
 
             enum EmptyChecker : uint8_t
             {
-                kContainsNoEntries
+                kContainsNoEntriesOrFlags
             };
 
             bool Matches(const Ip6::Address &aAddress) const { return aAddress == mAddress; }
-            bool Matches(EmptyChecker) const { return mEntries.IsEmpty(); }
+            bool Matches(EmptyChecker aChecker) const;
+            void CopyInfoTo(RouterEntry &aEntry) const;
 
+            Router           *mNext;
             Ip6::Address      mAddress;
             LinkedList<Entry> mEntries;
             TimeMilli         mTimeout;
             uint8_t           mNsProbeCount;
+            bool              mManagedAddressConfigFlag : 1;
+            bool              mOtherConfigFlag : 1;
+            bool              mStubRouterFlag : 1;
         };
 
         class Iterator : public PrefixTableIterator
         {
         public:
+            enum AdvanceMode : uint8_t
+            {
+                kToNextEntry,
+                kToNextRouter,
+            };
+
+            void Init(const LinkedList<Router> &aRouters);
+            void Advance(AdvanceMode aMode);
+
             const Router *GetRouter(void) const { return static_cast<const Router *>(mPtr1); }
-            void          SetRouter(const Router *aRouter) { mPtr1 = aRouter; }
             const Entry  *GetEntry(void) const { return static_cast<const Entry *>(mPtr2); }
-            void          SetEntry(const Entry *aEntry) { mPtr2 = aEntry; }
             TimeMilli     GetInitTime(void) const { return TimeMilli(mData32); }
-            void          SetInitTime(void) { mData32 = TimerMilli::GetNow().GetValue(); }
+
+        private:
+            void SetRouter(const Router *aRouter) { mPtr1 = aRouter; }
+            void SetEntry(const Entry *aEntry) { mPtr2 = aEntry; }
+            void SetInitTime(void) { mData32 = TimerMilli::GetNow().GetValue(); }
         };
 
-        void         ProcessDefaultRoute(const Ip6::Nd::RouterAdvertMessage::Header &aRaHeader, Router &aRouter);
+        void         ProcessRaHeader(const Ip6::Nd::RouterAdvertMessage::Header &aRaHeader, Router &aRouter);
         void         ProcessPrefixInfoOption(const Ip6::Nd::PrefixInfoOption &aPio, Router &aRouter);
         void         ProcessRouteInfoOption(const Ip6::Nd::RouteInfoOption &aRio, Router &aRouter);
+        void         ProcessRaFlagsExtOption(const Ip6::Nd::RaFlagsExtOption &aFlagsOption, Router &aRouter);
         bool         Contains(const Entry::Checker &aChecker) const;
         void         RemovePrefix(const Entry::Matcher &aMatcher);
         void         RemoveOrDeprecateEntriesFromInactiveRouters(void);
-        void         RemoveRoutersWithNoEntries(void);
-        Entry       *AllocateEntry(void) { return mEntryPool.Allocate(); }
-        void         FreeEntry(Entry &aEntry) { mEntryPool.Free(aEntry); }
+        void         RemoveRoutersWithNoEntriesOrFlags(void);
+        void         FreeRouters(LinkedList<Router> &aRouters);
         void         FreeEntries(LinkedList<Entry> &aEntries);
         void         UpdateNetworkDataOnChangeTo(Entry &aEntry);
         const Entry *FindFavoredEntryToPublish(const Ip6::Prefix &aPrefix) const;
@@ -746,16 +827,30 @@ private:
         void         SignalTableChanged(void);
         void         UpdateRouterOnRx(Router &aRouter);
         void         SendNeighborSolicitToRouter(const Router &aRouter);
+#if OPENTHREAD_CONFIG_BORDER_ROUTING_USE_HEAP_ENABLE
+        Router *AllocateRouter(void) { return Router::Allocate(); }
+        Entry  *AllocateEntry(void) { return Entry::Allocate(); }
+        void    FreeRouter(Router &aRouter) { aRouter.Free(); }
+        void    FreeEntry(Entry &aEntry) { aEntry.Free(); }
+#else
+        Router *AllocateRouter(void) { return mRouterPool.Allocate(); }
+        Entry  *AllocateEntry(void) { return mEntryPool.Allocate(); }
+        void    FreeRouter(Router &aRouter) { mRouterPool.Free(aRouter); }
+        void    FreeEntry(Entry &aEntry) { mEntryPool.Free(aEntry); }
+#endif
 
         using SignalTask  = TaskletIn<RoutingManager, &RoutingManager::HandleDiscoveredPrefixTableChanged>;
         using EntryTimer  = TimerMilliIn<RoutingManager, &RoutingManager::HandleDiscoveredPrefixTableEntryTimer>;
         using RouterTimer = TimerMilliIn<RoutingManager, &RoutingManager::HandleDiscoveredPrefixTableRouterTimer>;
 
-        Array<Router, kMaxRouters> mRouters;
-        Pool<Entry, kMaxEntries>   mEntryPool;
-        EntryTimer                 mEntryTimer;
-        RouterTimer                mRouterTimer;
-        SignalTask                 mSignalTask;
+        LinkedList<Router> mRouters;
+        EntryTimer         mEntryTimer;
+        RouterTimer        mRouterTimer;
+        SignalTask         mSignalTask;
+#if !OPENTHREAD_CONFIG_BORDER_ROUTING_USE_HEAP_ENABLE
+        Pool<Entry, kMaxEntries>  mEntryPool;
+        Pool<Router, kMaxRouters> mRouterPool;
+#endif
     };
 
     class OmrPrefixManager;
@@ -866,15 +961,18 @@ private:
             TimeMilli   mExpireTime;
         };
 
-        void GenerateLocalPrefix(void);
-        void PublishAndAdvertise(void);
-        void Deprecate(void);
-        void ResetExpireTime(TimeMilli aNow);
-        void EnterAdvertisingState(void);
-        void AppendCurPrefix(Ip6::Nd::RouterAdvertMessage &aRaMessage);
-        void AppendOldPrefixes(Ip6::Nd::RouterAdvertMessage &aRaMessage);
-        void DeprecateOldPrefix(const Ip6::Prefix &aPrefix, TimeMilli aExpireTime);
-        void SavePrefix(const Ip6::Prefix &aPrefix, TimeMilli aExpireTime);
+        State GetState(void) const { return mState; }
+        void  SetState(State aState);
+        void  GenerateLocalPrefix(void);
+        void  PublishAndAdvertise(void);
+        void  Deprecate(void);
+        void  ResetExpireTime(TimeMilli aNow);
+        void  AppendCurPrefix(Ip6::Nd::RouterAdvertMessage &aRaMessage);
+        void  AppendOldPrefixes(Ip6::Nd::RouterAdvertMessage &aRaMessage);
+        void  DeprecateOldPrefix(const Ip6::Prefix &aPrefix, TimeMilli aExpireTime);
+        void  SavePrefix(const Ip6::Prefix &aPrefix, TimeMilli aExpireTime);
+
+        static const char *StateToString(State aState);
 
         using ExpireTimer = TimerMilliIn<RoutingManager, &RoutingManager::HandleOnLinkPrefixManagerTimer>;
 
@@ -888,7 +986,12 @@ private:
 
     typedef Ip6::Prefix OnMeshPrefix;
 
-    class OnMeshPrefixArray : public Array<OnMeshPrefix, kMaxOnMeshPrefixes>
+    class OnMeshPrefixArray :
+#if OPENTHREAD_CONFIG_BORDER_ROUTING_USE_HEAP_ENABLE
+        public Heap::Array<OnMeshPrefix>
+#else
+        public Array<OnMeshPrefix, kMaxOnMeshPrefixes>
+#endif
     {
     public:
         void Add(const OnMeshPrefix &aPrefix);
@@ -941,6 +1044,8 @@ private:
     };
 #endif // OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE
 
+    void HandleRoutePublisherTimer(void) { mRoutePublisher.HandleTimer(); }
+
     class RoutePublisher : public InstanceLocator // Manages the routes that are published in net data
     {
     public:
@@ -950,15 +1055,20 @@ private:
         void Stop(void) { Unpublish(); }
         void Evaluate(void);
 
+        void UpdateAdvPioFlags(bool aAdvPioFlag);
+
         RoutePreference GetPreference(void) const { return mPreference; }
         void            SetPreference(RoutePreference aPreference);
         void            ClearPreference(void);
 
-        void HandleRoleChanged(void);
+        void HandleNotifierEvents(Events aEvents);
+        void HandleTimer(void);
 
         static const Ip6::Prefix &GetUlaPrefix(void) { return AsCoreType(&kUlaPrefix); }
 
     private:
+        static constexpr uint32_t kDelayBeforePrfUpdateOnLinkQuality3 = TimeMilli::SecToMsec(5 * 60);
+
         static const otIp6Prefix kUlaPrefix;
 
         enum State : uint8_t
@@ -976,9 +1086,13 @@ private:
 
         static const char *StateToString(State aState);
 
+        using DelayTimer = TimerMilliIn<RoutingManager, &RoutingManager::HandleRoutePublisherTimer>;
+
         State           mState;
         RoutePreference mPreference;
         bool            mUserSetPreference;
+        bool            mAdvPioFlag;
+        DelayTimer      mTimer;
     };
 
     struct RaInfo

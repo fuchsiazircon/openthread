@@ -48,8 +48,7 @@ RegisterLogModule("MeshForwarder");
 
 Error MeshForwarder::SendMessage(Message &aMessage)
 {
-    Mle::MleRouter &mle   = Get<Mle::MleRouter>();
-    Error           error = kErrorNone;
+    Error error = kErrorNone;
 
     aMessage.SetOffset(0);
     aMessage.SetDatagramTag(0);
@@ -60,57 +59,48 @@ Error MeshForwarder::SendMessage(Message &aMessage)
     {
     case Message::kTypeIp6:
     {
-        Ip6::Header ip6Header;
+        Ip6::Header         ip6Header;
+        const Ip6::Address &destination = ip6Header.GetDestination();
 
         IgnoreError(aMessage.Read(0, ip6Header));
 
-        if (ip6Header.GetDestination().IsMulticast())
+        if (destination.IsMulticast())
         {
             // For traffic destined to multicast address larger than realm local, generally it uses IP-in-IP
             // encapsulation (RFC2473), with outer destination as ALL_MPL_FORWARDERS. So here if the destination
             // is multicast address larger than realm local, it should be for indirection transmission for the
             // device's sleepy child, thus there should be no direct transmission.
-            if (!ip6Header.GetDestination().IsMulticastLargerThanRealmLocal())
+            if (!destination.IsMulticastLargerThanRealmLocal())
             {
-                // schedule direct transmission
                 aMessage.SetDirectTransmission();
             }
 
             if (aMessage.GetSubType() != Message::kSubTypeMplRetransmission)
             {
-                if (ip6Header.GetDestination() == mle.GetLinkLocalAllThreadNodesAddress() ||
-                    ip6Header.GetDestination() == mle.GetRealmLocalAllThreadNodesAddress())
+                // Check if we need to forward the multicast message
+                // to any sleepy child. This is skipped for MPL retx
+                // (only the first MPL transmission is forwarded to
+                // sleepy children).
+
+                bool destinedForAll = ((destination == Get<Mle::Mle>().GetLinkLocalAllThreadNodesAddress()) ||
+                                       (destination == Get<Mle::Mle>().GetRealmLocalAllThreadNodesAddress()));
+
+                for (Child &child : Get<ChildTable>().Iterate(Child::kInStateValidOrRestoring))
                 {
-                    // destined for all sleepy children
-                    for (Child &child : Get<ChildTable>().Iterate(Child::kInStateValidOrRestoring))
+                    if (!child.IsRxOnWhenIdle() && (destinedForAll || child.HasIp6Address(destination)))
                     {
-                        if (!child.IsRxOnWhenIdle())
-                        {
-                            mIndirectSender.AddMessageForSleepyChild(aMessage, child);
-                        }
-                    }
-                }
-                else
-                {
-                    // destined for some sleepy children which subscribed the multicast address.
-                    for (Child &child : Get<ChildTable>().Iterate(Child::kInStateValidOrRestoring))
-                    {
-                        if (!child.IsRxOnWhenIdle() && child.HasIp6Address(ip6Header.GetDestination()))
-                        {
-                            mIndirectSender.AddMessageForSleepyChild(aMessage, child);
-                        }
+                        mIndirectSender.AddMessageForSleepyChild(aMessage, child);
                     }
                 }
             }
         }
         else // Destination is unicast
         {
-            Neighbor *neighbor = Get<NeighborTable>().FindNeighbor(ip6Header.GetDestination());
+            Neighbor *neighbor = Get<NeighborTable>().FindNeighbor(destination);
 
             if ((neighbor != nullptr) && !neighbor->IsRxOnWhenIdle() && !aMessage.IsDirectTransmission() &&
                 Get<ChildTable>().Contains(*neighbor))
             {
-                // Destined for a sleepy child
                 mIndirectSender.AddMessageForSleepyChild(aMessage, *static_cast<Child *>(neighbor));
             }
             else
@@ -135,12 +125,21 @@ Error MeshForwarder::SendMessage(Message &aMessage)
         break;
     }
 
+    // Ensure that the message is marked for direct tx and/or for indirect tx
+    // to a sleepy child. Otherwise, remove the message.
+
+    if (RemoveMessageIfNoPendingTx(aMessage))
+    {
+        ExitNow();
+    }
+
 #if (OPENTHREAD_CONFIG_MAX_FRAMES_IN_DIRECT_TX_QUEUE > 0)
     ApplyDirectTxQueueLimit(aMessage);
 #endif
 
     mScheduleTransmissionTask.Post();
 
+exit:
     return error;
 }
 
@@ -184,8 +183,10 @@ void MeshForwarder::HandleResolved(const Ip6::Address &aEid, Error aError)
             IgnoreError(message.Read(Ip6::Header::kHopLimitFieldOffset, hopLimit));
             hopLimit++;
             message.Write(Ip6::Header::kHopLimitFieldOffset, hopLimit);
+            message.SetLoopbackToHostAllowed(true);
+            message.SetOrigin(Message::kOriginHostTrusted);
 
-            IgnoreError(Get<Ip6::Ip6>().HandleDatagram(message, Ip6::Ip6::kFromHostAllowLoopBack));
+            IgnoreError(Get<Ip6::Ip6>().HandleDatagram(message));
             continue;
         }
 #endif
@@ -349,8 +350,7 @@ void MeshForwarder::SendMesh(Message &aMessage, Mac::TxFrame &aFrame)
 {
     Mac::PanIds panIds;
 
-    panIds.mSource      = Get<Mac::Mac>().GetPanId();
-    panIds.mDestination = Get<Mac::Mac>().GetPanId();
+    panIds.SetBothSourceDestination(Get<Mac::Mac>().GetPanId());
 
     PrepareMacHeaders(aFrame, Mac::Frame::kTypeData, mMacAddrs, panIds, Mac::Frame::kSecurityEncMic32,
                       Mac::Frame::kKeyIdMode1, &aMessage);
@@ -498,7 +498,7 @@ exit:
     return (bestDest != Mac::kShortAddrInvalid) ? kErrorNone : kErrorNoRoute;
 }
 
-Error MeshForwarder::UpdateIp6RouteFtd(Ip6::Header &ip6Header, Message &aMessage)
+Error MeshForwarder::UpdateIp6RouteFtd(const Ip6::Header &aIp6Header, Message &aMessage)
 {
     Mle::MleRouter &mle   = Get<Mle::MleRouter>();
     Error           error = kErrorNone;
@@ -508,15 +508,15 @@ Error MeshForwarder::UpdateIp6RouteFtd(Ip6::Header &ip6Header, Message &aMessage
     {
         mMeshDest = aMessage.GetMeshDest();
     }
-    else if (mle.IsRoutingLocator(ip6Header.GetDestination()))
+    else if (mle.IsRoutingLocator(aIp6Header.GetDestination()))
     {
-        uint16_t rloc16 = ip6Header.GetDestination().GetIid().GetLocator();
+        uint16_t rloc16 = aIp6Header.GetDestination().GetIid().GetLocator();
         VerifyOrExit(mle.IsRouterIdValid(Mle::RouterIdFromRloc16(rloc16)), error = kErrorDrop);
         mMeshDest = rloc16;
     }
-    else if (mle.IsAnycastLocator(ip6Header.GetDestination()))
+    else if (mle.IsAnycastLocator(aIp6Header.GetDestination()))
     {
-        uint16_t aloc16 = ip6Header.GetDestination().GetIid().GetLocator();
+        uint16_t aloc16 = aIp6Header.GetDestination().GetIid().GetLocator();
 
         if (aloc16 == Mle::kAloc16Leader)
         {
@@ -555,25 +555,25 @@ Error MeshForwarder::UpdateIp6RouteFtd(Ip6::Header &ip6Header, Message &aMessage
             ExitNow(error = kErrorDrop);
         }
     }
-    else if ((neighbor = Get<NeighborTable>().FindNeighbor(ip6Header.GetDestination())) != nullptr)
+    else if ((neighbor = Get<NeighborTable>().FindNeighbor(aIp6Header.GetDestination())) != nullptr)
     {
         mMeshDest = neighbor->GetRloc16();
     }
-    else if (Get<NetworkData::Leader>().IsOnMesh(ip6Header.GetDestination()))
+    else if (Get<NetworkData::Leader>().IsOnMesh(aIp6Header.GetDestination()))
     {
-        SuccessOrExit(error = Get<AddressResolver>().Resolve(ip6Header.GetDestination(), mMeshDest));
+        SuccessOrExit(error = Get<AddressResolver>().Resolve(aIp6Header.GetDestination(), mMeshDest));
     }
     else
     {
         IgnoreError(
-            Get<NetworkData::Leader>().RouteLookup(ip6Header.GetSource(), ip6Header.GetDestination(), mMeshDest));
+            Get<NetworkData::Leader>().RouteLookup(aIp6Header.GetSource(), aIp6Header.GetDestination(), mMeshDest));
     }
 
     VerifyOrExit(mMeshDest != Mac::kShortAddrInvalid, error = kErrorDrop);
 
     mMeshSource = Get<Mac::Mac>().GetShortAddress();
 
-    SuccessOrExit(error = mle.CheckReachability(mMeshDest, ip6Header));
+    SuccessOrExit(error = mle.CheckReachability(mMeshDest, aIp6Header));
     aMessage.SetMeshDest(mMeshDest);
     mMacAddrs.mDestination.SetShort(mle.GetNextHop(mMeshDest));
 

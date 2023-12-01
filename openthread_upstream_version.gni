@@ -1,3 +1,3 @@
 # This file is added to support soft-transition in Fuchsia.
 
-openthread_upstream_version = "11a38a63deb6828345097036b68775ce77506886"
+openthread_upstream_version = "2fe077037dc5e290f92e0a239a8b50eefff23c5c"

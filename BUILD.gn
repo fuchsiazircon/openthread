@@ -53,7 +53,7 @@ config("openthread_config") {
   ]
 }
 
-# TODO(fxbug.dev/78118): Need to explore splitting with templates
+# TODO(fxbug.dev/42158209): Need to explore splitting with templates
 config("openthread_config_legacy_extensions") {
   cflags = [
     "-Wno-ambiguous-reversed-operator",

@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ee77c569_809214b6",
+        "filename": "include/openthread-config-fuchsia.h",
+        "patchSetId": 1
+      },
+      "lineNbr": 254,
+      "author": {
+        "id": 45612
+      },
+      "writtenOn": "2024-02-21T23:23:24Z",
+      "side": 1,
+      "message": "Isn\u0027t this a platform define? Shouldn\u0027t it go somewhere in `src/connectivity/openthread/third_party/openthread`?",
+      "revId": "783b18759f6c67beefe73e8a13bb68edcf08c0ee",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

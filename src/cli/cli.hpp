@@ -65,11 +65,14 @@
 #include "cli/cli_dns.hpp"
 #include "cli/cli_history.hpp"
 #include "cli/cli_joiner.hpp"
+#include "cli/cli_link_metrics.hpp"
 #include "cli/cli_mac_filter.hpp"
 #include "cli/cli_network_data.hpp"
 #include "cli/cli_output.hpp"
+#include "cli/cli_ping.hpp"
 #include "cli/cli_srp_client.hpp"
 #include "cli/cli_srp_server.hpp"
+#include "cli/cli_tcat.hpp"
 #include "cli/cli_tcp.hpp"
 #include "cli/cli_udp.hpp"
 #if OPENTHREAD_CONFIG_COAP_API_ENABLE
@@ -82,8 +85,8 @@
 #include "common/array.hpp"
 #include "common/code_utils.hpp"
 #include "common/debug.hpp"
-#include "common/instance.hpp"
 #include "common/type_traits.hpp"
+#include "instance/instance.hpp"
 
 namespace ot {
 
@@ -113,7 +116,9 @@ class Interpreter : public OutputImplementer, public Output
     friend class Commissioner;
     friend class Dns;
     friend class Joiner;
+    friend class LinkMetrics;
     friend class NetworkData;
+    friend class PingSender;
     friend class SrpClient;
     friend class SrpServer;
 #endif
@@ -272,14 +277,10 @@ protected:
     static Interpreter *sInterpreter;
 
 private:
-    enum
-    {
-        kIndentSize            = 4,
-        kMaxArgs               = 32,
-        kMaxAutoAddresses      = 8,
-        kMaxLineLength         = OPENTHREAD_CONFIG_CLI_MAX_LINE_LENGTH,
-        kMaxUserCommandEntries = OPENTHREAD_CONFIG_CLI_MAX_USER_CMD_ENTRIES,
-    };
+    static constexpr uint8_t  kIndentSize            = 4;
+    static constexpr uint16_t kMaxArgs               = 32;
+    static constexpr uint16_t kMaxLineLength         = OPENTHREAD_CONFIG_CLI_MAX_LINE_LENGTH;
+    static constexpr uint16_t kMaxUserCommandEntries = OPENTHREAD_CONFIG_CLI_MAX_USER_CMD_ENTRIES;
 
     static constexpr uint32_t kNetworkDiagnosticTimeoutMsecs = 5000;
     static constexpr uint32_t kLocateTimeoutMsecs            = 2500;
@@ -379,9 +380,6 @@ private:
     void OutputPrompt(void);
     void OutputResult(otError aError);
 
-#if OPENTHREAD_CONFIG_PING_SENDER_ENABLE
-    otError ParsePingInterval(const Arg &aArg, uint32_t &aInterval);
-#endif
     static otError ParseJoinerDiscerner(Arg &aArg, otJoinerDiscerner &aDiscerner);
 #if OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE
     static otError ParsePrefix(Arg aArgs[], otBorderRouterConfig &aConfig);
@@ -411,12 +409,6 @@ private:
 
 #if OPENTHREAD_FTD
     void OutputEidCacheEntry(const otCacheEntryInfo &aEntry);
-#endif
-#if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE
-    otError ProcessLinkMetricsQuery(Arg aArgs[]);
-    otError ProcessLinkMetricsMgmt(Arg aArgs[]);
-    otError ProcessLinkMetricsProbe(Arg aArgs[]);
-    otError ParseLinkMetricsFlags(otLinkMetrics &aLinkMetrics, const Arg &aFlags);
 #endif
 #if OPENTHREAD_CONFIG_TMF_ANYCAST_LOCATOR_ENABLE
     static void HandleLocateResult(void               *aContext,
@@ -461,10 +453,6 @@ private:
     void OutputMultiRadioInfo(const otMultiRadioNeighborInfo &aMultiRadioInfo);
 #endif
 
-#if OPENTHREAD_CONFIG_PING_SENDER_ENABLE
-    static void HandlePingReply(const otPingSenderReply *aReply, void *aContext);
-    static void HandlePingStatistics(const otPingSenderStatistics *aStatistics, void *aContext);
-#endif
     static void HandleActiveScanResult(otActiveScanResult *aResult, void *aContext);
     static void HandleEnergyScanResult(otEnergyScanResult *aResult, void *aContext);
     static void HandleLinkPcapReceive(const otRadioFrame *aFrame, bool aIsTx, void *aContext);
@@ -486,6 +474,9 @@ private:
     void OutputChildTableEntry(uint8_t aIndentSize, const otNetworkDiagChildEntry &aChildEntry);
 #endif
 
+#if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
+    void OutputTrelCounters(const otTrelCounters &aCounters);
+#endif
 #if OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE
     void OutputNat64Counters(const otNat64Counters &aCounters);
 #endif
@@ -497,45 +488,12 @@ private:
     static void HandleSntpResponse(void *aContext, uint64_t aTime, otError aResult);
 #endif
 
-#if OPENTHREAD_CONFIG_PING_SENDER_ENABLE
-    void HandlePingReply(const otPingSenderReply *aReply);
-    void HandlePingStatistics(const otPingSenderStatistics *aStatistics);
-#endif
     void HandleActiveScanResult(otActiveScanResult *aResult);
     void HandleEnergyScanResult(otEnergyScanResult *aResult);
     void HandleLinkPcapReceive(const otRadioFrame *aFrame, bool aIsTx);
 #if OPENTHREAD_CONFIG_SNTP_CLIENT_ENABLE
     void HandleSntpResponse(uint64_t aTime, otError aResult);
 #endif
-#if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE
-    void PrintLinkMetricsValue(const otLinkMetricsValues *aMetricsValues);
-
-    static void HandleLinkMetricsReport(const otIp6Address        *aAddress,
-                                        const otLinkMetricsValues *aMetricsValues,
-                                        otLinkMetricsStatus        aStatus,
-                                        void                      *aContext);
-
-    void HandleLinkMetricsReport(const otIp6Address        *aAddress,
-                                 const otLinkMetricsValues *aMetricsValues,
-                                 otLinkMetricsStatus        aStatus);
-
-    static void HandleLinkMetricsMgmtResponse(const otIp6Address *aAddress,
-                                              otLinkMetricsStatus aStatus,
-                                              void               *aContext);
-
-    void HandleLinkMetricsMgmtResponse(const otIp6Address *aAddress, otLinkMetricsStatus aStatus);
-
-    static void HandleLinkMetricsEnhAckProbingIe(otShortAddress             aShortAddress,
-                                                 const otExtAddress        *aExtAddress,
-                                                 const otLinkMetricsValues *aMetricsValues,
-                                                 void                      *aContext);
-
-    void HandleLinkMetricsEnhAckProbingIe(otShortAddress             aShortAddress,
-                                          const otExtAddress        *aExtAddress,
-                                          const otLinkMetricsValues *aMetricsValues);
-
-    const char *LinkMetricsStatusToStr(otLinkMetricsStatus aStatus);
-#endif // OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE
 
     static void HandleDetachGracefullyResult(void *aContext);
     void        HandleDetachGracefullyResult(void);
@@ -565,6 +523,7 @@ private:
 
     UserCommandsEntry mUserCommands[kMaxUserCommandEntries];
     bool              mCommandIsPending;
+    bool              mInternalDebugCommand;
 
     TimerMilliContext mTimer;
 
@@ -624,17 +583,19 @@ private:
 #if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
     History mHistory;
 #endif
+#if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE
+    LinkMetrics mLinkMetrics;
+#endif
+#if OPENTHREAD_CONFIG_BLE_TCAT_ENABLE && OPENTHREAD_CONFIG_CLI_BLE_SECURE_ENABLE
+    Tcat mTcat;
+#endif
+#if OPENTHREAD_CONFIG_PING_SENDER_ENABLE
+    PingSender mPing;
+#endif
 #endif // OPENTHREAD_FTD || OPENTHREAD_MTD
 
-#if OPENTHREAD_CONFIG_PING_SENDER_ENABLE
-    bool mPingIsAsync : 1;
-#endif
 #if OPENTHREAD_CONFIG_TMF_ANYCAST_LOCATOR_ENABLE
     bool mLocateInProgress : 1;
-#endif
-
-#if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE
-    bool mLinkMetricsQueryInProgress : 1;
 #endif
 };
 

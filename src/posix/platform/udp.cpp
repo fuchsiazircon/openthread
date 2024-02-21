@@ -323,12 +323,18 @@ otError otPlatUdpBindToNetif(otUdpSocket *aUdpSocket, otNetifIdentifier aNetifId
     case OT_NETIF_BACKBONE:
     {
 #if OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
-#if __linux__
-        VerifyOrExit(setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, gBackboneNetifName, strlen(gBackboneNetifName)) == 0,
+        if (otSysGetInfraNetifName() == nullptr || otSysGetInfraNetifName()[0] == '\0')
+        {
+            otLogWarnPlat("No backbone interface given, %s fails.", __func__);
+            ExitNow(error = OT_ERROR_INVALID_ARGS);
+        }
+#ifdef __linux__
+        VerifyOrExit(setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, otSysGetInfraNetifName(),
+                                strlen(otSysGetInfraNetifName())) == 0,
                      error = OT_ERROR_FAILED);
 #else  // __NetBSD__ || __FreeBSD__ || __APPLE__
-        VerifyOrExit(setsockopt(fd, IPPROTO_IPV6, IPV6_BOUND_IF, &gBackboneNetifIndex, sizeof(gBackboneNetifIndex)) ==
-                         0,
+        uint32_t backboneNetifIndex = otSysGetInfraNetifIndex();
+        VerifyOrExit(setsockopt(fd, IPPROTO_IPV6, IPV6_BOUND_IF, &backboneNetifIndex, sizeof(backboneNetifIndex)) == 0,
                      error = OT_ERROR_FAILED);
 #endif // __linux__
 #else
@@ -473,7 +479,7 @@ otError otPlatUdpJoinMulticastGroup(otUdpSocket        *aUdpSocket,
         break;
     case OT_NETIF_BACKBONE:
 #if OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
-        mreq.ipv6mr_interface = gBackboneNetifIndex;
+        mreq.ipv6mr_interface = otSysGetInfraNetifIndex();
 #else
         ExitNow(error = OT_ERROR_NOT_IMPLEMENTED);
 #endif
@@ -513,7 +519,7 @@ otError otPlatUdpLeaveMulticastGroup(otUdpSocket        *aUdpSocket,
         break;
     case OT_NETIF_BACKBONE:
 #if OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
-        mreq.ipv6mr_interface = gBackboneNetifIndex;
+        mreq.ipv6mr_interface = otSysGetInfraNetifIndex();
 #else
         ExitNow(error = OT_ERROR_NOT_IMPLEMENTED);
 #endif

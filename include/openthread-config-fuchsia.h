@@ -85,7 +85,7 @@
 #define OPENTHREAD_CONFIG_CHANNEL_MONITOR_ENABLE 1
 
 /* Define to 1 to enable dtls support. */
-#define OPENTHREAD_CONFIG_DTLS_ENABLE 1
+#define OPENTHREAD_CONFIG_SECURE_TRANSPORT_ENABLE 1
 
 /* Define to 1 if you want to use jam detection feature */
 #define OPENTHREAD_CONFIG_JAM_DETECTION_ENABLE 1
@@ -244,4 +244,12 @@
  *
  */
 #define OPENTHREAD_CONFIG_BORDER_ROUTING_USE_HEAP_ENABLE 0
+
+/**
+ * @def OPENTHREAD_POSIX_CONFIG_SPINEL_VENDOR_INTERFACE_ENABLE
+ *
+ * Define to 1 for the fuchsia implementation of the Vendor Interface.
+ *
+ */
+#define OPENTHREAD_POSIX_CONFIG_SPINEL_VENDOR_INTERFACE_ENABLE 1
 #endif // THIRD_PARTY_OPENTHREAD_INCLUDE_OPENTHREAD_CONFIG_FUCHSIA_H_

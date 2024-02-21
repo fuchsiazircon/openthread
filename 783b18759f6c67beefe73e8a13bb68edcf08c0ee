@@ -16,6 +16,24 @@
       "message": "Isn\u0027t this a platform define? Shouldn\u0027t it go somewhere in `src/connectivity/openthread/third_party/openthread`?",
       "revId": "783b18759f6c67beefe73e8a13bb68edcf08c0ee",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "1cee1ec3_5b86c994",
+        "filename": "include/openthread-config-fuchsia.h",
+        "patchSetId": 1
+      },
+      "lineNbr": 254,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2024-02-21T23:32:00Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "ee77c569_809214b6",
+      "revId": "783b18759f6c67beefe73e8a13bb68edcf08c0ee",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

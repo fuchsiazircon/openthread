@@ -74,6 +74,10 @@ if (openthread_enable_core_config_args) {
       defines += [ "OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE=1" ]
     }
 
+    if (openthread_config_ble_tcat_enable) {
+      defines += [ "OPENTHREAD_CONFIG_BLE_TCAT_ENABLE=1" ]
+    }
+
     if (openthread_config_border_agent_enable) {
       defines += [ "OPENTHREAD_CONFIG_BORDER_AGENT_ENABLE=1" ]
     }
@@ -302,6 +306,7 @@ config("core_config") {
 openthread_core_files = [
   "api/backbone_router_api.cpp",
   "api/backbone_router_ftd_api.cpp",
+  "api/ble_secure_api.cpp",
   "api/border_agent_api.cpp",
   "api/border_router_api.cpp",
   "api/border_routing_api.cpp",
@@ -397,7 +402,6 @@ openthread_core_files = [
   "common/equatable.hpp",
   "common/error.cpp",
   "common/error.hpp",
-  "common/extension.hpp",
   "common/frame_builder.cpp",
   "common/frame_builder.hpp",
   "common/frame_data.cpp",
@@ -410,8 +414,6 @@ openthread_core_files = [
   "common/heap_data.hpp",
   "common/heap_string.cpp",
   "common/heap_string.hpp",
-  "common/instance.cpp",
-  "common/instance.hpp",
   "common/iterator_utils.hpp",
   "common/linked_list.hpp",
   "common/locator.hpp",
@@ -475,6 +477,9 @@ openthread_core_files = [
   "crypto/storage.hpp",
   "diags/factory_diags.cpp",
   "diags/factory_diags.hpp",
+  "instance/extension.hpp",
+  "instance/instance.cpp",
+  "instance/instance.hpp",
   "mac/channel_mask.cpp",
   "mac/channel_mask.hpp",
   "mac/data_poll_handler.cpp",
@@ -511,8 +516,6 @@ openthread_core_files = [
   "meshcop/dataset_manager_ftd.cpp",
   "meshcop/dataset_updater.cpp",
   "meshcop/dataset_updater.hpp",
-  "meshcop/dtls.cpp",
-  "meshcop/dtls.hpp",
   "meshcop/energy_scan_client.cpp",
   "meshcop/energy_scan_client.hpp",
   "meshcop/extended_panid.cpp",
@@ -531,6 +534,10 @@ openthread_core_files = [
   "meshcop/network_name.hpp",
   "meshcop/panid_query_client.cpp",
   "meshcop/panid_query_client.hpp",
+  "meshcop/secure_transport.cpp",
+  "meshcop/secure_transport.hpp",
+  "meshcop/tcat_agent.cpp",
+  "meshcop/tcat_agent.hpp",
   "meshcop/timestamp.cpp",
   "meshcop/timestamp.hpp",
   "net/checksum.cpp",
@@ -547,6 +554,8 @@ openthread_core_files = [
   "net/dns_platform.cpp",
   "net/dns_types.cpp",
   "net/dns_types.hpp",
+  "net/dnssd.cpp",
+  "net/dnssd.hpp",
   "net/dnssd_server.cpp",
   "net/dnssd_server.hpp",
   "net/icmp6.cpp",
@@ -576,6 +585,8 @@ openthread_core_files = [
   "net/sntp_client.hpp",
   "net/socket.cpp",
   "net/socket.hpp",
+  "net/srp_advertising_proxy.cpp",
+  "net/srp_advertising_proxy.hpp",
   "net/srp_client.cpp",
   "net/srp_client.hpp",
   "net/srp_server.cpp",
@@ -586,6 +597,8 @@ openthread_core_files = [
   "net/tcp6_ext.hpp",
   "net/udp6.cpp",
   "net/udp6.hpp",
+  "radio/ble_secure.cpp",
+  "radio/ble_secure.hpp",
   "radio/max_power_table.hpp",
   "radio/radio.cpp",
   "radio/radio.hpp",
@@ -658,7 +671,6 @@ openthread_core_files = [
   "thread/network_data_leader.cpp",
   "thread/network_data_leader.hpp",
   "thread/network_data_leader_ftd.cpp",
-  "thread/network_data_leader_ftd.hpp",
   "thread/network_data_local.cpp",
   "thread/network_data_local.hpp",
   "thread/network_data_notifier.cpp",
@@ -738,7 +750,6 @@ openthread_radio_sources = [
   "common/error.hpp",
   "common/frame_builder.cpp",
   "common/frame_builder.hpp",
-  "common/instance.cpp",
   "common/log.cpp",
   "common/random.cpp",
   "common/string.cpp",
@@ -750,6 +761,7 @@ openthread_radio_sources = [
   "crypto/crypto_platform.cpp",
   "crypto/storage.cpp",
   "diags/factory_diags.cpp",
+  "instance/instance.cpp",
   "mac/link_raw.cpp",
   "mac/mac_frame.cpp",
   "mac/mac_types.cpp",
@@ -791,7 +803,6 @@ source_set("libopenthread_core_config") {
     "config/dns_client.h",
     "config/dns_dso.h",
     "config/dnssd_server.h",
-    "config/dtls.h",
     "config/history_tracker.h",
     "config/ip6.h",
     "config/joiner.h",
@@ -813,11 +824,13 @@ source_set("libopenthread_core_config") {
     "config/platform.h",
     "config/power_calibration.h",
     "config/radio_link.h",
+    "config/secure_transport.h",
     "config/sntp_client.h",
     "config/srp_client.h",
     "config/srp_server.h",
     "config/time_sync.h",
     "config/tmf.h",
+    "config/trel.h",
     "openthread-core-config.h",
   ]
   public_configs = [

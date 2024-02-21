@@ -85,7 +85,7 @@
 #define OPENTHREAD_CONFIG_CHANNEL_MONITOR_ENABLE 1
 
 /* Define to 1 to enable dtls support. */
-#define OPENTHREAD_CONFIG_DTLS_ENABLE 1
+#define OPENTHREAD_CONFIG_SECURE_TRANSPORT_ENABLE 1
 
 /* Define to 1 if you want to use jam detection feature */
 #define OPENTHREAD_CONFIG_JAM_DETECTION_ENABLE 1

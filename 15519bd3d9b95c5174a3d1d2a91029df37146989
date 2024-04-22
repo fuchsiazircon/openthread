@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "eff4d5b5_17375ce4",
+        "filename": "src/core/common/new.hpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 43,
+      "author": {
+        "id": 5116
+      },
+      "writtenOn": "2024-04-22T23:22:37Z",
+      "side": 1,
+      "message": "was this predicate supposed to be based on the new #def you added to the config-fuchsia file?  (`OPENTHREAD_CONFIG_HEAP_EXTERNAL_ENABLE`)",
+      "range": {
+        "startLine": 43,
+        "startChar": 1,
+        "endLine": 43,
+        "endChar": 19
+      },
+      "revId": "15519bd3d9b95c5174a3d1d2a91029df37146989",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

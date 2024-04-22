@@ -40,6 +40,10 @@
 
 #include <openthread/platform/toolchain.h>
 
+#ifndef __Fuchsia__
 inline void *operator new(size_t, void *p) throw() { return p; }
+#else
+#include <new>
+#endif
 
 #endif // OT_CORE_COMMON_NEW_HPP_

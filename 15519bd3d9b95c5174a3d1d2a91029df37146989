@@ -39,6 +39,30 @@
       },
       "revId": "15519bd3d9b95c5174a3d1d2a91029df37146989",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "30c2ab7d_5d9e8cb3",
+        "filename": "src/core/common/new.hpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 43,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2024-04-22T23:27:25Z",
+      "side": 1,
+      "message": "I think for all the fuchsia platform we don\u0027t want this `new` to be defined. This flag is populate from fuchsia side instead of OpenThread so it won\u0027t be changed from OpenThread upstream in the future (we need to update OpenThread few times a year for smartdisplays), thus it is a bit easier to maintain. Does that makes sense to you?",
+      "parentUuid": "eff4d5b5_17375ce4",
+      "range": {
+        "startLine": 43,
+        "startChar": 1,
+        "endLine": 43,
+        "endChar": 19
+      },
+      "revId": "15519bd3d9b95c5174a3d1d2a91029df37146989",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

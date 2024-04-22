@@ -3,6 +3,23 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "7cff0da3_b69c9409",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 2
+      },
+      "lineNbr": 7,
+      "author": {
+        "id": 5030
+      },
+      "writtenOn": "2024-04-22T23:25:55Z",
+      "side": 1,
+      "message": "Is there a bug or doc describing what the \"platform heap\" feature means in OpenThread and what enabling it means for our use cases?",
+      "revId": "15519bd3d9b95c5174a3d1d2a91029df37146989",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "eff4d5b5_17375ce4",
         "filename": "src/core/common/new.hpp",
         "patchSetId": 2

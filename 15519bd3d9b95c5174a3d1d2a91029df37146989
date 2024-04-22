@@ -81,6 +81,30 @@
       },
       "revId": "15519bd3d9b95c5174a3d1d2a91029df37146989",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "0312bc3c_2a8a4968",
+        "filename": "src/core/common/new.hpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 43,
+      "author": {
+        "id": 5030
+      },
+      "writtenOn": "2024-04-22T23:58:11Z",
+      "side": 1,
+      "message": "Can we work with upstream to make the code compatible with our environment so we don\u0027t need to patch it? AFAICT this file isn\u0027t legal for anyone using C++11 or newer",
+      "parentUuid": "30c2ab7d_5d9e8cb3",
+      "range": {
+        "startLine": 43,
+        "startChar": 1,
+        "endLine": 43,
+        "endChar": 19
+      },
+      "revId": "15519bd3d9b95c5174a3d1d2a91029df37146989",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

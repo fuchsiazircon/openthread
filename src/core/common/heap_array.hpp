@@ -43,7 +43,7 @@
 #include "common/code_utils.hpp"
 #include "common/error.hpp"
 #include "common/heap.hpp"
-//#include "common/new.hpp"
+#include "common/new.hpp"
 
 namespace ot {
 namespace Heap {

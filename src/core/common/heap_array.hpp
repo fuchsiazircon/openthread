@@ -43,7 +43,7 @@
 #include "common/code_utils.hpp"
 #include "common/error.hpp"
 #include "common/heap.hpp"
-//#include "common/new.hpp"
+#include "common/new.hpp"
 
 namespace ot {
 namespace Heap {
@@ -537,6 +537,10 @@ private:
     exit:
         return error;
     }
+
+#ifdef __Fuchsia__
+    inline void *operator new(size_t, void *p) throw() { return p; }
+#endif
 
     Type     *mArray;
     IndexType mLength;

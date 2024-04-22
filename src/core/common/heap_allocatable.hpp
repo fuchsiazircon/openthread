@@ -129,6 +129,10 @@ public:
 
 protected:
     Allocatable(void) = default;
+
+#ifdef __Fuchsia__
+    inline void *operator new(size_t, void *p) throw() { return p; }
+#endif
 };
 
 } // namespace Heap

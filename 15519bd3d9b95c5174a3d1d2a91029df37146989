@@ -105,6 +105,30 @@
       },
       "revId": "15519bd3d9b95c5174a3d1d2a91029df37146989",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "ecc7942b_6701692a",
+        "filename": "src/core/common/new.hpp",
+        "patchSetId": 2
+      },
+      "lineNbr": 43,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2024-04-23T02:05:02Z",
+      "side": 1,
+      "message": "I am ok with this. Will use the same bug to track the effort and will defer the effort to another CL as the change in upstream may take time to land.",
+      "parentUuid": "0312bc3c_2a8a4968",
+      "range": {
+        "startLine": 43,
+        "startChar": 1,
+        "endLine": 43,
+        "endChar": 19
+      },
+      "revId": "15519bd3d9b95c5174a3d1d2a91029df37146989",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

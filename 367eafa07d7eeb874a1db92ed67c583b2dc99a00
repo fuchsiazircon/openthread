@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "aa8cc91d_29d315d5",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 47189
+      },
+      "writtenOn": "2024-04-23T02:27:00Z",
+      "side": 1,
+      "message": "LGTM for now. +1 to James\u0027 suggestion on working with upstream to make it compatible with newer c++ versions and avoid patching this explicitly.",
+      "revId": "367eafa07d7eeb874a1db92ed67c583b2dc99a00",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

@@ -87,6 +87,7 @@ source_set("openthread") {
     "link_metrics.h",
     "link_raw.h",
     "logging.h",
+    "mdns.h",
     "mesh_diag.h",
     "message.h",
     "multi_radio.h",
@@ -111,6 +112,7 @@ source_set("openthread") {
     "platform/flash.h",
     "platform/infra_if.h",
     "platform/logging.h",
+    "platform/mdns_socket.h",
     "platform/memory.h",
     "platform/messagepool.h",
     "platform/misc.h",
@@ -139,6 +141,7 @@ source_set("openthread") {
     "thread_ftd.h",
     "trel.h",
     "udp.h",
+    "verhoeff_checksum.h",
   ]
 
   public_deps = [ ":openthread_config" ]

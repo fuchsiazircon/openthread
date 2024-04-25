@@ -1,3 +1,4 @@
+<<<<<<< HEAD   (4e5df1 [openthread] Re-enable platform heap feature)
 /*
  *  Copyright (c) 2021, The OpenThread Authors.
  *  All rights reserved.
@@ -435,3 +436,5 @@ void Output::OutputTableSeparator(uint8_t aNumColumns, const uint8_t aWidths[])
 
 } // namespace Cli
 } // namespace ot
+=======
+>>>>>>> BRANCH (93f311 [link-metrics] add cli command to show link metrics manager )

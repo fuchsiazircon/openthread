@@ -723,6 +723,27 @@ target_link_libraries(ot-test-macros
 
 add_test(NAME ot-test-macros COMMAND ot-test-macros)
 
+add_executable(ot-test-mdns
+    test_mdns.cpp
+)
+
+target_include_directories(ot-test-mdns
+    PRIVATE
+        ${COMMON_INCLUDES}
+)
+
+target_compile_options(ot-test-mdns
+    PRIVATE
+        ${COMMON_COMPILE_OPTIONS}
+)
+
+target_link_libraries(ot-test-mdns
+    PRIVATE
+        ${COMMON_LIBS}
+)
+
+add_test(NAME ot-test-mdns COMMAND ot-test-mdns)
+
 add_executable(ot-test-message
     test_message.cpp
 )
@@ -1179,6 +1200,27 @@ target_link_libraries(ot-test-string
 )
 
 add_test(NAME ot-test-string COMMAND ot-test-string)
+
+add_executable(ot-test-tcat
+    test_tcat.cpp
+)
+
+target_include_directories(ot-test-tcat
+    PRIVATE
+        ${COMMON_INCLUDES}
+)
+
+target_compile_options(ot-test-tcat
+    PRIVATE
+        ${COMMON_COMPILE_OPTIONS}
+)
+
+target_link_libraries(ot-test-tcat
+    PRIVATE
+        ${COMMON_LIBS}
+)
+
+add_test(NAME ot-test-tcat COMMAND ot-test-tcat)
 
 add_executable(ot-test-timer
     test_timer.cpp

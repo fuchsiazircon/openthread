@@ -103,7 +103,7 @@ void Manager::GetBackboneRouterPrimary(ot::BackboneRouter::Config &aConfig) cons
 
     serviceData.Init(&BackboneRouter::kServiceData, BackboneRouter::kServiceDataMinSize);
 
-    aConfig.mServer16 = Mac::kShortAddrInvalid;
+    aConfig.mServer16 = Mle::kInvalidRloc16;
 
     while ((serviceTlv = Get<Leader>().FindNextThreadService(serviceTlv, serviceData,
                                                              NetworkData::kServicePrefixMatch)) != nullptr)
@@ -152,7 +152,7 @@ bool Manager::IsBackboneRouterPreferredTo(const ServerTlv                  &aSer
                                           const BackboneRouter::ServerData &aOtherServerData) const
 {
     bool     isPreferred;
-    uint16_t leaderRloc16 = Mle::Rloc16FromRouterId(Get<Mle::MleRouter>().GetLeaderId());
+    uint16_t leaderRloc16 = Get<Mle::MleRouter>().GetLeaderRloc16();
 
     VerifyOrExit(aServerTlv.GetServer16() != leaderRloc16, isPreferred = true);
     VerifyOrExit(aOtherServerTlv.GetServer16() != leaderRloc16, isPreferred = false);
@@ -168,26 +168,43 @@ exit:
 
 Error Manager::GetNextDnsSrpAnycastInfo(Iterator &aIterator, DnsSrpAnycast::Info &aInfo) const
 {
-    Error             error = kErrorNone;
-    ServiceData       serviceData;
-    const ServiceTlv *tlv = aIterator.mServiceTlv;
-
-    serviceData.InitFrom(DnsSrpAnycast::kServiceData);
+    Error error = kErrorNone;
 
     do
     {
-        tlv = Get<Leader>().FindNextThreadService(tlv, serviceData, NetworkData::kServicePrefixMatch);
-        VerifyOrExit(tlv != nullptr, error = kErrorNotFound);
+        ServiceData serviceData;
 
-    } while (tlv->GetServiceDataLength() < sizeof(DnsSrpAnycast::ServiceData));
+        // Process the next Server sub-TLV in the current Service TLV.
 
-    tlv->GetServiceData(serviceData);
-    aInfo.mAnycastAddress.SetToAnycastLocator(Get<Mle::Mle>().GetMeshLocalPrefix(),
-                                              Mle::ServiceAlocFromId(tlv->GetServiceId()));
-    aInfo.mSequenceNumber =
-        reinterpret_cast<const DnsSrpAnycast::ServiceData *>(serviceData.GetBytes())->GetSequenceNumber();
+        if (IterateToNextServer(aIterator) == kErrorNone)
+        {
+            aIterator.mServiceTlv->GetServiceData(serviceData);
 
-    aIterator.mServiceTlv = tlv;
+            if (serviceData.GetLength() >= sizeof(DnsSrpAnycast::ServiceData))
+            {
+                const DnsSrpAnycast::ServiceData *dnsServiceData =
+                    reinterpret_cast<const DnsSrpAnycast::ServiceData *>(serviceData.GetBytes());
+
+                Get<Mle::Mle>().GetServiceAloc(aIterator.mServiceTlv->GetServiceId(), aInfo.mAnycastAddress);
+                aInfo.mSequenceNumber = dnsServiceData->GetSequenceNumber();
+                aInfo.mRloc16         = aIterator.mServerSubTlv->GetServer16();
+                ExitNow();
+            }
+        }
+
+        // Find the next matching Service TLV.
+
+        serviceData.InitFrom(DnsSrpAnycast::kServiceData);
+        aIterator.mServiceTlv =
+            Get<Leader>().FindNextThreadService(aIterator.mServiceTlv, serviceData, NetworkData::kServicePrefixMatch);
+        aIterator.mServerSubTlv = nullptr;
+
+        // If we have a valid Service TLV, restart the loop
+        // to process its Server sub-TLVs.
+
+    } while (aIterator.mServiceTlv != nullptr);
+
+    error = kErrorNotFound;
 
 exit:
     return error;
@@ -259,20 +276,43 @@ exit:
     return error;
 }
 
-Error Manager::GetNextDnsSrpUnicastInfo(Iterator &aIterator, DnsSrpUnicast::Info &aInfo) const
+Error Manager::GetNextDnsSrpUnicastInfo(Iterator            &aIterator,
+                                        DnsSrpUnicast::Type  aType,
+                                        DnsSrpUnicast::Info &aInfo) const
 {
-    Error       error = kErrorNone;
-    ServiceData serviceData;
+    Error error = kErrorNone;
 
-    serviceData.InitFrom(DnsSrpUnicast::kServiceData);
-
-    while (true)
+    do
     {
+        ServiceData serviceData;
+
         // Process Server sub-TLVs in the current Service TLV.
 
         while (IterateToNextServer(aIterator) == kErrorNone)
         {
             ServerData data;
+
+            if (aType == DnsSrpUnicast::kFromServiceData)
+            {
+                const DnsSrpUnicast::ServiceData *dnsServiceData;
+
+                if (aIterator.mServiceTlv->GetServiceDataLength() < sizeof(DnsSrpUnicast::ServiceData))
+                {
+                    // Break from `while(IterateToNextServer())` loop
+                    // to skip over the Service TLV and all its
+                    // sub-TLVs and go to the next one.
+                    break;
+                }
+
+                aIterator.mServiceTlv->GetServiceData(serviceData);
+                dnsServiceData = reinterpret_cast<const DnsSrpUnicast::ServiceData *>(serviceData.GetBytes());
+                aInfo.mSockAddr.SetAddress(dnsServiceData->GetAddress());
+                aInfo.mSockAddr.SetPort(dnsServiceData->GetPort());
+                aInfo.mRloc16 = aIterator.mServerSubTlv->GetServer16();
+                ExitNow();
+            }
+
+            // `aType` is `kFromServerData`.
 
             // Server sub-TLV can contain address and port info
             // (then we parse and return the info), or it can be
@@ -287,7 +327,6 @@ Error Manager::GetNextDnsSrpUnicastInfo(Iterator &aIterator, DnsSrpUnicast::Info
 
                 aInfo.mSockAddr.SetAddress(serverData->GetAddress());
                 aInfo.mSockAddr.SetPort(serverData->GetPort());
-                aInfo.mOrigin = DnsSrpUnicast::kFromServerData;
                 aInfo.mRloc16 = aIterator.mServerSubTlv->GetServer16();
                 ExitNow();
             }
@@ -300,7 +339,6 @@ Error Manager::GetNextDnsSrpUnicastInfo(Iterator &aIterator, DnsSrpUnicast::Info
                 aInfo.mSockAddr.GetAddress().SetToRoutingLocator(Get<Mle::Mle>().GetMeshLocalPrefix(),
                                                                  aIterator.mServerSubTlv->GetServer16());
                 aInfo.mSockAddr.SetPort(BigEndian::ReadUint16(data.GetBytes()));
-                aInfo.mOrigin = DnsSrpUnicast::kFromServerData;
                 aInfo.mRloc16 = aIterator.mServerSubTlv->GetServer16();
                 ExitNow();
             }
@@ -308,29 +346,17 @@ Error Manager::GetNextDnsSrpUnicastInfo(Iterator &aIterator, DnsSrpUnicast::Info
 
         // Find the next matching Service TLV.
 
+        serviceData.InitFrom(DnsSrpUnicast::kServiceData);
         aIterator.mServiceTlv =
             Get<Leader>().FindNextThreadService(aIterator.mServiceTlv, serviceData, NetworkData::kServicePrefixMatch);
+        aIterator.mServerSubTlv = nullptr;
 
-        VerifyOrExit(aIterator.mServiceTlv != nullptr, error = kErrorNotFound);
+        // If we have a valid Service TLV, restart the loop
+        // to process its Server sub-TLVs.
 
-        if (aIterator.mServiceTlv->GetServiceDataLength() >= sizeof(DnsSrpUnicast::ServiceData))
-        {
-            // The Service TLV data contains the address and port info.
+    } while (aIterator.mServiceTlv != nullptr);
 
-            const DnsSrpUnicast::ServiceData *dnsServiceData;
-
-            aIterator.mServiceTlv->GetServiceData(serviceData);
-            dnsServiceData = reinterpret_cast<const DnsSrpUnicast::ServiceData *>(serviceData.GetBytes());
-            aInfo.mSockAddr.SetAddress(dnsServiceData->GetAddress());
-            aInfo.mSockAddr.SetPort(dnsServiceData->GetPort());
-            aInfo.mOrigin = DnsSrpUnicast::kFromServiceData;
-            aInfo.mRloc16 = Mle::kInvalidRloc16;
-            ExitNow();
-        }
-
-        // Go back to the start of `while (true)` loop to
-        // process the Server sub-TLVs in the new Service TLV.
-    }
+    error = kErrorNotFound;
 
 exit:
     return error;

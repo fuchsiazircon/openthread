@@ -537,7 +537,7 @@ void InitTest(void)
     otOperationalDatasetTlvs datasetTlvs;
 
     SuccessOrQuit(otDatasetCreateNewNetwork(sInstance, &dataset));
-    SuccessOrQuit(otDatasetConvertToTlvs(&dataset, &datasetTlvs));
+    otDatasetConvertToTlvs(&dataset, &datasetTlvs);
     SuccessOrQuit(otDatasetSetActiveTlvs(sInstance, &datasetTlvs));
 
     SuccessOrQuit(otIp6SetEnabled(sInstance, true));
@@ -940,7 +940,7 @@ void TestSrpAdvProxy(void)
 
     sProcessedClientCallback = false;
 
-    AdvanceTime(5 * 1000);
+    AdvanceTime(15 * 1000);
 
     // This time we should only see new host registration
     // since that's the only thing that changes

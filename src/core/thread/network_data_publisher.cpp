@@ -44,7 +44,6 @@
 #include "common/random.hpp"
 #include "instance/instance.hpp"
 #include "thread/network_data_local.hpp"
-#include "thread/network_data_service.hpp"
 
 namespace ot {
 namespace NetworkData {
@@ -275,7 +274,7 @@ bool Publisher::Entry::IsPreferred(uint16_t aRloc16) const
     // router over an entry from an end-device (e.g., a REED). If both
     // are the same type, then the one with smaller RLOC16 is preferred.
 
-    bool isOtherRouter = Mle::IsActiveRouter(aRloc16);
+    bool isOtherRouter = Mle::IsRouterRloc16(aRloc16);
 
     return (Get<Mle::Mle>().IsRouterOrLeader() == isOtherRouter) ? (aRloc16 < Get<Mle::Mle>().GetRloc16())
                                                                  : isOtherRouter;
@@ -510,7 +509,7 @@ void Publisher::DnsSrpServiceEntry::PublishUnicast(const Ip6::Address &aAddress,
 void Publisher::DnsSrpServiceEntry::PublishUnicast(uint16_t aPort)
 {
     LogInfo("Publishing DNS/SRP service unicast (ml-eid, port:%d)", aPort);
-    Publish(Info::InfoUnicast(kTypeUnicastMeshLocalEid, Get<Mle::Mle>().GetMeshLocal64(), aPort));
+    Publish(Info::InfoUnicast(kTypeUnicastMeshLocalEid, Get<Mle::Mle>().GetMeshLocalEid(), aPort));
 }
 
 void Publisher::DnsSrpServiceEntry::Publish(const Info &aInfo)
@@ -546,7 +545,7 @@ void Publisher::DnsSrpServiceEntry::HandleNotifierEvents(Events aEvents)
 {
     if ((GetType() == kTypeUnicastMeshLocalEid) && aEvents.Contains(kEventThreadMeshLocalAddrChanged))
     {
-        mInfo.SetAddress(Get<Mle::Mle>().GetMeshLocal64());
+        mInfo.SetAddress(Get<Mle::Mle>().GetMeshLocalEid());
 
         if (GetState() == kAdded)
         {
@@ -659,14 +658,10 @@ void Publisher::DnsSrpServiceEntry::Process(void)
         break;
 
     case kTypeUnicastMeshLocalEid:
-    {
-        Service::DnsSrpAnycast::Info anycastInfo;
-        bool                         hasServiceDataEntry;
-
-        CountServerDataUnicastEntries(numEntries, numPreferredEntries, hasServiceDataEntry);
+        CountUnicastEntries(Service::DnsSrpUnicast::kFromServerData, numEntries, numPreferredEntries);
         desiredNumEntries = kDesiredNumUnicast;
 
-        if (hasServiceDataEntry || (Get<Service::Manager>().FindPreferredDnsSrpAnycastInfo(anycastInfo) == kErrorNone))
+        if (HasAnyServiceDataUnicastEntry() || HasAnyAnycastEntry())
         {
             // If there is any service data unicast entry or anycast
             // entry, we set the desired number of server data
@@ -677,11 +672,10 @@ void Publisher::DnsSrpServiceEntry::Process(void)
         }
 
         break;
-    }
 
     case kTypeUnicast:
         desiredNumEntries = kDesiredNumUnicast;
-        CountServiceDataUnicastEntries(numEntries, numPreferredEntries);
+        CountUnicastEntries(Service::DnsSrpUnicast::kFromServiceData, numEntries, numPreferredEntries);
         break;
     }
 
@@ -698,23 +692,16 @@ void Publisher::DnsSrpServiceEntry::CountAnycastEntries(uint8_t &aNumEntries, ui
     // "sequence number" value). We prefer the entries associated with
     // smaller RLCO16.
 
-    Service::DnsSrpAnycast::ServiceData serviceData(mInfo.GetSequenceNumber());
-    const ServiceTlv                   *serviceTlv = nullptr;
-    ServiceData                         data;
+    Service::Manager::Iterator   iterator;
+    Service::DnsSrpAnycast::Info anycastInfo;
 
-    data.Init(&serviceData, serviceData.GetLength());
-
-    while ((serviceTlv = Get<Leader>().FindNextThreadService(serviceTlv, data, NetworkData::kServicePrefixMatch)) !=
-           nullptr)
+    while (Get<Service::Manager>().GetNextDnsSrpAnycastInfo(iterator, anycastInfo) == kErrorNone)
     {
-        TlvIterator      subTlvIterator(*serviceTlv);
-        const ServerTlv *serverSubTlv;
-
-        while ((serverSubTlv = subTlvIterator.Iterate<ServerTlv>()) != nullptr)
+        if (anycastInfo.mSequenceNumber == mInfo.GetSequenceNumber())
         {
             aNumEntries++;
 
-            if (IsPreferred(serverSubTlv->GetServer16()))
+            if (IsPreferred(anycastInfo.mRloc16))
             {
                 aNumPreferredEntries++;
             }
@@ -722,81 +709,41 @@ void Publisher::DnsSrpServiceEntry::CountAnycastEntries(uint8_t &aNumEntries, ui
     }
 }
 
-void Publisher::DnsSrpServiceEntry::CountServerDataUnicastEntries(uint8_t &aNumEntries,
-                                                                  uint8_t &aNumPreferredEntries,
-                                                                  bool    &aHasServiceDataEntry) const
+bool Publisher::DnsSrpServiceEntry::HasAnyAnycastEntry(void) const
 {
-    // Count the number of server data DNS/SRP unicast entries in the
-    // Network Data. Also determine whether there is any service data
-    // DNS/SRP unicast entry (update `aHasServiceDataEntry`).
+    Service::Manager::Iterator   iterator;
+    Service::DnsSrpAnycast::Info anycastInfo;
 
-    const ServiceTlv *serviceTlv = nullptr;
-    ServiceData       data;
+    return (Get<Service::Manager>().GetNextDnsSrpAnycastInfo(iterator, anycastInfo) == kErrorNone);
+}
 
-    aHasServiceDataEntry = false;
+void Publisher::DnsSrpServiceEntry::CountUnicastEntries(Service::DnsSrpUnicast::Type aType,
+                                                        uint8_t                     &aNumEntries,
+                                                        uint8_t                     &aNumPreferredEntries) const
+{
+    // Count the number of DNS/SRP unicast entries in the Network Data.
 
-    data.InitFrom(Service::DnsSrpUnicast::kServiceData);
+    Service::Manager::Iterator   iterator;
+    Service::DnsSrpUnicast::Info unicastInfo;
 
-    while ((serviceTlv = Get<Leader>().FindNextThreadService(serviceTlv, data, NetworkData::kServicePrefixMatch)) !=
-           nullptr)
+    while (Get<Service::Manager>().GetNextDnsSrpUnicastInfo(iterator, aType, unicastInfo) == kErrorNone)
     {
-        TlvIterator      subTlvIterator(*serviceTlv);
-        const ServerTlv *serverSubTlv;
+        aNumEntries++;
 
-        if (serviceTlv->GetServiceDataLength() >= sizeof(Service::DnsSrpUnicast::ServiceData))
+        if (IsPreferred(unicastInfo.mRloc16))
         {
-            aHasServiceDataEntry = true;
-        }
-
-        while (((serverSubTlv = subTlvIterator.Iterate<ServerTlv>())) != nullptr)
-        {
-            if (serverSubTlv->GetServerDataLength() < sizeof(Service::DnsSrpUnicast::ServerData))
-            {
-                continue;
-            }
-
-            aNumEntries++;
-
-            if (IsPreferred(serverSubTlv->GetServer16()))
-            {
-                aNumPreferredEntries++;
-            }
+            aNumPreferredEntries++;
         }
     }
 }
 
-void Publisher::DnsSrpServiceEntry::CountServiceDataUnicastEntries(uint8_t &aNumEntries,
-                                                                   uint8_t &aNumPreferredEntries) const
+bool Publisher::DnsSrpServiceEntry::HasAnyServiceDataUnicastEntry(void) const
 {
-    // Count the number of service data DNS/SRP unicast entries in
-    // the Network Data.
+    Service::Manager::Iterator   iterator;
+    Service::DnsSrpUnicast::Info unicastInfo;
+    Service::DnsSrpUnicast::Type type = Service::DnsSrpUnicast::kFromServiceData;
 
-    const ServiceTlv *serviceTlv = nullptr;
-    ServiceData       data;
-
-    data.InitFrom(Service::DnsSrpUnicast::kServiceData);
-
-    while ((serviceTlv = Get<Leader>().FindNextThreadService(serviceTlv, data, NetworkData::kServicePrefixMatch)) !=
-           nullptr)
-    {
-        TlvIterator      subTlvIterator(*serviceTlv);
-        const ServerTlv *serverSubTlv;
-
-        if (serviceTlv->GetServiceDataLength() < sizeof(Service::DnsSrpUnicast::ServiceData))
-        {
-            continue;
-        }
-
-        while (((serverSubTlv = subTlvIterator.Iterate<ServerTlv>())) != nullptr)
-        {
-            aNumEntries++;
-
-            if (IsPreferred(serverSubTlv->GetServer16()))
-            {
-                aNumPreferredEntries++;
-            }
-        }
-    }
+    return (Get<Service::Manager>().GetNextDnsSrpUnicastInfo(iterator, type, unicastInfo) == kErrorNone);
 }
 
 //---------------------------------------------------------------------------------------------------------------------

@@ -339,11 +339,23 @@ class Node(object):
     def add_ip_maddr(self, maddr):
         return self._cli_no_output('ipmaddr add', maddr)
 
+    def get_leader_weight(self):
+        return self._cli_single_output('leaderweight')
+
+    def set_leader_weight(self, weight):
+        self._cli_no_output('leaderweight', weight)
+
     def get_pollperiod(self):
         return self._cli_single_output('pollperiod')
 
     def set_pollperiod(self, period):
         self._cli_no_output('pollperiod', period)
+
+    def get_child_timeout(self):
+        return self._cli_single_output('childtimeout')
+
+    def set_child_timeout(self, timeout):
+        self._cli_no_output('childtimeout', timeout)
 
     def get_partition_id(self):
         return self._cli_single_output('partitionid')
@@ -361,6 +373,9 @@ class Node(object):
 
     def get_child_table(self):
         return Node.parse_table(self.cli('child table'))
+
+    def get_child_ip(self):
+        return self.cli('childip')
 
     def get_neighbor_table(self):
         return Node.parse_table(self.cli('neighbor table'))
@@ -468,6 +483,12 @@ class Node(object):
 
     def get_mle_counter(self):
         return self.cli('counters mle')
+
+    def get_ip_counters(self):
+        return Node.parse_list(self.cli('counters ip'))
+
+    def get_mac_counters(self):
+        return Node.parse_list(self.cli('counters mac'))
 
     def get_br_counter_unicast_outbound_packets(self):
         outputs = self.cli('counters br')
@@ -793,6 +814,9 @@ class Node(object):
     def br_get_local_onlinkprefix(self):
         return self._cli_single_output('br onlinkprefix local')
 
+    def br_set_test_local_onlinkprefix(self, prefix):
+        self._cli_no_output('br onlinkprefix test', prefix)
+
     def br_get_routeprf(self):
         return self._cli_single_output('br routeprf')
 
@@ -804,6 +828,12 @@ class Node(object):
 
     def br_get_routers(self):
         return self.cli('br routers')
+
+    def br_get_peer_brs(self):
+        return self.cli('br peers')
+
+    def br_count_peers(self):
+        return self._cli_single_output('br peers count')
 
     # ------------------------------------------------------------------------------------------------------------------
     # Helper methods

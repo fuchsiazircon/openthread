@@ -61,12 +61,10 @@
 /**
  * @file
  *   This file includes definitions for the Multicast DNS per RFC 6762.
- *
  */
 
 /**
  * Represents an opaque (and empty) type for an mDNS iterator.
- *
  */
 struct otMdnsIterator
 {
@@ -83,7 +81,6 @@ extern "C" void otPlatMdnsHandleReceive(otInstance                  *aInstance,
 
 /**
  * Implements Multicast DNS (mDNS) core.
- *
  */
 class Core : public InstanceLocator, private NonCopyable
 {
@@ -97,7 +94,6 @@ public:
      * Initializes a `Core` instance.
      *
      * @param[in] aInstance  The OpenThread instance.
-     *
      */
     explicit Core(Instance &aInstance);
 
@@ -122,17 +118,16 @@ public:
     typedef otMdnsAddressResult    AddressResult;    ///< Address result.
     typedef otMdnsAddressAndTtl    AddressAndTtl;    ///< Address and TTL.
     typedef otMdnsIterator         Iterator;         ///< An entry iterator.
+    typedef otMdnsCacheInfo        CacheInfo;        ///< Cache information.
 
     /**
      * Represents a socket address info.
-     *
      */
     class AddressInfo : public otPlatMdnsAddressInfo, public Clearable<AddressInfo>, public Equatable<AddressInfo>
     {
     public:
         /**
          * Initializes the `AddressInfo` clearing all the fields.
-         *
          */
         AddressInfo(void) { Clear(); }
 
@@ -140,7 +135,6 @@ public:
          * Gets the IPv6 address.
          *
          * @returns the IPv6 address.
-         *
          */
         const Ip6::Address &GetAddress(void) const { return AsCoreType(&mAddress); }
     };
@@ -159,7 +153,6 @@ public:
      * @retval kErrorNone     Enabled or disabled the mDNS module successfully.
      * @retval kErrorAlready  mDNS is already enabled on an enable request, or is already disabled on a disable request.
      * @retval kErrorFailed   Failed to enable/disable mDNS.
-     *
      */
     Error SetEnabled(bool aEnable, uint32_t aInfraIfIndex);
 
@@ -168,14 +161,12 @@ public:
      *
      * @retval TRUE   The mDNS module is enabled.
      * @retval FALSE  The mDNS module is disabled.
-     *
      */
     bool IsEnabled(void) const { return mIsEnabled; }
 
 #if OPENTHREAD_CONFIG_MULTICAST_DNS_AUTO_ENABLE_ON_INFRA_IF
     /**
      * Notifies `AdvertisingProxy` that `InfraIf` state changed.
-     *
      */
     void HandleInfraIfStateChanged(void);
 #endif
@@ -190,7 +181,6 @@ public:
      * port.
      *
      * @param[in] aAllow        Indicates whether or not to allow "QU" questions.
-     *
      */
     void SetQuestionUnicastAllowed(bool aAllow) { mIsQuestionUnicastAllowed = aAllow; }
 
@@ -199,7 +189,6 @@ public:
      *
      * @retval TRUE  The mDNS module is allowed to send "QU" questions.
      * @retval FALSE The mDNS module is not allowed to send "QU" questions.
-     *
      */
     bool IsQuestionUnicastAllowed(void) const { return mIsQuestionUnicastAllowed; }
 
@@ -207,7 +196,6 @@ public:
      * Sets the conflict callback.
      *
      * @param[in] aCallback  The conflict callback. Can be `nullptr` is not needed.
-     *
      */
     void SetConflictCallback(ConflictCallback aCallback) { mConflictCallback = aCallback; }
 
@@ -243,7 +231,6 @@ public:
      *
      * @retval kErrorNone          Successfully started registration. @p aCallback will report the outcome.
      * @retval kErrorInvalidState  mDNS module is not enabled.
-     *
      */
     Error RegisterHost(const Host &aHost, RequestId aRequestId, RegisterCallback aCallback);
 
@@ -264,7 +251,6 @@ public:
      *
      * @retval kErrorNone           Successfully unregistered host.
      * @retval kErrorInvalidState   mDNS module is not enabled.
-     *
      */
     Error UnregisterHost(const Host &aHost);
 
@@ -301,7 +287,6 @@ public:
      *
      * @retval kErrorNone           Successfully started registration. @p aCallback will report the outcome.
      * @retval kErrorInvalidState   mDNS module is not enabled.
-     *
      */
     Error RegisterService(const Service &aService, RequestId aRequestId, RegisterCallback aCallback);
 
@@ -325,7 +310,6 @@ public:
      *
      * @retval kErrorNone            Successfully unregistered service.
      * @retval kErrorInvalidState    mDNS module is not enabled.
-     *
      */
     Error UnregisterService(const Service &aService);
 
@@ -354,7 +338,6 @@ public:
      *
      * @retval kErrorNone            Successfully started registration. @p aCallback will report the outcome.
      * @retval kErrorInvalidState    mDNS module is not enabled.
-     *
      */
     Error RegisterKey(const Key &aKey, RequestId aRequestId, RegisterCallback aCallback);
 
@@ -379,7 +362,6 @@ public:
      *
      * @retval kErrorNone            Successfully unregistered key
      * @retval kErrorInvalidState    mDNS module is not enabled.
-     *
      */
     Error UnregisterKey(const Key &aKey);
 
@@ -401,7 +383,6 @@ public:
      * @retval kErrorNone           Browser started successfully.
      * @retval kErrorInvalidState   mDNS module is not enabled.
      * @retval kErrorAlready        An identical browser (same service and callback) is already active.
-     *
      */
     Error StartBrowser(const Browser &aBrowser);
 
@@ -414,7 +395,6 @@ public:
      *
      * @retval kErrorNone           Browser stopped successfully.
      * @retval kErrorInvalidSatet  mDNS module is not enabled.
-     *
      */
     Error StopBrowser(const Browser &aBrowser);
 
@@ -438,7 +418,6 @@ public:
      * @retval kErrorNone           Resolver started successfully.
      * @retval kErrorInvalidState   mDNS module is not enabled.
      * @retval kErrorAlready        An identical resolver (same service and callback) is already active.
-     *
      */
     Error StartSrvResolver(const SrvResolver &aResolver);
 
@@ -451,7 +430,6 @@ public:
      *
      * @retval kErrorNone           Resolver stopped successfully.
      * @retval kErrorInvalidState   mDNS module is not enabled.
-     *
      */
     Error StopSrvResolver(const SrvResolver &aResolver);
 
@@ -475,7 +453,6 @@ public:
      * @retval kErrorNone           Resolver started successfully.
      * @retval kErrorInvalidState   mDNS module is not enabled.
      * @retval kErrorAlready        An identical resolver (same service and callback) is already active.
-     *
      */
     Error StartTxtResolver(const TxtResolver &aResolver);
 
@@ -488,7 +465,6 @@ public:
      *
      * @retval kErrorNone           Resolver stopped successfully.
      * @retval kErrorInvalidState   mDNS module is not enabled.
-     *
      */
     Error StopTxtResolver(const TxtResolver &aResolver);
 
@@ -512,7 +488,6 @@ public:
      * @retval kErrorNone           Resolver started successfully.
      * @retval kErrorInvalidState   mDNS module is not enabled.
      * @retval kErrorAlready        An identical resolver (same host and callback) is already active.
-     *
      */
     Error StartIp6AddressResolver(const AddressResolver &aResolver);
 
@@ -525,7 +500,6 @@ public:
      *
      * @retval kErrorNone           Resolver stopped successfully.
      * @retval kErrorInvalidState   mDNS module is not enabled.
-     *
      */
     Error StopIp6AddressResolver(const AddressResolver &aResolver);
 
@@ -550,7 +524,6 @@ public:
      * @retval kErrorNone           Resolver started successfully.
      * @retval kErrorInvalidState   mDNS module is not enabled.
      * @retval kErrorAlready        An identical resolver (same host and callback) is already active.
-     *
      */
     Error StartIp4AddressResolver(const AddressResolver &aResolver);
 
@@ -563,7 +536,6 @@ public:
      *
      * @retval kErrorNone           Resolver stopped successfully.
      * @retval kErrorInvalidState   mDNS module is not enabled.
-     *
      */
     Error StopIp4AddressResolver(const AddressResolver &aResolver);
 
@@ -573,15 +545,15 @@ public:
      * This method is mainly intended for testing. The max size threshold is used to break larger messages.
      *
      * @param[in] aMaxSize  The max message size threshold.
-     *
      */
     void SetMaxMessageSize(uint16_t aMaxSize) { mMaxMessageSize = aMaxSize; }
+
+#if OPENTHREAD_CONFIG_MULTICAST_DNS_ENTRY_ITERATION_API_ENABLE
 
     /**
      * Allocates a new iterator.
      *
      * @returns   A pointer to the newly allocated iterator or `nullptr` if it fails to allocate.
-     *
      */
     Iterator *AllocateIterator(void);
 
@@ -589,7 +561,6 @@ public:
      * Frees a previously allocated iterator.
      *
      * @param[in] aIterator  The iterator to free.
-     *
      */
     void FreeIterator(Iterator &aIterator);
 
@@ -606,7 +577,6 @@ public:
      * @retval kErrorNone         @p aHost, @p aState, & @p aIterator are updated successfully.
      * @retval kErrorNotFound     Reached the end of the list.
      * @retval kErrorInvalidArg   @p aIterator is not valid.
-     *
      */
     Error GetNextHost(Iterator &aIterator, Host &aHost, EntryState &aState) const;
 
@@ -623,7 +593,6 @@ public:
      * @retval kErrorNone         @p aService, @p aState, & @p aIterator are updated successfully.
      * @retval kErrorNotFound     Reached the end of the list.
      * @retval kErrorInvalidArg   @p aIterator is not valid.
-     *
      */
     Error GetNextService(Iterator &aIterator, Service &aService, EntryState &aState) const;
 
@@ -639,9 +608,92 @@ public:
      * @retval kErrorNone         @p aKey, @p aState, & @p aIterator are updated successfully.
      * @retval kErrorNotFound     Reached the end of the list.
      * @retval kErrorInvalidArg   @p aIterator is not valid.
-     *
      */
     Error GetNextKey(Iterator &aIterator, Key &aKey, EntryState &aState) const;
+
+    /**
+     * Iterates over browsers.
+     *
+     * On success, @p aBrowser is populated with information about the next browser. Pointers within the `Browser`
+     * structure  remain valid until the next call to any OpenThread stack's public or platform API/callback.
+     *
+     * @param[in]  aIterator   The iterator to use.
+     * @param[out] aBrowser    A `Browser` to return the information about the next browser.
+     * @param[out] aInfo       A `CacheInfo` to return additional information.
+     *
+     * @retval kErrorNone         @p aBrowser, @p aInfo, & @p aIterator are updated successfully.
+     * @retval kErrorNotFound     Reached the end of the list.
+     * @retval kErrorInvalidArg   @p aIterator is not valid.
+     */
+    Error GetNextBrowser(Iterator &aIterator, Browser &aBrowser, CacheInfo &aInfo) const;
+
+    /**
+     * Iterates over SRV resolvers.
+     *
+     * On success, @p aResolver is populated with information about the next resolver. Pointers within the `SrvResolver`
+     * structure  remain valid until the next call to any OpenThread stack's public or platform API/callback.
+     *
+     * @param[in]  aIterator   The iterator to use.
+     * @param[out] aResolver   An `SrvResolver` to return the information about the next resolver.
+     * @param[out] aInfo       A `CacheInfo` to return additional information.
+     *
+     * @retval kErrorNone         @p aResolver, @p aInfo, & @p aIterator are updated successfully.
+     * @retval kErrorNotFound     Reached the end of the list.
+     * @retval kErrorInvalidArg   @p aIterator is not valid.
+     */
+    Error GetNextSrvResolver(Iterator &aIterator, SrvResolver &aResolver, CacheInfo &aInfo) const;
+
+    /**
+     * Iterates over TXT resolvers.
+     *
+     * On success, @p aResolver is populated with information about the next resolver. Pointers within the `TxtResolver`
+     * structure  remain valid until the next call to any OpenThread stack's public or platform API/callback.
+     *
+     * @param[in]  aIterator   The iterator to use.
+     * @param[out] aResolver   A `TxtResolver` to return the information about the next resolver.
+     * @param[out] aInfo       A `CacheInfo` to return additional information.
+     *
+     * @retval kErrorNone         @p aResolver, @p aInfo, & @p aIterator are updated successfully.
+     * @retval kErrorNotFound     Reached the end of the list.
+     * @retval kErrorInvalidArg   @p aIterator is not valid.
+     */
+    Error GetNextTxtResolver(Iterator &aIterator, TxtResolver &aResolver, CacheInfo &aInfo) const;
+
+    /**
+     * Iterates over IPv6 address resolvers.
+     *
+     * On success, @p aResolver is populated with information about the next resolver. Pointers within the
+     * `AddressResolver` structure  remain valid until the next call to any OpenThread stack's public or platform
+     * API/callback.
+     *
+     * @param[in]  aIterator   The iterator to use.
+     * @param[out] aResolver   An `AddressResolver to return the information about the next resolver.
+     * @param[out] aInfo       A `CacheInfo` to return additional information.
+     *
+     * @retval kErrorNone         @p aResolver, @p aInfo, & @p aIterator are updated successfully.
+     * @retval kErrorNotFound     Reached the end of the list.
+     * @retval kErrorInvalidArg   @p aIterator is not valid.
+     */
+    Error GetNextIp6AddressResolver(Iterator &aIterator, AddressResolver &aResolver, CacheInfo &aInfo) const;
+
+    /**
+     * Iterates over IPv4 address resolvers.
+     *
+     * On success, @p aResolver is populated with information about the next resolver. Pointers within the
+     * `AddressResolver` structure  remain valid until the next call to any OpenThread stack's public or platform
+     * API/callback.
+     *
+     * @param[in]  aIterator   The iterator to use.
+     * @param[out] aResolver   An `AddressResolver to return the information about the next resolver.
+     * @param[out] aInfo       A `CacheInfo` to return additional information.
+     *
+     * @retval kErrorNone         @p aResolver, @p aInfo, & @p aIterator are updated successfully.
+     * @retval kErrorNotFound     Reached the end of the list.
+     * @retval kErrorInvalidArg   @p aIterator is not valid.
+     */
+    Error GetNextIp4AddressResolver(Iterator &aIterator, AddressResolver &aResolver, CacheInfo &aInfo) const;
+
+#endif // OPENTHREAD_CONFIG_MULTICAST_DNS_ENTRY_ITERATION_API_ENABLE
 
 private:
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -667,11 +719,12 @@ private:
     static constexpr uint32_t kMaxInitialQueryDelay     = 120; // msec
     static constexpr uint32_t kRandomDelayReuseInterval = 2;   // msec
 
-    static constexpr uint32_t kUnspecifiedTtl = 0;
-    static constexpr uint32_t kDefaultTtl     = 120;
-    static constexpr uint32_t kDefaultKeyTtl  = kDefaultTtl;
-    static constexpr uint32_t kNsecTtl        = 4500;
-    static constexpr uint32_t kServicesPtrTtl = 4500;
+    static constexpr uint32_t kUnspecifiedTtl       = 0;
+    static constexpr uint32_t kDefaultTtl           = 120;
+    static constexpr uint32_t kDefaultKeyTtl        = kDefaultTtl;
+    static constexpr uint32_t kLegacyUnicastNsecTtl = 10;
+    static constexpr uint32_t kNsecTtl              = 4500;
+    static constexpr uint32_t kServicesPtrTtl       = 4500;
 
     static constexpr uint16_t kClassQuestionUnicastFlag = (1U << 15);
     static constexpr uint16_t kClassCacheFlushFlag      = (1U << 15);
@@ -766,6 +819,7 @@ private:
         TimeMilli mAnswerTime;
         bool      mIsProbe;
         bool      mUnicastResponse;
+        bool      mLegacyUnicastResponse;
     };
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -790,6 +844,7 @@ private:
 
     protected:
         void ScheduleFireTimeOn(TimerMilli &aTimer);
+        void UpdateNextFireTimeOn(NextFireTime &aNextFireTime) const;
 
     private:
         TimeMilli mFireTime;
@@ -803,16 +858,19 @@ private:
     public:
         // Keeps track of record state and timings.
 
+        static constexpr uint32_t kMaxLegacyUnicastTtl = 10; // seconds
+
         RecordInfo(void) { Clear(); }
 
-        bool     IsPresent(void) const { return mIsPresent; }
-        uint32_t GetTtl(void) const { return mTtl; }
+        bool IsPresent(void) const { return mIsPresent; }
 
         template <typename UintType> void UpdateProperty(UintType &aProperty, UintType aValue);
         void UpdateProperty(AddressArray &aAddrProperty, const Ip6::Address *aAddrs, uint16_t aNumAddrs);
         void UpdateProperty(Heap::String &aStringProperty, const char *aString);
         void UpdateProperty(Heap::Data &aDataProperty, const uint8_t *aData, uint16_t aLength);
-        void UpdateTtl(uint32_t aTtl);
+
+        uint32_t GetTtl(bool aIsLegacyUnicast = false) const;
+        void     UpdateTtl(uint32_t aTtl);
 
         void     StartAnnouncing(void);
         bool     ShouldAppendTo(TxMessage &aResponse, TimeMilli aNow) const;
@@ -907,6 +965,7 @@ private:
         void Init(Instance &aInstance);
         void SetCallback(const Callback &aCallback);
         void ClearCallback(void) { mCallback.Clear(); }
+        void MarkToInvokeCallbackUnconditionally(void);
         void StartProbing(void);
         void SetStateToConflict(void);
         void SetStateToRemoving(void);
@@ -939,6 +998,7 @@ private:
         bool       mMulticastNsecPending : 1;
         bool       mUnicastNsecPending : 1;
         bool       mAppendedNsec : 1;
+        bool       mBypassCallbackStateCheck : 1;
         TimeMilli  mNsecAnswerTime;
         Heap::Data mKeyData;
         Callback   mCallback;
@@ -973,8 +1033,10 @@ private:
         void  ClearAppendState(void);
         void  PrepareResponse(TxMessage &aResponse, TimeMilli aNow);
         void  HandleConflict(void);
+#if OPENTHREAD_CONFIG_MULTICAST_DNS_ENTRY_ITERATION_API_ENABLE
         Error CopyInfoTo(Host &aHost, EntryState &aState) const;
         Error CopyInfoTo(Key &aKey, EntryState &aState) const;
+#endif
 
     private:
         Error Init(Instance &aInstance, const char *aName);
@@ -1030,8 +1092,10 @@ private:
         void  ClearAppendState(void);
         void  PrepareResponse(TxMessage &aResponse, TimeMilli aNow);
         void  HandleConflict(void);
+#if OPENTHREAD_CONFIG_MULTICAST_DNS_ENTRY_ITERATION_API_ENABLE
         Error CopyInfoTo(Service &aService, EntryState &aState, EntryIterator &aIterator) const;
         Error CopyInfoTo(Key &aKey, EntryState &aState) const;
+#endif
 
     private:
         class SubType : public LinkedListEntry<SubType>, public Heap::Allocatable<SubType>, private ot::NonCopyable
@@ -1063,7 +1127,7 @@ private:
         void  AppendPtrRecordTo(TxMessage &aTxMessage, Section aSection, SubType *aSubType = nullptr);
         void  AppendKeyRecordTo(TxMessage &aTxMessage, Section aSection);
         void  AppendNsecRecordTo(TxMessage &aTxMessage, Section aSection);
-        void  AppendServiceNameTo(TxMessage &TxMessage, Section aSection);
+        void  AppendServiceNameTo(TxMessage &TxMessage, Section aSection, bool aPerformNameCompression = true);
         void  AppendServiceTypeTo(TxMessage &aTxMessage, Section aSection);
         void  AppendSubServiceTypeTo(TxMessage &aTxMessage, Section aSection);
         void  AppendSubServiceNameTo(TxMessage &aTxMessage, Section aSection, SubType &aSubType);
@@ -1140,10 +1204,11 @@ private:
             kMulticastQuery,
             kMulticastResponse,
             kUnicastResponse,
+            kLegacyUnicastResponse,
         };
 
-        TxMessage(Instance &aInstance, Type aType);
-        TxMessage(Instance &aInstance, Type aType, const AddressInfo &aUnicastDest);
+        TxMessage(Instance &aInstance, Type aType, uint16_t aQueryId = 0);
+        TxMessage(Instance &aInstance, Type aType, const AddressInfo &aUnicastDest, uint16_t aQueryId = 0);
         Type          GetType(void) const { return mType; }
         Message      &SelectMessageFor(Section aSection);
         AppendOutcome AppendLabel(Section aSection, const char *aLabel, uint16_t &aCompressOffset);
@@ -1151,6 +1216,7 @@ private:
         void          AppendServiceType(Section aSection, const char *aServiceType, uint16_t &aCompressOffset);
         void          AppendDomainName(Section aSection);
         void          AppendServicesDnssdName(Section aSection);
+        void          AddQuestionFrom(const Message &aMessage);
         void          IncrementRecordCount(Section aSection) { mRecordCounts.Increment(aSection); }
         void          CheckSizeLimitToPrepareAgain(bool &aPrepareAgain);
         void          SaveCurrentState(void);
@@ -1160,7 +1226,7 @@ private:
     private:
         static constexpr bool kIsSingleLabel = true;
 
-        void          Init(Type aType);
+        void          Init(Type aType, uint16_t aMessageId = 0);
         void          Reinit(void);
         bool          IsOverSizeLimit(void) const;
         AppendOutcome AppendLabels(Section     aSection,
@@ -1187,32 +1253,19 @@ private:
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-    class TimerContext : public InstanceLocator
-    {
-    public:
-        TimerContext(Instance &aInstance);
-
-        TimeMilli GetNow(void) const { return mNow; }
-        TimeMilli GetNextTime(void) const { return mNextTime; }
-        void      UpdateNextTime(TimeMilli aTime);
-
-    private:
-        TimeMilli mNow;
-        TimeMilli mNextTime;
-    };
-
-    // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-
-    class EntryTimerContext : public TimerContext // Used by `HandleEntryTimer`.
+    class EntryTimerContext : public InstanceLocator // Used by `HandleEntryTimer`.
     {
     public:
         EntryTimerContext(Instance &aInstance);
-        TxMessage &GetProbeMessage(void) { return mProbeMessage; }
-        TxMessage &GetResponseMessage(void) { return mResponseMessage; }
+        TimeMilli     GetNow(void) const { return mNextFireTime.GetNow(); }
+        NextFireTime &GetNextFireTime(void) { return mNextFireTime; }
+        TxMessage    &GetProbeMessage(void) { return mProbeMessage; }
+        TxMessage    &GetResponseMessage(void) { return mResponseMessage; }
 
     private:
-        TxMessage mProbeMessage;
-        TxMessage mResponseMessage;
+        NextFireTime mNextFireTime;
+        TxMessage    mProbeMessage;
+        TxMessage    mResponseMessage;
     };
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -1296,8 +1349,10 @@ private:
         AddressInfo           mSenderAddress;
         RecordCounts          mRecordCounts;
         uint16_t              mStartOffset[kNumSections];
+        uint16_t              mQueryId;
         bool                  mIsQuery : 1;
         bool                  mIsUnicast : 1;
+        bool                  mIsLegacyUnicast : 1;
         bool                  mTruncated : 1;
         bool                  mIsSelfOriginating : 1;
     };
@@ -1438,14 +1493,17 @@ private:
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-    class CacheTimerContext : public TimerContext
+    class CacheTimerContext : public InstanceLocator
     {
     public:
         CacheTimerContext(Instance &aInstance);
-        TxMessage &GetQueryMessage(void) { return mQueryMessage; }
+        TimeMilli     GetNow(void) const { return mNextFireTime.GetNow(); }
+        NextFireTime &GetNextFireTime(void) { return mNextFireTime; }
+        TxMessage    &GetQueryMessage(void) { return mQueryMessage; }
 
     private:
-        TxMessage mQueryMessage;
+        NextFireTime mNextFireTime;
+        TxMessage    mQueryMessage;
     };
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -1561,6 +1619,9 @@ private:
         Error Add(const Browser &aBrowser);
         void  Remove(const Browser &aBrowser);
         void  ProcessResponseRecord(const Message &aMessage, uint16_t aRecordOffset);
+#if OPENTHREAD_CONFIG_MULTICAST_DNS_ENTRY_ITERATION_API_ENABLE
+        void CopyInfoTo(Browser &aBrowser, CacheInfo &aInfo) const;
+#endif
 
     private:
         struct PtrEntry : public LinkedListEntry<PtrEntry>, public Heap::Allocatable<PtrEntry>
@@ -1661,6 +1722,9 @@ private:
         Error Add(const SrvResolver &aResolver);
         void  Remove(const SrvResolver &aResolver);
         void  ProcessResponseRecord(const Message &aMessage, uint16_t aRecordOffset);
+#if OPENTHREAD_CONFIG_MULTICAST_DNS_ENTRY_ITERATION_API_ENABLE
+        void CopyInfoTo(SrvResolver &aResolver, CacheInfo &aInfo) const;
+#endif
 
     private:
         Error Init(Instance &aInstance, const char *aServiceInstance, const char *aServiceType);
@@ -1696,6 +1760,9 @@ private:
         Error Add(const TxtResolver &aResolver);
         void  Remove(const TxtResolver &aResolver);
         void  ProcessResponseRecord(const Message &aMessage, uint16_t aRecordOffset);
+#if OPENTHREAD_CONFIG_MULTICAST_DNS_ENTRY_ITERATION_API_ENABLE
+        void CopyInfoTo(TxtResolver &aResolver, CacheInfo &aInfo) const;
+#endif
 
     private:
         Error Init(Instance &aInstance, const char *aServiceInstance, const char *aServiceType);
@@ -1728,6 +1795,9 @@ private:
         Error Add(const AddressResolver &aResolver);
         void  Remove(const AddressResolver &aResolver);
         void  CommitNewResponseEntries(void);
+#if OPENTHREAD_CONFIG_MULTICAST_DNS_ENTRY_ITERATION_API_ENABLE
+        void CopyInfoTo(AddressResolver &aResolver, CacheInfo &aInfo) const;
+#endif
 
     protected:
         struct AddrEntry : public LinkedListEntry<AddrEntry>, public Heap::Allocatable<AddrEntry>
@@ -1800,6 +1870,8 @@ private:
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
+#if OPENTHREAD_CONFIG_MULTICAST_DNS_ENTRY_ITERATION_API_ENABLE
+
     class EntryIterator : public Iterator, public InstanceLocator, public Heap::Allocatable<EntryIterator>
     {
         friend class Heap::Allocatable<EntryIterator>;
@@ -1809,6 +1881,11 @@ private:
         Error GetNextHost(Host &aHost, EntryState &aState);
         Error GetNextService(Service &aService, EntryState &aState);
         Error GetNextKey(Key &aKey, EntryState &aState);
+        Error GetNextBrowser(Browser &aBrowser, CacheInfo &aInfo);
+        Error GetNextSrvResolver(SrvResolver &aResolver, CacheInfo &aInfo);
+        Error GetNextTxtResolver(TxtResolver &aResolver, CacheInfo &aInfo);
+        Error GetNextIp6AddressResolver(AddressResolver &aResolver, CacheInfo &aInfo);
+        Error GetNextIp4AddressResolver(AddressResolver &aResolver, CacheInfo &aInfo);
 
     private:
         static constexpr uint16_t kArrayCapacityIncrement = 32;
@@ -1820,6 +1897,11 @@ private:
             kService,
             kHostKey,
             kServiceKey,
+            kBrowser,
+            kSrvResolver,
+            kTxtResolver,
+            kIp6AddrResolver,
+            kIp4AddrResolver,
         };
 
         explicit EntryIterator(Instance &aInstance);
@@ -1830,10 +1912,17 @@ private:
         {
             const HostEntry    *mHostEntry;
             const ServiceEntry *mServiceEntry;
+            const BrowseCache  *mBrowseCache;
+            const SrvCache     *mSrvCache;
+            const TxtCache     *mTxtCache;
+            const Ip6AddrCache *mIp6AddrCache;
+            const Ip4AddrCache *mIp4AddrCache;
         };
 
         Heap::Array<const char *, kArrayCapacityIncrement> mSubTypeArray;
     };
+
+#endif // OPENTHREAD_CONFIG_MULTICAST_DNS_ENTRY_ITERATION_API_ENABLE
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
@@ -1864,7 +1953,9 @@ private:
     static uint32_t DetermineTtl(uint32_t aTtl, uint32_t aDefaultTtl);
     static bool     NameMatch(const Heap::String &aHeapString, const char *aName);
     static bool     NameMatch(const Heap::String &aFirst, const Heap::String &aSecond);
-    static void     UpdateCacheFlushFlagIn(ResourceRecord &aResourceRecord, Section aSection);
+    static void     UpdateCacheFlushFlagIn(ResourceRecord &aResourceRecord,
+                                           Section         aSection,
+                                           bool            aIsLegacyUnicast = false);
     static void     UpdateRecordLengthInMessage(ResourceRecord &aRecord, Message &aMessage, uint16_t aOffset);
     static void     UpdateCompressOffset(uint16_t &aOffset, uint16_t aNewOffse);
     static bool     QuestionMatches(uint16_t aQuestionRrType, uint16_t aRrType);

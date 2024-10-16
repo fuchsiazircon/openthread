@@ -153,14 +153,6 @@
  */
 #define OPENTHREAD_CONFIG_MLE_MAX_CHILDREN 128
 
-/**
- * @def OPENTHREAD_CONFIG_PLATFORM_RADIO_SPINEL_RX_FRAME_BUFFER_SIZE
- *
- * Rx frame buffer in openthread
- *
- */
-#define OPENTHREAD_CONFIG_PLATFORM_RADIO_SPINEL_RX_FRAME_BUFFER_SIZE 65535
-
 // The number of outstanding message buffers allowed to be allocated.
 #define OPENTHREAD_CONFIG_NUM_MESSAGE_BUFFERS 512
 
@@ -203,12 +195,6 @@
  *
  */
 #define OPENTHREAD_CONFIG_UPTIME_ENABLE 1
-
-/**
- * This is needed for fuchsia to compile for the change:
- * https://github.com/openthread/openthread/commit/287ff433fb20279d444ffdb1b5a49678d6c847f6
- */
-#define OPENTHREAD_POSIX_CONFIG_RCP_TIME_SYNC_INTERVAL (60 * 1000 * 1000)
 
 /**
  * @def OPENTHREAD_SPINEL_CONFIG_ABORT_ON_UNEXPECTED_RCP_RESET_ENABLE

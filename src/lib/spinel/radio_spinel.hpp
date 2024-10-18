@@ -34,6 +34,8 @@
 #ifndef RADIO_SPINEL_HPP_
 #define RADIO_SPINEL_HPP_
 
+#include <openthread/config.h>
+#include <openthread/platform/diag.h>
 #include <openthread/platform/radio.h>
 
 #include "openthread-spinel-config.h"

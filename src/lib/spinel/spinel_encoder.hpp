@@ -33,6 +33,7 @@
 #ifndef SPINEL_ENCODER_HPP_
 #define SPINEL_ENCODER_HPP_
 
+#include <openthread/config.h>
 #include "openthread-spinel-config.h"
 
 #include <openthread/ip6.h>

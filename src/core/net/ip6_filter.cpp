@@ -36,7 +36,6 @@
 #include <stdio.h>
 
 #include "common/code_utils.hpp"
-#include "common/locator_getters.hpp"
 #include "common/log.hpp"
 #include "instance/instance.hpp"
 #include "meshcop/meshcop.hpp"
@@ -64,9 +63,7 @@ bool Filter::Accept(Message &aMessage) const
 
     SuccessOrExit(headers.ParseFrom(aMessage));
 
-    // Allow only link-local unicast or multicast
-    VerifyOrExit(headers.GetDestinationAddress().IsLinkLocal() ||
-                 headers.GetDestinationAddress().IsLinkLocalMulticast());
+    VerifyOrExit(headers.GetDestinationAddress().IsLinkLocalUnicastOrMulticast());
 
     // Allow all link-local IPv6 datagrams when Thread is not enabled
     if (Get<Mle::MleRouter>().GetRole() == Mle::kRoleDisabled)

@@ -31,9 +31,18 @@
 
 #include <openthread/instance.h>
 
+#include "lib/spinel/coprocessor_type.h"
 #include "lib/spinel/logger.hpp"
 #include "lib/spinel/spinel.h"
 #include "lib/spinel/spinel_interface.hpp"
+
+/**
+ * Represents an opaque (and empty) type corresponding to a SpinelDriver object.
+ *
+ */
+struct otSpinelDriver
+{
+};
 
 namespace ot {
 namespace Spinel {
@@ -48,7 +57,7 @@ static constexpr uint8_t kSpinelHeaderMaxNumIid = 4;
 static constexpr uint8_t kSpinelHeaderMaxNumIid = 1;
 #endif
 
-class SpinelDriver : public Logger
+class SpinelDriver : public otSpinelDriver, public Logger
 {
 public:
     typedef void (
@@ -70,11 +79,15 @@ public:
      *                                         First entry must be the IID of the Host Application.
      * @param[in]  aIidListLength              The Length of the @p aIidList.
      *
+     * @retval  OT_COPROCESSOR_UNKNOWN  The initialization fails.
+     * @retval  OT_COPROCESSOR_RCP      The Co-processor is a RCP.
+     * @retval  OT_COPROCESSOR_NCP      The Co-processor is a NCP.
+     *
      */
-    void Init(SpinelInterface    &aSpinelInterface,
-              bool                aSoftwareReset,
-              const spinel_iid_t *aIidList,
-              uint8_t             aIidListLength);
+    CoprocessorType Init(SpinelInterface    &aSpinelInterface,
+                         bool                aSoftwareReset,
+                         const spinel_iid_t *aIidList,
+                         uint8_t             aIidListLength);
 
     /**
      * Deinitialize this SpinelDriver Instance.
@@ -168,6 +181,20 @@ public:
                         va_list           aArgs);
 
     /*
+     * Sends a spinel command without arguments to the co-processor.
+     *
+     * @param[in] aCommand    The spinel command.
+     * @param[in] aKey        The spinel property key.
+     * @param[in] aTid        The spinel transaction id.
+     *
+     * @retval  OT_ERROR_NONE           Successfully sent the command through spinel interface.
+     * @retval  OT_ERROR_INVALID_STATE  The spinel interface is in an invalid state.
+     * @retval  OT_ERROR_NO_BUFS        The spinel interface doesn't have enough buffer.
+     *
+     */
+    otError SendCommand(uint32_t aCommand, spinel_prop_key_t aKey, spinel_tid_t aTid);
+
+    /*
      * Sets the handler to process the received spinel frame.
      *
      * @param[in] aReceivedFrameHandler  The handler to process received spinel frames.
@@ -196,6 +223,14 @@ public:
      *
      */
     bool CoprocessorHasCap(unsigned int aCapability) { return mCoprocessorCaps.Contains(aCapability); }
+
+    /**
+     * Returns the spinel interface id.
+     *
+     * @returns the spinel interface id.
+     *
+     */
+    spinel_iid_t GetIid(void) { return mIid; }
 
 private:
     static constexpr uint16_t kMaxSpinelFrame    = SPINEL_FRAME_MAX_SIZE;
@@ -270,11 +305,10 @@ private:
                                    void          *aContext);
     void        HandleInitialFrame(const uint8_t *aFrame, uint16_t aLength, uint8_t aHeader, bool &aSave);
 
-    otError SendCommand(uint32_t aCommand, spinel_prop_key_t aKey, spinel_tid_t aTid);
-
-    otError CheckSpinelVersion(void);
-    otError GetCoprocessorVersion(void);
-    otError GetCoprocessorCaps(void);
+    otError         CheckSpinelVersion(void);
+    otError         GetCoprocessorVersion(void);
+    otError         GetCoprocessorCaps(void);
+    CoprocessorType GetCoprocessorType(void);
 
     void ProcessFrameQueue(void);
 

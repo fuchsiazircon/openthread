@@ -421,7 +421,6 @@ openthread_core_files = [
   "common/iterator_utils.hpp",
   "common/linked_list.hpp",
   "common/locator.hpp",
-  "common/locator_getters.hpp",
   "common/log.cpp",
   "common/log.hpp",
   "common/logging.hpp",
@@ -433,6 +432,8 @@ openthread_core_files = [
   "common/notifier.hpp",
   "common/num_utils.hpp",
   "common/numeric_limits.hpp",
+  "common/offset_range.cpp",
+  "common/offset_range.hpp",
   "common/owned_ptr.hpp",
   "common/owning_list.hpp",
   "common/pool.hpp",
@@ -498,6 +499,8 @@ openthread_core_files = [
   "mac/mac_filter.hpp",
   "mac/mac_frame.cpp",
   "mac/mac_frame.hpp",
+  "mac/mac_header_ie.cpp",
+  "mac/mac_header_ie.hpp",
   "mac/mac_links.cpp",
   "mac/mac_links.hpp",
   "mac/mac_types.cpp",
@@ -505,6 +508,7 @@ openthread_core_files = [
   "mac/sub_mac.cpp",
   "mac/sub_mac.hpp",
   "mac/sub_mac_callbacks.cpp",
+  "mac/sub_mac_csl_receiver.cpp",
   "meshcop/announce_begin_client.cpp",
   "meshcop/announce_begin_client.hpp",
   "meshcop/border_agent.cpp",
@@ -513,8 +517,6 @@ openthread_core_files = [
   "meshcop/commissioner.hpp",
   "meshcop/dataset.cpp",
   "meshcop/dataset.hpp",
-  "meshcop/dataset_local.cpp",
-  "meshcop/dataset_local.hpp",
   "meshcop/dataset_manager.cpp",
   "meshcop/dataset_manager.hpp",
   "meshcop/dataset_manager_ftd.cpp",
@@ -772,6 +774,7 @@ openthread_radio_sources = [
   "instance/instance.cpp",
   "mac/link_raw.cpp",
   "mac/mac_frame.cpp",
+  "mac/mac_header_ie.cpp",
   "mac/mac_types.cpp",
   "mac/sub_mac.cpp",
   "mac/sub_mac_callbacks.cpp",
@@ -846,7 +849,10 @@ source_set("libopenthread_core_config") {
     ":core_config",
     "../..:openthread_config",
   ]
-  public_deps = [ "../../include/openthread:openthread_config" ]
+  public_deps = [
+    "../../include/openthread:openthread_config",
+    "../../include/openthread",
+  ]
   public_deps += openthread_core_config_deps
 }
 

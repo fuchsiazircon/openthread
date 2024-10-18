@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c3a72bdc_45115d2a",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2024-10-18T19:57:14Z",
+      "side": 1,
+      "message": "This CL is not using a Sep OT version. It\u0027s using a Oct 15 version instead 4cc1ffd17439db6e0b97b010ad00043d7509f246",
+      "revId": "8a8722d9ad1bcb0870fefe212b718b9c435ec814",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

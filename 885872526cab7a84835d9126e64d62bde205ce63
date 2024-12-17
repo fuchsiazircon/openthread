@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "aded275c_e8b4c3dc",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 5
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2024-12-17T21:59:38Z",
+      "side": 1,
+      "message": "I don\u0027t think the patch 5 is working as intended.. marking it as CR-1 for now",
+      "revId": "885872526cab7a84835d9126e64d62bde205ce63",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

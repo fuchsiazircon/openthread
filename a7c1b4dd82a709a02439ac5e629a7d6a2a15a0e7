@@ -16,6 +16,24 @@
       "message": "nit: This line may be ambiguous. Probably you can directly paste the link https://github.com/openthread/openthread/commit/33a1f095691bd9e5a8743011d8ef03eca363a251 so you it\u0027s more self-explained.",
       "revId": "a7c1b4dd82a709a02439ac5e629a7d6a2a15a0e7",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "3c3cbd18_1395586c",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 1
+      },
+      "lineNbr": 12,
+      "author": {
+        "id": 35983
+      },
+      "writtenOn": "2025-03-17T06:09:32Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "43582033_c546aedb",
+      "revId": "a7c1b4dd82a709a02439ac5e629a7d6a2a15a0e7",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }

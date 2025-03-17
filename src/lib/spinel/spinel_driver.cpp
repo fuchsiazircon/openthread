@@ -34,9 +34,9 @@
 
 #include "common/code_utils.hpp"
 #include "common/new.hpp"
-#include "common/num_utils.hpp"
 #include "lib/platform/exit_code.h"
 #include "lib/spinel/spinel.h"
+#include "lib/utils/math.hpp"
 
 namespace ot {
 namespace Spinel {
@@ -59,11 +59,13 @@ SpinelDriver::SpinelDriver(void)
     mFrameHandlerContext  = this;
 }
 
-void SpinelDriver::Init(SpinelInterface    &aSpinelInterface,
-                        bool                aSoftwareReset,
-                        const spinel_iid_t *aIidList,
-                        uint8_t             aIidListLength)
+CoprocessorType SpinelDriver::Init(SpinelInterface    &aSpinelInterface,
+                                   bool                aSoftwareReset,
+                                   const spinel_iid_t *aIidList,
+                                   uint8_t             aIidListLength)
 {
+    CoprocessorType coprocessorType;
+
     mSpinelInterface = &aSpinelInterface;
     mRxFrameBuffer.Clear();
     SuccessOrDie(mSpinelInterface->Init(HandleReceivedFrame, this, mRxFrameBuffer));
@@ -81,6 +83,15 @@ void SpinelDriver::Init(SpinelInterface    &aSpinelInterface,
     SuccessOrDie(CheckSpinelVersion());
     SuccessOrDie(GetCoprocessorVersion());
     SuccessOrDie(GetCoprocessorCaps());
+
+    coprocessorType = GetCoprocessorType();
+    if (coprocessorType == OT_COPROCESSOR_UNKNOWN)
+    {
+        LogCrit("The coprocessor mode is unknown!");
+        DieNow(OT_EXIT_FAILURE);
+    }
+
+    return coprocessorType;
 }
 
 void SpinelDriver::Deinit(void)
@@ -113,13 +124,14 @@ void SpinelDriver::ResetCoprocessor(bool aSoftwareReset)
     bool hardwareReset;
     bool resetDone = false;
 
+#if OPENTHREAD_CONFIG_MULTIPAN_RCP_ENABLE
     // Avoid resetting the device twice in a row in Multipan RCP architecture
     VerifyOrExit(!mIsCoprocessorReady, resetDone = true);
+#endif
 
     mWaitingKey = SPINEL_PROP_LAST_STATUS;
 
-    if (aSoftwareReset && (SendReset(SPINEL_RESET_STACK) == OT_ERROR_NONE) && (!mIsCoprocessorReady) &&
-        (WaitResponse() == OT_ERROR_NONE))
+    if (aSoftwareReset && (SendReset(SPINEL_RESET_STACK) == OT_ERROR_NONE) && (WaitResponse() == OT_ERROR_NONE))
     {
         VerifyOrExit(mIsCoprocessorReady, resetDone = false);
         LogCrit("Software reset co-processor successfully");
@@ -183,6 +195,7 @@ otError SpinelDriver::SendCommand(uint32_t aCommand, spinel_prop_key_t aKey, spi
     offset = static_cast<uint16_t>(packed);
 
     SuccessOrExit(error = mSpinelInterface->SendFrame(buffer, offset));
+    LogSpinelFrame(buffer, offset, true /* aTx */);
 
 exit:
     return error;
@@ -217,6 +230,7 @@ otError SpinelDriver::SendCommand(uint32_t          aCommand,
     }
 
     SuccessOrExit(error = mSpinelInterface->SendFrame(buffer, offset));
+    LogSpinelFrame(buffer, offset, true /* aTx */);
 
 exit:
     return error;
@@ -236,7 +250,7 @@ otError SpinelDriver::WaitResponse(void)
     otError  error = OT_ERROR_NONE;
     uint64_t end   = otPlatTimeGet() + kMaxWaitTime * kUsPerMs;
 
-    LogDebg("Waiting response: key=%lu", ToUlong(mWaitingKey));
+    LogDebg("Waiting response: key=%lu", Lib::Utils::ToUlong(mWaitingKey));
 
     do
     {
@@ -445,6 +459,22 @@ otError SpinelDriver::GetCoprocessorCaps(void)
     SuccessOrExit(error = WaitResponse());
 exit:
     return error;
+}
+
+CoprocessorType SpinelDriver::GetCoprocessorType(void)
+{
+    CoprocessorType type = OT_COPROCESSOR_UNKNOWN;
+
+    if (CoprocessorHasCap(SPINEL_CAP_CONFIG_RADIO))
+    {
+        type = OT_COPROCESSOR_RCP;
+    }
+    else if (CoprocessorHasCap(SPINEL_CAP_CONFIG_FTD) || CoprocessorHasCap(SPINEL_CAP_CONFIG_MTD))
+    {
+        type = OT_COPROCESSOR_NCP;
+    }
+
+    return type;
 }
 
 void SpinelDriver::ProcessFrameQueue(void)

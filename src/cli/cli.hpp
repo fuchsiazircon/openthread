@@ -40,6 +40,7 @@
 
 #include <stdarg.h>
 
+#include <openthread/border_agent.h>
 #include <openthread/cli.h>
 #include <openthread/dataset.h>
 #include <openthread/dns_client.h>
@@ -47,19 +48,18 @@
 #include <openthread/ip6.h>
 #include <openthread/link.h>
 #include <openthread/logging.h>
-#include <openthread/mesh_diag.h>
 #include <openthread/netdata.h>
 #include <openthread/ping_sender.h>
 #include <openthread/sntp.h>
-#if OPENTHREAD_CONFIG_TCP_ENABLE && OPENTHREAD_CONFIG_CLI_TCP_ENABLE
 #include <openthread/tcp.h>
-#endif
 #include <openthread/thread.h>
 #include <openthread/thread_ftd.h>
 #include <openthread/udp.h>
 
 #include "cli/cli_bbr.hpp"
 #include "cli/cli_br.hpp"
+#include "cli/cli_coap.hpp"
+#include "cli/cli_coap_secure.hpp"
 #include "cli/cli_commissioner.hpp"
 #include "cli/cli_config.h"
 #include "cli/cli_dataset.hpp"
@@ -69,6 +69,7 @@
 #include "cli/cli_link_metrics.hpp"
 #include "cli/cli_mac_filter.hpp"
 #include "cli/cli_mdns.hpp"
+#include "cli/cli_mesh_diag.hpp"
 #include "cli/cli_network_data.hpp"
 #include "cli/cli_ping.hpp"
 #include "cli/cli_srp_client.hpp"
@@ -77,12 +78,6 @@
 #include "cli/cli_tcp.hpp"
 #include "cli/cli_udp.hpp"
 #include "cli/cli_utils.hpp"
-#if OPENTHREAD_CONFIG_COAP_API_ENABLE
-#include "cli/cli_coap.hpp"
-#endif
-#if OPENTHREAD_CONFIG_COAP_SECURE_API_ENABLE
-#include "cli/cli_coap_secure.hpp"
-#endif
 
 #include "common/array.hpp"
 #include "common/code_utils.hpp"
@@ -97,7 +92,6 @@ namespace ot {
  *
  * @brief
  *   This namespace contains definitions for the CLI interpreter.
- *
  */
 namespace Cli {
 
@@ -108,7 +102,6 @@ extern "C" void otCliOutputFormat(const char *aFmt, ...);
 
 /**
  * Implements the CLI interpreter.
- *
  */
 class Interpreter : public OutputImplementer, public Utils
 {
@@ -120,6 +113,7 @@ class Interpreter : public OutputImplementer, public Utils
     friend class Joiner;
     friend class LinkMetrics;
     friend class Mdns;
+    friend class MeshDiag;
     friend class NetworkData;
     friend class PingSender;
     friend class SrpClient;
@@ -144,7 +138,6 @@ public:
      * Returns a reference to the interpreter object.
      *
      * @returns A reference to the interpreter object.
-     *
      */
     static Interpreter &GetInterpreter(void)
     {
@@ -159,7 +152,6 @@ public:
      * @param[in]  aInstance  The OpenThread instance structure.
      * @param[in]  aCallback  A pointer to a callback method.
      * @param[in]  aContext   A pointer to a user context.
-     *
      */
     static void Initialize(otInstance *aInstance, otCliOutputCallback aCallback, void *aContext);
 
@@ -167,17 +159,15 @@ public:
      * Returns whether the interpreter is initialized.
      *
      * @returns  Whether the interpreter is initialized.
-     *
      */
     static bool IsInitialized(void) { return sInterpreter != nullptr; }
 
     /**
      * Interprets a CLI command.
      *
-     * @param[in]  aBuf        A pointer to a string.
-     *
+     * @param[in]  aLine        A pointer to a command string.
      */
-    void ProcessLine(char *aBuf);
+    void ProcessLine(char *aLine);
 
     /**
      * Adds commands to the user command table.
@@ -190,76 +180,6 @@ public:
      * @retval OT_ERROR_FAILED  No available UserCommandsEntry to register requested user commands.
      */
     otError SetUserCommands(const otCliCommand *aCommands, uint8_t aLength, void *aContext);
-
-    static constexpr uint8_t kLinkModeStringSize = sizeof("rdn"); ///< Size of string buffer for a MLE Link Mode.
-
-    /**
-     * Converts a given MLE Link Mode to flag string.
-     *
-     * The characters 'r', 'd', and 'n' are respectively used for `mRxOnWhenIdle`, `mDeviceType` and `mNetworkData`
-     * flags. If all flags are `false`, then "-" is returned.
-     *
-     * @param[in]  aLinkMode       The MLE Link Mode to convert.
-     * @param[out] aStringBuffer   A reference to an string array to place the string.
-     *
-     * @returns A pointer @p aStringBuffer which contains the converted string.
-     *
-     */
-    static const char *LinkModeToString(const otLinkModeConfig &aLinkMode, char (&aStringBuffer)[kLinkModeStringSize]);
-
-    /**
-     * Converts an IPv6 address origin `OT_ADDRESS_ORIGIN_*` value to human-readable string.
-     *
-     * @param[in] aOrigin   The IPv6 address origin to convert.
-     *
-     * @returns A human-readable string representation of @p aOrigin.
-     *
-     */
-    static const char *AddressOriginToString(uint8_t aOrigin);
-
-    /**
-     * Parses a given argument string as a route preference comparing it against  "high", "med", or
-     * "low".
-     *
-     * @param[in]  aArg          The argument string to parse.
-     * @param[out] aPreference   Reference to a `otRoutePreference` to return the parsed preference.
-     *
-     * @retval OT_ERROR_NONE             Successfully parsed @p aArg and updated @p aPreference.
-     * @retval OT_ERROR_INVALID_ARG      @p aArg is not a valid preference string "high", "med", or "low".
-     *
-     */
-    static otError ParsePreference(const Arg &aArg, otRoutePreference &aPreference);
-
-    /**
-     * Converts a route preference value to human-readable string.
-     *
-     * @param[in] aPreference   The preference value to convert (`OT_ROUTE_PREFERENCE_*` values).
-     *
-     * @returns A string representation @p aPreference.
-     *
-     */
-    static const char *PreferenceToString(signed int aPreference);
-
-    /**
-     * Parses the argument as an IP address.
-     *
-     * If the argument string is an IPv4 address, this method will try to synthesize an IPv6 address using preferred
-     * NAT64 prefix in the network data.
-     *
-     * @param[in]  aInstance       A pointer to OpenThread instance.
-     * @param[in]  aArg            The argument string to parse.
-     * @param[out] aAddress        A reference to an `otIp6Address` to output the parsed IPv6 address.
-     * @param[out] aSynthesized    Whether @p aAddress is synthesized from an IPv4 address.
-     *
-     * @retval OT_ERROR_NONE           The argument was parsed successfully.
-     * @retval OT_ERROR_INVALID_ARGS   The argument is empty or does not contain a valid IP address.
-     * @retval OT_ERROR_INVALID_STATE  No valid NAT64 prefix in the network data.
-     *
-     */
-    static otError ParseToIp6Address(otInstance   *aInstance,
-                                     const Arg    &aArg,
-                                     otIp6Address &aAddress,
-                                     bool         &aSynthesized);
 
 protected:
     static Interpreter *sInterpreter;
@@ -280,11 +200,6 @@ private:
     void OutputPrompt(void);
     void OutputResult(otError aError);
 
-    static otError ParseJoinerDiscerner(Arg &aArg, otJoinerDiscerner &aDiscerner);
-#if OPENTHREAD_CONFIG_BORDER_ROUTER_ENABLE
-    static otError ParsePrefix(Arg aArgs[], otBorderRouterConfig &aConfig);
-    static otError ParseRoute(Arg aArgs[], otExternalRouteConfig &aConfig);
-#endif
 #if OPENTHREAD_CONFIG_IP6_BR_COUNTERS_ENABLE
     void OutputBorderRouterCounters(void);
 #endif
@@ -316,27 +231,6 @@ private:
                                    const otIp6Address *aMeshLocalAddress,
                                    uint16_t            aRloc16);
     void        HandleLocateResult(otError aError, const otIp6Address *aMeshLocalAddress, uint16_t aRloc16);
-#endif
-#if OPENTHREAD_CONFIG_MESH_DIAG_ENABLE && OPENTHREAD_FTD
-    static void HandleMeshDiagDiscoverDone(otError aError, otMeshDiagRouterInfo *aRouterInfo, void *aContext);
-    void        HandleMeshDiagDiscoverDone(otError aError, otMeshDiagRouterInfo *aRouterInfo);
-    static void HandleMeshDiagQueryChildTableResult(otError                     aError,
-                                                    const otMeshDiagChildEntry *aChildEntry,
-                                                    void                       *aContext);
-    void        HandleMeshDiagQueryChildTableResult(otError aError, const otMeshDiagChildEntry *aChildEntry);
-    static void HandleMeshDiagQueryChildIp6Addrs(otError                    aError,
-                                                 uint16_t                   aChildRloc16,
-                                                 otMeshDiagIp6AddrIterator *aIp6AddrIterator,
-                                                 void                      *aContext);
-    void        HandleMeshDiagQueryChildIp6Addrs(otError                    aError,
-                                                 uint16_t                   aChildRloc16,
-                                                 otMeshDiagIp6AddrIterator *aIp6AddrIterator);
-    static void HandleMeshDiagQueryRouterNeighborTableResult(otError                              aError,
-                                                             const otMeshDiagRouterNeighborEntry *aNeighborEntry,
-                                                             void                                *aContext);
-    void        HandleMeshDiagQueryRouterNeighborTableResult(otError                              aError,
-                                                             const otMeshDiagRouterNeighborEntry *aNeighborEntry);
-
 #endif
 #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_TMF_PROXY_MLR_ENABLE && OPENTHREAD_CONFIG_COMMISSIONER_ENABLE
     static void HandleMlrRegResult(void               *aContext,
@@ -395,9 +289,12 @@ private:
     void HandleSntpResponse(uint64_t aTime, otError aResult);
 #endif
 
-#if OPENTHREAD_CONFIG_BORDER_AGENT_ENABLE && OPENTHREAD_CONFIG_BORDER_AGENT_EPHEMERAL_KEY_ENABLE
+#if OPENTHREAD_CONFIG_BORDER_AGENT_ENABLE
+    void OutputBorderAgentCounters(const otBorderAgentCounters &aCounters);
+#if OPENTHREAD_CONFIG_BORDER_AGENT_EPHEMERAL_KEY_ENABLE
     static void HandleBorderAgentEphemeralKeyStateChange(void *aContext);
     void        HandleBorderAgentEphemeralKeyStateChange(void);
+#endif
 #endif
 
     static void HandleDetachGracefullyResult(void *aContext);
@@ -412,7 +309,17 @@ private:
     static void HandleIp6Receive(otMessage *aMessage, void *aContext);
 #endif
 
+#if OPENTHREAD_CONFIG_WAKEUP_COORDINATOR_ENABLE
+    static void HandleWakeupResult(otError aError, void *aContext);
+    void        HandleWakeupResult(otError aError);
+#endif
+
 #endif // OPENTHREAD_FTD || OPENTHREAD_MTD
+
+#if OPENTHREAD_CONFIG_DIAG_ENABLE
+    static void HandleDiagOutput(const char *aFormat, va_list aArguments, void *aContext);
+    void        HandleDiagOutput(const char *aFormat, va_list aArguments);
+#endif
 
     void SetCommandTimeout(uint32_t aTimeoutMilli);
 
@@ -500,6 +407,9 @@ private:
 #endif
 #if OPENTHREAD_CONFIG_PING_SENDER_ENABLE
     PingSender mPing;
+#endif
+#if OPENTHREAD_CONFIG_MESH_DIAG_ENABLE && OPENTHREAD_FTD
+    MeshDiag mMeshDiag;
 #endif
 #endif // OPENTHREAD_FTD || OPENTHREAD_MTD
 

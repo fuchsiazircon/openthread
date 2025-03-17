@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "43582033_c546aedb",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 1
+      },
+      "lineNbr": 12,
+      "author": {
+        "id": 64894
+      },
+      "writtenOn": "2025-03-17T05:52:24Z",
+      "side": 1,
+      "message": "nit: This line may be ambiguous. Probably you can directly paste the link https://github.com/openthread/openthread/commit/33a1f095691bd9e5a8743011d8ef03eca363a251 so you it\u0027s more self-explained.",
+      "revId": "a7c1b4dd82a709a02439ac5e629a7d6a2a15a0e7",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}

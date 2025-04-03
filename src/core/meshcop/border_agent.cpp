@@ -151,6 +151,13 @@ void BorderAgent::SetMeshCoPServiceChangedCallback(MeshCoPServiceChangedCallback
     mNotifyMeshCoPServiceChangedTask.Post();
 }
 
+Error BorderAgent::GetMeshCoPServiceTxtData(MeshCoPServiceTxtData &aTxtData) const
+{
+    MeshCoPTxtEncoder meshCoPTxtEncoder(GetInstance(), aTxtData);
+
+    return meshCoPTxtEncoder.EncodeTxtData();
+}
+
 void BorderAgent::HandleNotifierEvents(Events aEvents)
 {
     if (aEvents.Contains(kEventThreadRoleChanged))
@@ -165,6 +172,12 @@ void BorderAgent::HandleNotifierEvents(Events aEvents)
         }
     }
 
+    if (aEvents.ContainsAny(kEventThreadRoleChanged | kEventThreadExtPanIdChanged | kEventThreadNetworkNameChanged |
+                            kEventThreadBackboneRouterStateChanged | kEventActiveDatasetChanged))
+    {
+        PostNotifyMeshCoPServiceChangedTask();
+    }
+
     if (aEvents.ContainsAny(kEventPskcChanged))
     {
         Pskc pskc;
@@ -177,12 +190,6 @@ void BorderAgent::HandleNotifierEvents(Events aEvents)
         // new pskc will be applied for next connection.
         SuccessOrExit(mDtlsTransport.SetPsk(pskc.m8, Pskc::kSize));
         pskc.Clear();
-    }
-
-    if (aEvents.ContainsAny(kEventThreadRoleChanged | kEventThreadExtPanIdChanged | kEventThreadNetworkNameChanged |
-                            kEventThreadBackboneRouterStateChanged | kEventActiveDatasetChanged))
-    {
-        PostNotifyMeshCoPServiceChangedTask();
     }
 
 exit:
@@ -340,18 +347,7 @@ exit:
     FreeMessageOnError(message, error);
 }
 
-void BorderAgent::NotifyMeshCoPServiceChanged(void)
-{
-    MeshCoPTxtEncoder meshCoPTxtEncoder(GetInstance());
-
-    VerifyOrExit(mMeshCoPServiceChangedCallback.IsSet());
-    SuccessOrAssert(meshCoPTxtEncoder.EncodeTxtData());
-
-    mMeshCoPServiceChangedCallback.Invoke(meshCoPTxtEncoder.GetTxtData(), meshCoPTxtEncoder.GetTxtDataLen());
-
-exit:
-    return;
-}
+void BorderAgent::NotifyMeshCoPServiceChanged(void) { mMeshCoPServiceChangedCallback.InvokeIfSet(); }
 
 void BorderAgent::PostNotifyMeshCoPServiceChangedTask(void)
 {
@@ -415,6 +411,7 @@ Error BorderAgent::MeshCoPTxtEncoder::EncodeTxtData(void)
 #if OTBR_ENABLE_BORDER_ROUTING
     SuccessOrExit(error = AppendOmrTxtEntry());
 #endif
+    mTxtData.mLength = mAppender.GetAppendedLength();
 
 exit:
     return error;
@@ -563,12 +560,14 @@ void BorderAgent::EphemeralKeyManager::SetEnabled(bool aEnabled)
     {
         VerifyOrExit(mState == kStateDisabled);
         SetState(kStateStopped);
+        Get<BorderAgent>().PostNotifyMeshCoPServiceChangedTask();
     }
     else
     {
         VerifyOrExit(mState != kStateDisabled);
         Stop();
         SetState(kStateDisabled);
+        Get<BorderAgent>().PostNotifyMeshCoPServiceChangedTask();
     }
 
 exit:

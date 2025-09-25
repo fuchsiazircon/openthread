@@ -68,7 +68,7 @@
  * @returns The aligned pointer.
  */
 #define OT_ALIGN(aPointer, aAlignment) \
-    ((void *)(((uintptr_t)(aPointer) + (aAlignment)-1UL) & ~((uintptr_t)(aAlignment)-1UL)))
+    ((void *)(((uintptr_t)(aPointer) + (aAlignment) - 1UL) & ~((uintptr_t)(aAlignment) - 1UL)))
 
 // Calculates the aligned variable size.
 #define OT_ALIGNED_VAR_SIZE(size, align_type) (((size) + (sizeof(align_type) - 1)) / sizeof(align_type))
@@ -109,14 +109,17 @@
  * @param[in]  aCondition  A Boolean expression to be evaluated.
  * @param[in]  aAction     An optional expression or block to execute when the assertion fails.
  */
-#define VerifyOrExit(...)                 \
-    do                                    \
-    {                                     \
-        if (!(OT_FIRST_ARG(__VA_ARGS__))) \
-        {                                 \
-            OT_SECOND_ARG(__VA_ARGS__);   \
-            goto exit;                    \
-        }                                 \
+#define VerifyOrExit(...)               \
+    do                                  \
+    {                                   \
+        if (OT_FIRST_ARG(__VA_ARGS__))  \
+        {                               \
+        }                               \
+        else                            \
+        {                               \
+            OT_SECOND_ARG(__VA_ARGS__); \
+            goto exit;                  \
+        }                               \
     } while (false)
 
 /**

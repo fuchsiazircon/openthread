@@ -495,7 +495,10 @@ public:
      *
      * @returns The Timeout value.
      */
-    uint8_t GetTimeout(void) const { return (GetTimeoutChildId() & kTimeoutMask) >> kTimeoutOffset; }
+    uint8_t GetTimeout(void) const
+    {
+        return static_cast<uint8_t>(ReadBits<uint16_t, kTimeoutMask>(GetTimeoutChildId()));
+    }
 
     /**
      * Sets the Timeout value.
@@ -504,7 +507,7 @@ public:
      */
     void SetTimeout(uint8_t aTimeout)
     {
-        SetTimeoutChildId((GetTimeoutChildId() & ~kTimeoutMask) | ((aTimeout << kTimeoutOffset) & kTimeoutMask));
+        SetTimeoutChildId(UpdateBits<uint16_t, kTimeoutMask>(GetTimeoutChildId(), aTimeout));
     }
 
     /**
@@ -514,7 +517,7 @@ public:
      */
     LinkQuality GetLinkQuality(void) const
     {
-        return static_cast<LinkQuality>((GetTimeoutChildId() & kLqiMask) >> kLqiOffset);
+        return static_cast<LinkQuality>(ReadBits<uint16_t, kLqiMask>(GetTimeoutChildId()));
     }
 
     /**
@@ -524,7 +527,7 @@ public:
      */
     void SetLinkQuality(LinkQuality aLinkQuality)
     {
-        SetTimeoutChildId((GetTimeoutChildId() & ~kLqiMask) | ((aLinkQuality << kLqiOffset) & kLqiMask));
+        SetTimeoutChildId(UpdateBits<uint16_t, kLqiMask>(GetTimeoutChildId(), aLinkQuality));
     }
 
     /**
@@ -532,7 +535,7 @@ public:
      *
      * @returns The Child ID value.
      */
-    uint16_t GetChildId(void) const { return (GetTimeoutChildId() & kChildIdMask) >> kChildIdOffset; }
+    uint16_t GetChildId(void) const { return ReadBits<uint16_t, kChildIdMask>(GetTimeoutChildId()); }
 
     /**
      * Sets the Child ID value.
@@ -541,7 +544,7 @@ public:
      */
     void SetChildId(uint16_t aChildId)
     {
-        SetTimeoutChildId((GetTimeoutChildId() & ~kChildIdMask) | ((aChildId << kChildIdOffset) & kChildIdMask));
+        SetTimeoutChildId(UpdateBits<uint16_t, kChildIdMask>(GetTimeoutChildId(), aChildId));
     }
 
     /**
@@ -1016,18 +1019,24 @@ OT_TOOL_PACKED_BEGIN
 class AnswerTlv : public Tlv, public TlvInfo<Tlv::kAnswer>
 {
 public:
+    enum IsLastFlag : uint8_t
+    {
+        kMoreToFollow, ///< More answer messages to follow.
+        kIsLast,       ///< This is the last answer for this query.
+    };
+
     /**
      * Initializes the TLV.
      *
-     * @param[in] aIndex   The index value.
-     * @param[in] aIsLast  The "IsLast" flag value.
+     * @param[in] aIndex       The index value.
+     * @param[in] aIsLastFlag  Indicates the `IsLastFlag` value.
      */
-    void Init(uint16_t aIndex, bool aIsLast);
+    void Init(uint16_t aIndex, IsLastFlag aIsLastFlag);
 
     /**
      * Indicates whether or not the "IsLast" flag is set
      *
-     * @retval TRUE   "IsLast" flag si set (this is the last answer for this query).
+     * @retval TRUE   "IsLast" flag is set (this is the last answer for this query).
      * @retval FALSE  "IsLast" flag is not set (more answer messages are expected for this query).
      */
     bool IsLast(void) const { return GetFlagsIndex() & kIsLastFlag; }
@@ -1041,7 +1050,7 @@ public:
 
 private:
     static constexpr uint16_t kIsLastFlag = 1 << 15;
-    static constexpr uint16_t kIndexMask  = 0x7f;
+    static constexpr uint16_t kIndexMask  = 0x7fff;
 
     uint16_t GetFlagsIndex(void) const { return BigEndian::HostSwap16(mFlagsIndex); }
     void     SetFlagsIndex(uint16_t aFlagsIndex) { mFlagsIndex = BigEndian::HostSwap16(aFlagsIndex); }

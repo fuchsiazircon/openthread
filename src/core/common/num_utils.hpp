@@ -100,9 +100,7 @@ template <typename Type> Type Clamp(Type aValue, Type aMin, Type aMax)
  */
 template <typename UintType> uint8_t ClampToUint8(UintType aValue)
 {
-    static_assert(TypeTraits::IsSame<UintType, uint16_t>::kValue || TypeTraits::IsSame<UintType, uint32_t>::kValue ||
-                      TypeTraits::IsSame<UintType, uint64_t>::kValue,
-                  "UintType must be `uint16_t, `uint32_t`, or `uint64_t`");
+    static_assert(TypeTraits::IsUint<UintType>::kValue, "UintType must be an unsigned int (8, 16, 32, or 64 bit len)");
 
     return static_cast<uint8_t>(Min(aValue, static_cast<UintType>(NumericLimits<uint8_t>::kMax)));
 }
@@ -140,12 +138,44 @@ template <typename UintType> uint16_t ClampToUint16(UintType aValue)
  */
 template <typename IntType> int8_t ClampToInt8(IntType aValue)
 {
-    static_assert(TypeTraits::IsSame<IntType, int16_t>::kValue || TypeTraits::IsSame<IntType, int32_t>::kValue ||
-                      TypeTraits::IsSame<IntType, int64_t>::kValue,
-                  "IntType must be `int16_t, `int32_t`, or `int64_t`");
+    static_assert(TypeTraits::IsInt<IntType>::kValue, "IntType must be a signed int (8, 16, 32, 64 bit len)");
 
     return static_cast<int8_t>(Clamp(aValue, static_cast<IntType>(NumericLimits<int8_t>::kMin),
                                      static_cast<IntType>(NumericLimits<int8_t>::kMax)));
+}
+
+/**
+ * Sets a given unsigned integer variable to its maximum possible value.
+ *
+ * @tparam UintType   The unsigned integer type.
+ *
+ * @param[out] aVariable  A reference to the variable to set to its max possible value.
+ */
+template <typename UintType> void SetToUintMax(UintType &aVariable)
+{
+    static_assert(TypeTraits::IsUint<UintType>::kValue, "UintType must be an unsigned int (8, 16, 32, or 64 bit len)");
+
+    aVariable = NumericLimits<UintType>::kMax;
+}
+
+/**
+ * Indicates whether or not the addition of two unsigned integers will result in an overflow.
+ *
+ * @tparam UintType   The value type (MUST be `uint8_t`, `uint16_t`, `uint32_t`, or `uint64_t`).
+ *
+ * @param[in] aFirstValue   The first operand in the addition.
+ * @param[in] aSecondValue  The second operand in the addition.
+ *
+ * @retval TRUE   If the addition can be performed safely and does not cause an overflow.
+ * @retval FALSE  If the addition will result in an overflow.
+ */
+template <typename UintType> bool CanAddSafely(UintType aFirstValue, UintType aSecondValue)
+{
+    static_assert(TypeTraits::IsUint<UintType>::kValue, "UintType must be an unsigned int (8, 16, 32, or 64 bit len)");
+
+    UintType sum = static_cast<UintType>(aFirstValue + aSecondValue);
+
+    return (sum >= aFirstValue);
 }
 
 /**
@@ -162,7 +192,7 @@ template <typename IntType> int8_t ClampToInt8(IntType aValue)
  * @retval TRUE  If @p aValue is within `[aMin, aMax]` (inclusive).
  * @retval FALSE If @p aValue is not within `[aMin, aMax]` (inclusive).
  */
-template <typename Type> Type IsValueInRange(Type aValue, Type aMin, Type aMax)
+template <typename Type> inline constexpr bool IsValueInRange(Type aValue, Type aMin, Type aMax)
 {
     return (aMin <= aValue) && (aValue <= aMax);
 }
@@ -237,32 +267,6 @@ template <typename IntType> inline IntType DivideAndRoundUp(IntType aDividend, I
  * @returns The @p aUint32 value as `unsigned long`.
  */
 inline unsigned long ToUlong(uint32_t aUint32) { return static_cast<unsigned long>(aUint32); }
-
-/**
- * Counts the number of `1` bits in the binary representation of a given unsigned int bit-mask value.
- *
- * @tparam UintType   The unsigned int type (MUST be `uint8_t`, uint16_t`, uint32_t`, or `uint64_t`).
- *
- * @param[in] aMask   A bit mask.
- *
- * @returns The number of `1` bits in @p aMask.
- */
-template <typename UintType> uint8_t CountBitsInMask(UintType aMask)
-{
-    static_assert(TypeTraits::IsSame<UintType, uint8_t>::kValue || TypeTraits::IsSame<UintType, uint16_t>::kValue ||
-                      TypeTraits::IsSame<UintType, uint32_t>::kValue || TypeTraits::IsSame<UintType, uint64_t>::kValue,
-                  "UintType must be `uint8_t`, `uint16_t`, `uint32_t`, or `uint64_t`");
-
-    uint8_t count = 0;
-
-    while (aMask != 0)
-    {
-        aMask &= aMask - 1;
-        count++;
-    }
-
-    return count;
-}
 
 } // namespace ot
 

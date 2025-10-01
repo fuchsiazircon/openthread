@@ -1,5 +1,5 @@
 /*
- *  Copyright (c) 2019, The OpenThread Authors.
+ *  Copyright (c) 2025, The OpenThread Authors.
  *  All rights reserved.
  *
  *  Redistribution and use in source and binary forms, with or without
@@ -26,21 +26,57 @@
  *  POSSIBILITY OF SUCH DAMAGE.
  */
 
-#ifndef FUZZER_PLATFORM_H_
-#define FUZZER_PLATFORM_H_
+/**
+ * @file
+ *   This file includes implementation of bit manipulation utility functions.
+ */
 
-#include <openthread/instance.h>
+#include "bit_utils.hpp"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+#include "common/code_utils.hpp"
+#include "common/num_utils.hpp"
 
-void FuzzerPlatformInit(void);
-void FuzzerPlatformProcess(otInstance *aInstance);
-bool FuzzerPlatformResetWasRequested(void);
+namespace ot {
 
-#ifdef __cplusplus
-} // extern "C"
-#endif
+uint16_t CountMatchingBits(const uint8_t *aFirst, const uint8_t *aSecond, uint16_t aMaxBitLength)
+{
+    uint16_t remainingLen = aMaxBitLength;
+    uint16_t matchedLen   = 0;
+    uint8_t  diffMask     = 0;
 
-#endif // FUZZER_PLATFORM_H_
+    while (remainingLen > 0)
+    {
+        uint16_t len = Min<uint16_t>(remainingLen, kBitsPerByte);
+
+        diffMask = (aFirst[0] ^ aSecond[0]);
+
+        if (diffMask != 0)
+        {
+            break;
+        }
+
+        matchedLen += len;
+        remainingLen -= len;
+        aFirst++;
+        aSecond++;
+    }
+
+    VerifyOrExit(diffMask != 0);
+
+    while (remainingLen > 0)
+    {
+        if ((diffMask & 0x80) != 0)
+        {
+            break;
+        }
+
+        diffMask <<= 1;
+        matchedLen++;
+        remainingLen--;
+    }
+
+exit:
+    return matchedLen;
+}
+
+} // namespace ot

@@ -38,7 +38,9 @@ namespace Nexus {
 
 using ActiveDatasetManager = MeshCoP::ActiveDatasetManager;
 using BorderAgent          = MeshCoP::BorderAgent;
-using EphemeralKeyManager  = ot::MeshCoP::BorderAgent::EphemeralKeyManager;
+using EphemeralKeyManager  = MeshCoP::BorderAgent::EphemeralKeyManager;
+using EpskcEvent           = HistoryTracker::EpskcEvent;
+using Iterator             = HistoryTracker::Iterator;
 using ExtendedPanIdManager = MeshCoP::ExtendedPanIdManager;
 using NameData             = MeshCoP::NameData;
 using NetworkNameManager   = MeshCoP::NetworkNameManager;
@@ -754,6 +756,357 @@ void TestBorderAgentEphemeralKey(void)
     VerifyOrQuit(node0.Get<BorderAgent>().GetCounters().mEpskcInvalidArgsErrors == 2);
 }
 
+EpskcEvent GetNewestEpskcEvent(Node &aNode)
+{
+    const EpskcEvent *epskcEvent = nullptr;
+    Iterator          iter;
+    uint32_t          age;
+    iter.Init();
+
+    epskcEvent = aNode.Get<HistoryTracker::Local>().IterateEpskcEventHistory(iter, age);
+
+    VerifyOrQuit(epskcEvent != nullptr);
+    return *epskcEvent;
+}
+
+void TestHistoryTrackerBorderAgentEpskcEvent(void)
+{
+    static const char kEphemeralKey[] = "nexus1234";
+
+    static constexpr uint16_t kEphemeralKeySize = sizeof(kEphemeralKey) - 1;
+    static constexpr uint16_t kUdpPort          = 49155;
+
+    Core           nexus;
+    Node          &node0 = nexus.CreateNode();
+    Node          &node1 = nexus.CreateNode();
+    Ip6::SockAddr  sockAddr;
+    Coap::Message *message;
+    EpskcEvent     epskcEvent;
+
+    Log("------------------------------------------------------------------------------------------------------");
+    Log("TestHistoryTrackerBorderAgentEpskcEvent");
+
+    nexus.AdvanceTime(0);
+
+    // Form the topology:
+    // - node0 leader acting as Border Agent.
+    // - node1 acting as candidate
+
+    node0.Form();
+    nexus.AdvanceTime(50 * Time::kOneSecondInMsec);
+    VerifyOrQuit(node0.Get<Mle::Mle>().IsLeader());
+    sockAddr.SetAddress(node0.Get<Mle::Mle>().GetLinkLocalAddress());
+    sockAddr.SetPort(kUdpPort);
+
+    SuccessOrQuit(node1.Get<Mac::Mac>().SetPanChannel(node0.Get<Mac::Mac>().GetPanChannel()));
+    node1.Get<Mac::Mac>().SetPanId(node0.Get<Mac::Mac>().GetPanId());
+    node1.Get<ThreadNetif>().Up();
+
+    // Enable the Ephemeral Key feature.
+    node0.Get<EphemeralKeyManager>().SetEnabled(true);
+    VerifyOrQuit(node0.Get<EphemeralKeyManager>().GetState() == EphemeralKeyManager::kStateStopped);
+
+    Log("------------------------------------------------------------------------------------------------------");
+    Log("  Check Ephemeral Key Journey 1: Epskc Mode is activated, then deactivated");
+
+    SuccessOrQuit(node0.Get<EphemeralKeyManager>().Start(kEphemeralKey, /* aTimeout */ 0, kUdpPort));
+    VerifyOrQuit(node0.Get<EphemeralKeyManager>().GetState() == EphemeralKeyManager::kStateStarted);
+
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_ACTIVATED);
+
+    node0.Get<EphemeralKeyManager>().Stop();
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_DEACTIVATED_LOCAL_CLOSE);
+
+    Log("------------------------------------------------------------------------------------------------------");
+    Log("  Check Ephemeral Key Journey 2: Epskc Mode is activated, then deactivated after max failed connection "
+        "attempts");
+
+    SuccessOrQuit(node0.Get<EphemeralKeyManager>().Start(kEphemeralKey, /* aTimeout */ 0, kUdpPort));
+    VerifyOrQuit(node0.Get<EphemeralKeyManager>().GetState() == EphemeralKeyManager::kStateStarted);
+    SuccessOrQuit(node0.Get<Ip6::Filter>().AddUnsecurePort(kUdpPort));
+
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_ACTIVATED);
+
+    nexus.AdvanceTime(0);
+
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().Open());
+    SuccessOrQuit(
+        node1.Get<Tmf::SecureAgent>().SetPsk(reinterpret_cast<const uint8_t *>(kEphemeralKey), kEphemeralKeySize - 2));
+
+    for (uint8_t numAttempts = 1; numAttempts < 10; numAttempts++)
+    {
+        Log("  Attempt %u to connect with the wrong key", numAttempts);
+
+        SuccessOrQuit(node1.Get<Tmf::SecureAgent>().Connect(sockAddr));
+
+        nexus.AdvanceTime(3 * Time::kOneSecondInMsec);
+
+        VerifyOrQuit(!node1.Get<Tmf::SecureAgent>().IsConnected());
+        VerifyOrQuit(node0.Get<EphemeralKeyManager>().GetState() == EphemeralKeyManager::kStateStarted);
+    }
+
+    Log("  Attempt 10 (final attempt) to connect with the wrong key, check that ephemeral key use is stopped");
+
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().Connect(sockAddr));
+    nexus.AdvanceTime(3 * Time::kOneSecondInMsec);
+
+    VerifyOrQuit(!node1.Get<Tmf::SecureAgent>().IsConnected());
+    VerifyOrQuit(node0.Get<EphemeralKeyManager>().GetState() == EphemeralKeyManager::kStateStopped);
+
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_DEACTIVATED_MAX_ATTEMPTS);
+
+    Log("------------------------------------------------------------------------------------------------------");
+    Log("  Check Ephemeral Key Journey 3: The session is connected successfully, then disconnected by API");
+
+    SuccessOrQuit(node0.Get<EphemeralKeyManager>().Start(kEphemeralKey, /* aTimeout */ 0, kUdpPort));
+    VerifyOrQuit(node0.Get<EphemeralKeyManager>().GetState() == EphemeralKeyManager::kStateStarted);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_ACTIVATED);
+
+    SuccessOrQuit(
+        node1.Get<Tmf::SecureAgent>().SetPsk(reinterpret_cast<const uint8_t *>(kEphemeralKey), kEphemeralKeySize));
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().Connect(sockAddr));
+    nexus.AdvanceTime(3 * Time::kOneSecondInMsec);
+    VerifyOrQuit(node1.Get<Tmf::SecureAgent>().IsConnected());
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_CONNECTED);
+
+    node0.Get<EphemeralKeyManager>().Stop();
+    nexus.AdvanceTime(3 * Time::kOneSecondInMsec);
+
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_DEACTIVATED_LOCAL_CLOSE);
+
+    Log("------------------------------------------------------------------------------------------------------");
+    Log("  Check Ephemeral Key Journey 4: The session is connected successfully. And the candidate petitioned as an "
+        "active commissioner. The session is disconnected by the remote.");
+
+    SuccessOrQuit(node0.Get<EphemeralKeyManager>().Start(kEphemeralKey, /* aTimeout */ 0, kUdpPort));
+    VerifyOrQuit(node0.Get<EphemeralKeyManager>().GetState() == EphemeralKeyManager::kStateStarted);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_ACTIVATED);
+
+    VerifyOrQuit(!node1.Get<Tmf::SecureAgent>().IsConnected());
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().Connect(sockAddr));
+
+    nexus.AdvanceTime(3 * Time::kOneSecondInMsec);
+    VerifyOrQuit(node1.Get<Tmf::SecureAgent>().IsConnected());
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_CONNECTED);
+
+    message = node1.Get<Tmf::SecureAgent>().NewPriorityConfirmablePostMessage(kUriCommissionerPetition);
+    VerifyOrQuit(message != nullptr);
+    SuccessOrQuit(Tlv::Append<MeshCoP::CommissionerIdTlv>(*message, "node1"));
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().SendMessage(*message));
+
+    nexus.AdvanceTime(1 * Time::kOneSecondInMsec);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_PETITIONED);
+
+    node1.Get<Tmf::SecureAgent>().Disconnect();
+    nexus.AdvanceTime(3 * Time::kOneSecondInMsec);
+
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_DEACTIVATED_REMOTE_CLOSE);
+
+    Log("------------------------------------------------------------------------------------------------------");
+    Log("  Check Ephemeral Key Journey 5: The session is connected successfully. And the active dataset is fetched. "
+        "The session is disconnected by the remote.");
+
+    SuccessOrQuit(node0.Get<EphemeralKeyManager>().Start(kEphemeralKey, /* aTimeout */ 0, kUdpPort));
+    VerifyOrQuit(node0.Get<EphemeralKeyManager>().GetState() == EphemeralKeyManager::kStateStarted);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_ACTIVATED);
+
+    VerifyOrQuit(!node1.Get<Tmf::SecureAgent>().IsConnected());
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().Connect(sockAddr));
+
+    nexus.AdvanceTime(3 * Time::kOneSecondInMsec);
+    VerifyOrQuit(node1.Get<Tmf::SecureAgent>().IsConnected());
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_CONNECTED);
+
+    message = node1.Get<Tmf::SecureAgent>().NewPriorityConfirmablePostMessage(kUriCommissionerPetition);
+    VerifyOrQuit(message != nullptr);
+    SuccessOrQuit(Tlv::Append<MeshCoP::CommissionerIdTlv>(*message, "node1"));
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().SendMessage(*message));
+
+    nexus.AdvanceTime(1 * Time::kOneSecondInMsec);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_PETITIONED);
+
+    message = node1.Get<Tmf::SecureAgent>().NewPriorityConfirmablePostMessage(kUriActiveGet);
+    VerifyOrQuit(message != nullptr);
+    SuccessOrQuit(Tlv::Append<MeshCoP::CommissionerIdTlv>(*message, "node1"));
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().SendMessage(*message));
+
+    nexus.AdvanceTime(1 * Time::kOneSecondInMsec);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_RETRIEVED_ACTIVE_DATASET);
+
+    node1.Get<Tmf::SecureAgent>().Disconnect();
+    nexus.AdvanceTime(3 * Time::kOneSecondInMsec);
+
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_DEACTIVATED_REMOTE_CLOSE);
+
+    Log("------------------------------------------------------------------------------------------------------");
+    Log("  Check Ephemeral Key Journey 6: The session is connected successfully. And the pending dataset is fetched. "
+        "The session is disconnected by the remote.");
+
+    SuccessOrQuit(node0.Get<EphemeralKeyManager>().Start(kEphemeralKey, /* aTimeout */ 0, kUdpPort));
+    VerifyOrQuit(node0.Get<EphemeralKeyManager>().GetState() == EphemeralKeyManager::kStateStarted);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_ACTIVATED);
+
+    VerifyOrQuit(!node1.Get<Tmf::SecureAgent>().IsConnected());
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().Connect(sockAddr));
+
+    nexus.AdvanceTime(3 * Time::kOneSecondInMsec);
+    VerifyOrQuit(node1.Get<Tmf::SecureAgent>().IsConnected());
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_CONNECTED);
+
+    message = node1.Get<Tmf::SecureAgent>().NewPriorityConfirmablePostMessage(kUriCommissionerPetition);
+    VerifyOrQuit(message != nullptr);
+    SuccessOrQuit(Tlv::Append<MeshCoP::CommissionerIdTlv>(*message, "node1"));
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().SendMessage(*message));
+
+    nexus.AdvanceTime(1 * Time::kOneSecondInMsec);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_PETITIONED);
+
+    message = node1.Get<Tmf::SecureAgent>().NewPriorityConfirmablePostMessage(kUriActiveGet);
+    VerifyOrQuit(message != nullptr);
+    SuccessOrQuit(Tlv::Append<MeshCoP::CommissionerIdTlv>(*message, "node1"));
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().SendMessage(*message));
+
+    nexus.AdvanceTime(1 * Time::kOneSecondInMsec);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_RETRIEVED_ACTIVE_DATASET);
+
+    message = node1.Get<Tmf::SecureAgent>().NewPriorityConfirmablePostMessage(kUriPendingGet);
+    VerifyOrQuit(message != nullptr);
+    SuccessOrQuit(Tlv::Append<MeshCoP::CommissionerIdTlv>(*message, "node1"));
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().SendMessage(*message));
+
+    nexus.AdvanceTime(1 * Time::kOneSecondInMsec);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_RETRIEVED_PENDING_DATASET);
+
+    node1.Get<Tmf::SecureAgent>().Disconnect();
+    nexus.AdvanceTime(3 * Time::kOneSecondInMsec);
+
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_DEACTIVATED_REMOTE_CLOSE);
+
+    Log("------------------------------------------------------------------------------------------------------");
+    Log("  Check Ephemeral Key Journey 7: The session is connected successfully. And the pending dataset is fetched. "
+        "The session is due to session timeout.");
+    SuccessOrQuit(node0.Get<EphemeralKeyManager>().Start(kEphemeralKey, /* aTimeout */ 0, kUdpPort));
+    VerifyOrQuit(node0.Get<EphemeralKeyManager>().GetState() == EphemeralKeyManager::kStateStarted);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_ACTIVATED);
+
+    VerifyOrQuit(!node1.Get<Tmf::SecureAgent>().IsConnected());
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().Connect(sockAddr));
+
+    nexus.AdvanceTime(3 * Time::kOneSecondInMsec);
+    VerifyOrQuit(node1.Get<Tmf::SecureAgent>().IsConnected());
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_CONNECTED);
+
+    message = node1.Get<Tmf::SecureAgent>().NewPriorityConfirmablePostMessage(kUriCommissionerPetition);
+    VerifyOrQuit(message != nullptr);
+    SuccessOrQuit(Tlv::Append<MeshCoP::CommissionerIdTlv>(*message, "node1"));
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().SendMessage(*message));
+
+    nexus.AdvanceTime(1 * Time::kOneSecondInMsec);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_PETITIONED);
+
+    message = node1.Get<Tmf::SecureAgent>().NewPriorityConfirmablePostMessage(kUriActiveGet);
+    VerifyOrQuit(message != nullptr);
+    SuccessOrQuit(Tlv::Append<MeshCoP::CommissionerIdTlv>(*message, "node1"));
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().SendMessage(*message));
+
+    nexus.AdvanceTime(1 * Time::kOneSecondInMsec);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_RETRIEVED_ACTIVE_DATASET);
+
+    message = node1.Get<Tmf::SecureAgent>().NewPriorityConfirmablePostMessage(kUriPendingGet);
+    VerifyOrQuit(message != nullptr);
+    SuccessOrQuit(Tlv::Append<MeshCoP::CommissionerIdTlv>(*message, "node1"));
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().SendMessage(*message));
+
+    nexus.AdvanceTime(1 * Time::kOneSecondInMsec);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_RETRIEVED_PENDING_DATASET);
+
+    static constexpr uint32_t kKeepAliveTimeout = 50 * 1000; // Timeout to reject a commissioner (in msec)
+    nexus.AdvanceTime(kKeepAliveTimeout);                    // Wait for the session timeout
+    VerifyOrQuit(!node1.Get<Tmf::SecureAgent>().IsConnected());
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_DEACTIVATED_SESSION_TIMEOUT);
+
+    Log("------------------------------------------------------------------------------------------------------");
+    Log("  Check Ephemeral Key Journey 8: The session is connected successfully. The epskc mode is deactivated due to "
+        "timeout.");
+    SuccessOrQuit(node0.Get<EphemeralKeyManager>().Start(kEphemeralKey, /* aTimeout */ 0, kUdpPort));
+    VerifyOrQuit(node0.Get<EphemeralKeyManager>().GetState() == EphemeralKeyManager::kStateStarted);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_ACTIVATED);
+
+    VerifyOrQuit(!node1.Get<Tmf::SecureAgent>().IsConnected());
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().Connect(sockAddr));
+
+    nexus.AdvanceTime(3 * Time::kOneSecondInMsec);
+    VerifyOrQuit(node1.Get<Tmf::SecureAgent>().IsConnected());
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_CONNECTED);
+
+    message = node1.Get<Tmf::SecureAgent>().NewPriorityConfirmablePostMessage(kUriCommissionerPetition);
+    VerifyOrQuit(message != nullptr);
+    SuccessOrQuit(Tlv::Append<MeshCoP::CommissionerIdTlv>(*message, "node1"));
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().SendMessage(*message));
+    nexus.AdvanceTime(1 * Time::kOneSecondInMsec);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_PETITIONED);
+
+    // Send a KeepAlive message every 30s until ePSKc mode timed out
+    for (uint8_t i = 0; i < EphemeralKeyManager::kDefaultTimeout / (30 * Time::kOneSecondInMsec) - 1; i++)
+    {
+        if (!node1.Get<Tmf::SecureAgent>().IsConnected())
+        {
+            break;
+        }
+        message = node1.Get<Tmf::SecureAgent>().NewPriorityConfirmablePostMessage(kUriCommissionerKeepAlive);
+        VerifyOrQuit(message != nullptr);
+        SuccessOrQuit(Tlv::Append<MeshCoP::StateTlv>(*message, MeshCoP::StateTlv::kAccept));
+        SuccessOrQuit(Tlv::Append<MeshCoP::CommissionerIdTlv>(*message, "node1"));
+        SuccessOrQuit(node1.Get<Tmf::SecureAgent>().SendMessage(*message));
+        nexus.AdvanceTime(30 * Time::kOneSecondInMsec);
+
+        epskcEvent = GetNewestEpskcEvent(node0);
+        VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_KEEP_ALIVE);
+    }
+
+    message = node1.Get<Tmf::SecureAgent>().NewPriorityConfirmablePostMessage(kUriCommissionerKeepAlive);
+    VerifyOrQuit(message != nullptr);
+    SuccessOrQuit(Tlv::Append<MeshCoP::StateTlv>(*message, MeshCoP::StateTlv::kAccept));
+    SuccessOrQuit(Tlv::Append<MeshCoP::CommissionerIdTlv>(*message, "node1"));
+    SuccessOrQuit(node1.Get<Tmf::SecureAgent>().SendMessage(*message));
+    nexus.AdvanceTime(30 * Time::kOneSecondInMsec);
+
+    VerifyOrQuit(node0.Get<EphemeralKeyManager>().GetState() == EphemeralKeyManager::kStateStopped);
+    epskcEvent = GetNewestEpskcEvent(node0);
+    VerifyOrQuit(epskcEvent == OT_HISTORY_TRACKER_BORDER_AGENT_EPSKC_EVENT_DEACTIVATED_EPSKC_TIMEOUT);
+}
+
 //----------------------------------------------------------------------------------------------------------------------
 
 struct TxtData
@@ -895,7 +1248,7 @@ void ValidateMeshCoPTxtData(TxtData &aTxtData, Node &aNode)
     aTxtData.ValidateFormat();
     aTxtData.LogAllTxtEntries();
 
-    SuccessOrQuit(aNode.Get<BorderAgent>().GetId(id));
+    aNode.Get<BorderAgent>().GetId(id);
     aTxtData.ValidateKey("id", id);
     aTxtData.ValidateKey("rv", "1");
     aTxtData.ValidateKey("nn", aNode.Get<NetworkNameManager>().GetNetworkName().GetAsCString());
@@ -1021,7 +1374,7 @@ void TestBorderAgentTxtDataCallback(void)
     newId.GenerateRandom();
 
     callbackInvoked = false;
-    SuccessOrQuit(node0.Get<BorderAgent>().SetId(newId));
+    node0.Get<BorderAgent>().SetId(newId);
 
     nexus.AdvanceTime(1);
     ReadAndValidateMeshCoPTxtData(node0);
@@ -1030,7 +1383,7 @@ void TestBorderAgentTxtDataCallback(void)
     // correctly detected and does not trigger the callback.
 
     callbackInvoked = false;
-    SuccessOrQuit(node0.Get<BorderAgent>().SetId(newId));
+    node0.Get<BorderAgent>().SetId(newId);
     nexus.AdvanceTime(1);
     VerifyOrQuit(!callbackInvoked);
 
@@ -1058,6 +1411,81 @@ void TestBorderAgentTxtDataCallback(void)
 
 //----------------------------------------------------------------------------------------------------------------------
 
+static constexpr uint32_t kInfraIfIndex   = 1;
+static constexpr uint16_t kMaxEntries     = 5;
+static constexpr uint16_t kMaxTxtDataSize = 128;
+
+typedef Dns::Name::Buffer DnsName;
+
+struct BrowseOutcome
+{
+    DnsName  mServiceInstance;
+    uint32_t mTtl;
+};
+
+struct SrvOutcome
+{
+    DnsName  mHostName;
+    uint16_t mPort;
+    uint32_t mTtl;
+};
+
+struct TxtOutcome
+{
+    uint8_t  mTxtData[kMaxTxtDataSize];
+    uint16_t mTxtDataLength;
+    uint32_t mTtl;
+};
+
+static Array<BrowseOutcome, kMaxEntries> sBrowseOutcomes;
+static Array<SrvOutcome, kMaxEntries>    sSrvOutcomes;
+static Array<TxtOutcome, kMaxEntries>    sTxtOutcomes;
+
+void HandleBrowseCallback(otInstance *aInstance, const Dns::Multicast::Core::BrowseResult *aResult)
+{
+    BrowseOutcome *outcome;
+
+    VerifyOrQuit(aInstance != nullptr);
+    VerifyOrQuit(aResult->mInfraIfIndex == kInfraIfIndex);
+
+    outcome = sBrowseOutcomes.PushBack();
+    VerifyOrQuit(outcome != nullptr);
+
+    SuccessOrQuit(StringCopy(outcome->mServiceInstance, aResult->mServiceInstance));
+    outcome->mTtl = aResult->mTtl;
+}
+
+void HandleSrvCallback(otInstance *aInstance, const Dns::Multicast::Core::SrvResult *aResult)
+{
+    SrvOutcome *outcome;
+
+    VerifyOrQuit(aInstance != nullptr);
+    VerifyOrQuit(aResult->mInfraIfIndex == kInfraIfIndex);
+
+    outcome = sSrvOutcomes.PushBack();
+    VerifyOrQuit(outcome != nullptr);
+
+    SuccessOrQuit(StringCopy(outcome->mHostName, aResult->mHostName));
+    outcome->mPort = aResult->mPort;
+    outcome->mTtl  = aResult->mTtl;
+}
+
+void HandleTxtCallback(otInstance *aInstance, const Dns::Multicast::Core::TxtResult *aResult)
+{
+    TxtOutcome *outcome;
+
+    VerifyOrQuit(aInstance != nullptr);
+    VerifyOrQuit(aResult->mInfraIfIndex == kInfraIfIndex);
+
+    outcome = sTxtOutcomes.PushBack();
+    VerifyOrQuit(outcome != nullptr);
+
+    VerifyOrQuit(aResult->mTxtDataLength < kMaxTxtDataSize);
+    memcpy(outcome->mTxtData, aResult->mTxtData, aResult->mTxtDataLength);
+    outcome->mTxtDataLength = aResult->mTxtDataLength;
+    outcome->mTtl           = aResult->mTtl;
+}
+
 void ValidateRegisteredServiceData(Dns::Multicast::Core::Service &aService, Node &aNode)
 {
     TxtData txtData;
@@ -1066,33 +1494,43 @@ void ValidateRegisteredServiceData(Dns::Multicast::Core::Service &aService, Node
     ValidateMeshCoPTxtData(txtData, aNode);
 }
 
-void TestBorderAgentServiceRegisteration(void)
+void TestBorderAgentServiceRegistration(void)
 {
     static const char    kDefaultServiceBaseName[] = OPENTHREAD_CONFIG_BORDER_AGENT_MESHCOP_SERVICE_BASE_NAME;
     static const char    kEphemeralKey[]           = "nexus1234";
     static const uint8_t kVendorTxtData[]          = {8, 'v', 'n', '=', 'n', 'e', 'x', 'u', 's'};
 
-    static constexpr uint32_t kUdpPort      = 49155;
-    static constexpr uint32_t kInfraIfIndex = 1;
+    static constexpr uint32_t kUdpPort = 49155;
 
-    Core                             nexus;
-    Node                            &node0 = nexus.CreateNode();
-    Dns::Multicast::Core::Iterator  *iterator;
-    Dns::Multicast::Core::Service    service;
-    Dns::Multicast::Core::EntryState entryState;
-    uint16_t                         txtDataLengthWithNoVendorData;
+    Core                              nexus;
+    Node                             &node0 = nexus.CreateNode();
+    Node                             &node1 = nexus.CreateNode();
+    Dns::Multicast::Core::Iterator   *iterator;
+    Dns::Multicast::Core::Service     service;
+    Dns::Multicast::Core::EntryState  entryState;
+    Dns::Multicast::Core::Browser     browser;
+    Dns::Multicast::Core::SrvResolver srvResolver;
+    Dns::Multicast::Core::TxtResolver txtResolver;
+    TxtData                           txtData;
+    uint16_t                          txtDataLengthWithNoVendorData;
 
     Log("------------------------------------------------------------------------------------------------------");
-    Log("TestBorderAgentServiceRegisteration");
+    Log("TestBorderAgentServiceRegistration");
 
     nexus.AdvanceTime(0);
 
     node0.Form();
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+    // Disable Border Agent function on node1
+    node1.Get<MeshCoP::BorderAgent>().SetEnabled(false);
+
+    // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     // Enable mDNS
     SuccessOrQuit(node0.Get<Dns::Multicast::Core>().SetEnabled(true, kInfraIfIndex));
     VerifyOrQuit(node0.Get<Dns::Multicast::Core>().IsEnabled());
+    SuccessOrQuit(node1.Get<Dns::Multicast::Core>().SetEnabled(true, kInfraIfIndex));
+    VerifyOrQuit(node1.Get<Dns::Multicast::Core>().IsEnabled());
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
@@ -1133,7 +1571,52 @@ void TestBorderAgentServiceRegisteration(void)
     node0.Get<Dns::Multicast::Core>().FreeIterator(*iterator);
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-    Log("Enable ans start ephemeral key");
+    Log("Validate that the service can be resolved on other nodes");
+
+    ClearAllBytes(browser);
+    browser.mServiceType  = "_meshcop._udp";
+    browser.mInfraIfIndex = kInfraIfIndex;
+    browser.mCallback     = HandleBrowseCallback;
+    SuccessOrQuit(node1.Get<Dns::Multicast::Core>().StartBrowser(browser));
+
+    nexus.AdvanceTime(5 * Time::kOneSecondInMsec);
+
+    VerifyOrQuit(sBrowseOutcomes.GetLength() == 1);
+    VerifyOrQuit(StringStartsWith(sBrowseOutcomes[0].mServiceInstance, kDefaultServiceBaseName));
+    VerifyOrQuit(sBrowseOutcomes[0].mTtl > 0);
+
+    ClearAllBytes(srvResolver);
+    srvResolver.mServiceInstance = sBrowseOutcomes[0].mServiceInstance;
+    srvResolver.mServiceType     = browser.mServiceType;
+    srvResolver.mInfraIfIndex    = kInfraIfIndex;
+    srvResolver.mCallback        = HandleSrvCallback;
+    SuccessOrQuit(node1.Get<Dns::Multicast::Core>().StartSrvResolver(srvResolver));
+
+    ClearAllBytes(txtResolver);
+    txtResolver.mServiceInstance = sBrowseOutcomes[0].mServiceInstance;
+    txtResolver.mServiceType     = browser.mServiceType;
+    txtResolver.mInfraIfIndex    = kInfraIfIndex;
+    txtResolver.mCallback        = HandleTxtCallback;
+    SuccessOrQuit(node1.Get<Dns::Multicast::Core>().StartTxtResolver(txtResolver));
+
+    nexus.AdvanceTime(5 * Time::kOneSecondInMsec);
+
+    VerifyOrQuit(sSrvOutcomes.GetLength() == 1);
+    VerifyOrQuit(StringStartsWith(sSrvOutcomes[0].mHostName, "ot"));
+    VerifyOrQuit(sSrvOutcomes[0].mTtl > 0);
+    VerifyOrQuit(sSrvOutcomes[0].mPort == node0.Get<MeshCoP::BorderAgent>().GetUdpPort());
+
+    VerifyOrQuit(sTxtOutcomes.GetLength() == 1);
+    VerifyOrQuit(sTxtOutcomes[0].mTtl > 0);
+    txtData.Init(sTxtOutcomes[0].mTxtData, sTxtOutcomes[0].mTxtDataLength);
+    ValidateMeshCoPTxtData(txtData, node0);
+
+    sBrowseOutcomes.Clear();
+    sSrvOutcomes.Clear();
+    sTxtOutcomes.Clear();
+
+    // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+    Log("Enable and start ephemeral key");
 
     node0.Get<EphemeralKeyManager>().SetEnabled(true);
     VerifyOrQuit(node0.Get<EphemeralKeyManager>().GetState() == EphemeralKeyManager::kStateStopped);
@@ -1191,6 +1674,10 @@ void TestBorderAgentServiceRegisteration(void)
     VerifyOrQuit(node0.Get<Dns::Multicast::Core>().GetNextService(*iterator, service, entryState) == kErrorNotFound);
 
     node0.Get<Dns::Multicast::Core>().FreeIterator(*iterator);
+
+    VerifyOrQuit(sBrowseOutcomes.GetLength() == 0);
+    VerifyOrQuit(sSrvOutcomes.GetLength() == 0);
+    VerifyOrQuit(sTxtOutcomes.GetLength() == 0);
 
     Log("Wait for the ephemeral key to expire and validate the registered service is removed");
 
@@ -1253,6 +1740,27 @@ void TestBorderAgentServiceRegisteration(void)
 
     node0.Get<Dns::Multicast::Core>().FreeIterator(*iterator);
 
+    // Check browser/resolver outcome on node1
+
+    VerifyOrQuit(sSrvOutcomes.GetLength() == 1);
+    VerifyOrQuit(sSrvOutcomes[0].mTtl == 0);
+    SuccessOrQuit(node1.Get<Dns::Multicast::Core>().StopSrvResolver(srvResolver));
+
+    VerifyOrQuit(sTxtOutcomes.GetLength() == 1);
+    VerifyOrQuit(sTxtOutcomes[0].mTtl == 0);
+    SuccessOrQuit(node1.Get<Dns::Multicast::Core>().StopTxtResolver(txtResolver));
+
+    VerifyOrQuit(sBrowseOutcomes.GetLength() == 2);
+    VerifyOrQuit(sBrowseOutcomes[0].mTtl == 0);
+    VerifyOrQuit(StringStartsWith(sBrowseOutcomes[0].mServiceInstance, kDefaultServiceBaseName));
+
+    VerifyOrQuit(sBrowseOutcomes[1].mTtl > 0);
+    VerifyOrQuit(StringStartsWith(sBrowseOutcomes[1].mServiceInstance, "OpenThreadAgent"));
+
+    sBrowseOutcomes.Clear();
+    sSrvOutcomes.Clear();
+    sTxtOutcomes.Clear();
+
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     Log("Disable Border Agent and validate that registered service is removed");
 
@@ -1267,6 +1775,12 @@ void TestBorderAgentServiceRegisteration(void)
     VerifyOrQuit(node0.Get<Dns::Multicast::Core>().GetNextService(*iterator, service, entryState) == kErrorNotFound);
 
     node0.Get<Dns::Multicast::Core>().FreeIterator(*iterator);
+
+    VerifyOrQuit(sBrowseOutcomes.GetLength() == 1);
+    VerifyOrQuit(sBrowseOutcomes[0].mTtl == 0);
+    VerifyOrQuit(StringStartsWith(sBrowseOutcomes[0].mServiceInstance, "OpenThreadAgent"));
+
+    sBrowseOutcomes.Clear();
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     Log("Re-enable Border Agent and validate that service is registered again");
@@ -1301,6 +1815,12 @@ void TestBorderAgentServiceRegisteration(void)
     VerifyOrQuit(node0.Get<Dns::Multicast::Core>().GetNextService(*iterator, service, entryState) == kErrorNotFound);
 
     node0.Get<Dns::Multicast::Core>().FreeIterator(*iterator);
+
+    VerifyOrQuit(sBrowseOutcomes.GetLength() == 1);
+    VerifyOrQuit(sBrowseOutcomes[0].mTtl > 0);
+    VerifyOrQuit(StringStartsWith(sBrowseOutcomes[0].mServiceInstance, "OpenThreadAgent"));
+
+    sBrowseOutcomes.Clear();
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     Log("Set vendor TXT data and validate that it is included in the registered mDNS service");
@@ -1380,8 +1900,9 @@ int main(void)
 {
     ot::Nexus::TestBorderAgent();
     ot::Nexus::TestBorderAgentEphemeralKey();
+    ot::Nexus::TestHistoryTrackerBorderAgentEpskcEvent();
     ot::Nexus::TestBorderAgentTxtDataCallback();
-    ot::Nexus::TestBorderAgentServiceRegisteration();
+    ot::Nexus::TestBorderAgentServiceRegistration();
     printf("All tests passed\n");
     return 0;
 }

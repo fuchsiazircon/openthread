@@ -39,6 +39,7 @@
 #if OPENTHREAD_CONFIG_BORDER_AGENT_ENABLE
 
 #include <openthread/border_agent.h>
+#include <openthread/history_tracker.h>
 
 #include "border_router/routing_manager.hpp"
 #include "common/appender.hpp"
@@ -192,11 +193,8 @@ public:
      * Border Router/Agent device.
      *
      * @param[out] aId  Reference to return the Border Agent ID.
-     *
-     * @retval kErrorNone  If successfully retrieved the Border Agent ID.
-     * @retval ...         If failed to retrieve the Border Agent ID.
      */
-    Error GetId(Id &aId);
+    void GetId(Id &aId);
 
     /**
      * Sets the Border Agent ID.
@@ -206,11 +204,8 @@ public:
      * method, a random ID will be generated and returned when `GetId()` is called.
      *
      * @param[in] aId   The Border Agent ID.
-     *
-     * @retval kErrorNone  If successfully set the Border Agent ID.
-     * @retval ...         If failed to set the Border Agent ID.
      */
-    Error SetId(const Id &aId);
+    void SetId(const Id &aId);
 #endif
 
     /**
@@ -389,26 +384,28 @@ public:
 
         static_assert(kMaxKeyLength <= Dtls::Transport::kPskMaxLength, "Max e-key len is larger than max PSK len");
 
-        enum StopReason : uint8_t
+        enum DeactivationReason : uint8_t
         {
             kReasonLocalDisconnect,
             kReasonPeerDisconnect,
             kReasonSessionError,
+            kReasonSessionTimeout,
             kReasonMaxFailedAttempts,
-            kReasonTimeout,
+            kReasonEpskcTimeout,
             kReasonUnknown,
         };
 
         explicit EphemeralKeyManager(Instance &aInstance);
 
         void SetState(State aState);
-        void Stop(StopReason aReason);
+        void Stop(DeactivationReason aReason);
         void HandleTimer(void);
         void HandleTask(void);
         bool OwnsSession(CoapDtlsSession &aSession) const { return mCoapDtlsSession == &aSession; }
         void HandleSessionConnected(void);
         void HandleSessionDisconnected(SecureSession::ConnectEvent aEvent);
         void HandleCommissionerPetitionAccepted(void);
+        void UpdateCountersAndRecordEvent(DeactivationReason aReason);
 #if OPENTHREAD_CONFIG_BORDER_AGENT_MESHCOP_SERVICE_ENABLE
         bool ShouldRegisterService(void) const;
         void RegisterOrUnregisterService(void);
@@ -423,7 +420,7 @@ public:
         void                  HandleTransportClosed(void);
 
 #if OT_SHOULD_LOG_AT(OT_LOG_LEVEL_INFO)
-        static const char *StopReasonToString(StopReason aReason);
+        static const char *DeactivationReasonToString(DeactivationReason aReason);
 #endif
 
 #if OPENTHREAD_CONFIG_BORDER_AGENT_MESHCOP_SERVICE_ENABLE

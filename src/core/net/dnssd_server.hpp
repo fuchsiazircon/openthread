@@ -53,6 +53,7 @@
 #include "common/equatable.hpp"
 #include "common/message.hpp"
 #include "common/non_copyable.hpp"
+#include "common/num_utils.hpp"
 #include "common/owned_ptr.hpp"
 #include "common/timer.hpp"
 #include "net/dns_types.hpp"
@@ -312,6 +313,7 @@ private:
     static constexpr uint16_t kMaxConcurrentUpstreamQueries = 32;
 
     static constexpr uint16_t kRrTypeA     = ResourceRecord::kTypeA;
+    static constexpr uint16_t kRrTypeNs    = ResourceRecord::kTypeNs;
     static constexpr uint16_t kRrTypeSoa   = ResourceRecord::kTypeSoa;
     static constexpr uint16_t kRrTypeCname = ResourceRecord::kTypeCname;
     static constexpr uint16_t kRrTypePtr   = ResourceRecord::kTypePtr;
@@ -321,6 +323,16 @@ private:
     static constexpr uint16_t kRrTypeSrv   = ResourceRecord::kTypeSrv;
     static constexpr uint16_t kRrTypeAny   = ResourceRecord::kTypeAny;
 
+    // Recommended values for SOA record (RFC 8766 section 6.1).
+    static constexpr uint32_t kSoaSerial     = 0;
+    static constexpr uint32_t kSoaRefresh    = 7200;
+    static constexpr uint32_t kSoaRetry      = 3600;
+    static constexpr uint32_t kSoaExpire     = 86400;
+    static constexpr uint32_t kSoaMinimum    = 10;
+    static constexpr uint32_t kSoaTtl        = 7200;
+    static constexpr uint32_t kNsTtl         = 7200;
+    static constexpr uint32_t kServerAaaaTtl = 3600;
+
     typedef Header::Response ResponseCode;
 
     typedef Message      ProxyQuery;
@@ -329,6 +341,7 @@ private:
     enum Section : uint8_t
     {
         kAnswerSection,
+        kAuthoritySection,
         kAdditionalDataSection,
     };
 
@@ -412,9 +425,11 @@ private:
         Error AllocateAndInitFrom(const Request &aRequest);
         void  InitFrom(ProxyQuery &aQuery, const ProxyQueryInfo &aInfo);
         void  SetResponseCode(ResponseCode aResponseCode) { mHeader.SetResponseCode(aResponseCode); }
+        bool  IsEmpty(void) const;
         Error ParseQueryName(void);
         void  ReadQueryName(Name::Buffer &aName) const;
         bool  QueryNameMatches(const char *aName) const;
+        bool  QueryNameIsForDomain(const char *aDomainName) const;
         Error AppendQueryName(void);
         Error AppendPtrRecord(const char *aInstanceLabel, uint32_t aTtl);
         Error AppendSrvRecord(const ServiceInstanceInfo &aInstanceInfo);
@@ -456,6 +471,11 @@ private:
         Error AppendHostIp4Addresses(const ProxyResult &aResult);
         Error AppendGenericRecord(const ProxyResult &aResult);
 #endif
+#if OPENTHREAD_CONFIG_SRP_SERVER_ENABLE || OPENTHREAD_CONFIG_DNSSD_DISCOVERY_PROXY_ENABLE
+        Error ResolveSoaOrNsQuery(void);
+        Error AppendSoaRecord(void);
+        Error AppendNsRecord(void);
+#endif
         template <typename ServiceType> Error AppendServiceRecords(const ServiceType &aService);
 
 #if OT_SHOULD_LOG_AT(OT_LOG_LEVEL_INFO)
@@ -494,6 +514,8 @@ private:
         void Stop(void);
         void Resolve(ProxyQuery &aQuery, ProxyQueryInfo &aInfo);
         void CancelAction(ProxyQuery &aQuery, ProxyQueryInfo &aInfo);
+
+        static uint32_t CapTtl(uint32_t aTtl) { return Min(aTtl, kMaxTtl); }
 
     private:
         enum Command : uint8_t
@@ -551,6 +573,8 @@ private:
 
         static bool IsActionForAdditionalSection(ProxyAction aAction, const Questions &aQuestions);
 
+        static constexpr uint32_t kMaxTtl = 10; // RFC 8766 Section 5.5.1 and Section 5.6
+
         bool mIsRunning;
     };
 #endif
@@ -564,6 +588,7 @@ private:
 
     static void  ReadQueryName(const Message &aQuery, Name::Buffer &aName);
     static bool  QueryNameMatches(const Message &aQuery, const char *aName);
+    static bool  QueryNameIsForDomain(const Message &aQuery, const char *aDomainName);
     static void  ReadQueryInstanceName(const ProxyQuery &aQuery, const ProxyQueryInfo &aInfo, Name::Buffer &aName);
     static void  ReadQueryInstanceName(const ProxyQuery     &aQuery,
                                        const ProxyQueryInfo &aInfo,
@@ -596,6 +621,10 @@ private:
     Error                     ResolveByUpstream(const Request &aRequest);
 #endif
 
+#if OPENTHREAD_CONFIG_SRP_SERVER_ENABLE || OPENTHREAD_CONFIG_DNSSD_DISCOVERY_PROXY_ENABLE
+    void ConstructSoaServerName(void);
+#endif
+
     void HandleTimer(void);
     void ResetTimer(void);
 
@@ -610,6 +639,9 @@ private:
 #if OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE
     static const char *kBlockedDomains[];
 #endif
+#if OPENTHREAD_CONFIG_SRP_SERVER_ENABLE || OPENTHREAD_CONFIG_DNSSD_DISCOVERY_PROXY_ENABLE
+    static const char kSoaRnameLabel[];
+#endif
 
     ServerSocket mSocket;
 
@@ -619,6 +651,10 @@ private:
 
 #if OPENTHREAD_CONFIG_DNSSD_DISCOVERY_PROXY_ENABLE
     DiscoveryProxy mDiscoveryProxy;
+#endif
+
+#if OPENTHREAD_CONFIG_SRP_SERVER_ENABLE || OPENTHREAD_CONFIG_DNSSD_DISCOVERY_PROXY_ENABLE
+    Name::LabelBuffer mSoaServerName;
 #endif
 
 #if OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE

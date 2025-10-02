@@ -35,11 +35,11 @@
 #ifndef OPENTHREAD_INSTANCE_H_
 #define OPENTHREAD_INSTANCE_H_
 
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdlib.h>
 
 #include <openthread/error.h>
-#include <openthread/platform/logging.h>
-#include <openthread/platform/toolchain.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -52,7 +52,13 @@ extern "C" {
  *
  * @note This number versions both OpenThread platform and user APIs.
  */
+<<<<<<< HEAD   (fb610e5195233747bacd1f6e97bb7f4062eac494 [border-agent] add 'rv' key to MeshCoP TXT data (#11504))
 #define OPENTHREAD_API_VERSION (508)
+||||||| BASE   (9ff0f8834e5a869eeee942619cb0408d3f82c876 [meshcop] fix the build when Border Agent ID is disabled (#1)
+#define OPENTHREAD_API_VERSION (507)
+=======
+#define OPENTHREAD_API_VERSION (538)
+>>>>>>> BRANCH (e83f3e11b1e13077b122c288d8f49262e1129828 [instance] expose multi-instance getter as instance API (#11)
 
 /**
  * @addtogroup api-instance
@@ -99,6 +105,15 @@ otInstance *otInstanceInit(void *aInstanceBuffer, size_t *aInstanceBufferSize);
 otInstance *otInstanceInitSingle(void);
 
 /**
+ * Gets the pointer to the single OpenThread instance when multiple instances are not in use.
+ *
+ * Is available and can only be used when support for multiple OpenThread instances is disabled.
+ *
+ * @returns A pointer to the single OpenThread instance.
+ */
+otInstance *otInstanceGetSingle(void);
+
+/**
  * Initializes the OpenThread instance.
  *
  * This function initializes OpenThread and prepares it for subsequent OpenThread API calls. This function must be
@@ -113,6 +128,18 @@ otInstance *otInstanceInitSingle(void);
  * @returns  A pointer to the new OpenThread instance.
  */
 otInstance *otInstanceInitMultiple(uint8_t aIdx);
+
+/**
+ * Gets the pointer to an OpenThread instance with the provided index when multiple instances are in use.
+ *
+ * This function is available when both `OPENTHREAD_CONFIG_MULTIPLE_INSTANCE_ENABLE` and
+ * `OPENTHREAD_CONFIG_MULTIPLE_STATIC_INSTANCE_ENABLE` are enabled.
+ *
+ * @param[in] aIdx The index of the OpenThread instance.
+ *
+ * @returns A pointer to the corresponding OpenThread instance, or `NULL` if @p aIdx is out of bounds.
+ */
+otInstance *otInstanceGetInstance(uint8_t aIdx);
 
 /**
  * Gets the index of the OpenThread instance when multiple instance is in use.

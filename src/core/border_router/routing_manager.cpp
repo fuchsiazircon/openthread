@@ -57,9 +57,7 @@ RoutingManager::RoutingManager(Instance &aInstance)
     , mOmrPrefixManager(aInstance)
     , mRioAdvertiser(aInstance)
     , mOnLinkPrefixManager(aInstance)
-#if OPENTHREAD_CONFIG_BORDER_ROUTING_TRACK_PEER_BR_INFO_ENABLE
-    , mNetDataPeerBrTracker(aInstance)
-#endif
+
 #if OPENTHREAD_CONFIG_BORDER_ROUTING_MULTI_AIL_DETECTION_ENABLE
     , mMultiAilDetector(aInstance)
 #endif
@@ -116,6 +114,18 @@ exit:
     return error;
 }
 
+Error RoutingManager::GetInfraIfInfo(uint32_t &aInfraIfIndex, bool &aInfraIfIsRunning) const
+{
+    Error error = kErrorNone;
+
+    VerifyOrExit(IsInitialized(), error = kErrorInvalidState);
+    aInfraIfIndex     = mInfraIf.GetIfIndex();
+    aInfraIfIsRunning = mInfraIf.IsRunning();
+
+exit:
+    return error;
+}
+
 Error RoutingManager::SetEnabled(bool aEnabled)
 {
     Error error = kErrorNone;
@@ -157,23 +167,23 @@ exit:
 }
 
 #if OPENTHREAD_CONFIG_BORDER_ROUTING_DHCP6_PD_ENABLE
-Error RoutingManager::GetPdOmrPrefix(PrefixTableEntry &aPrefixInfo) const
+Error RoutingManager::GetDhcp6PdOmrPrefix(Dhcp6PdPrefix &aPrefix) const
 {
     Error error = kErrorNone;
 
     VerifyOrExit(IsInitialized(), error = kErrorInvalidState);
-    error = mPdPrefixManager.GetPrefixInfo(aPrefixInfo);
+    error = mPdPrefixManager.GetPrefix(aPrefix);
 
 exit:
     return error;
 }
 
-Error RoutingManager::GetPdProcessedRaInfo(PdProcessedRaInfo &aPdProcessedRaInfo)
+Error RoutingManager::GetDhcp6PdCounters(Dhcp6PdCounters &aCounters)
 {
     Error error = kErrorNone;
 
     VerifyOrExit(IsInitialized(), error = kErrorInvalidState);
-    error = mPdPrefixManager.GetProcessedRaInfo(aPdProcessedRaInfo);
+    error = mPdPrefixManager.GetCounters(aCounters);
 
 exit:
     return error;
@@ -208,12 +218,7 @@ Error RoutingManager::GetFavoredOnLinkPrefix(Ip6::Prefix &aPrefix) const
     Error error = kErrorNone;
 
     VerifyOrExit(IsInitialized(), error = kErrorInvalidState);
-    aPrefix = mOnLinkPrefixManager.GetFavoredDiscoveredPrefix();
-
-    if (aPrefix.GetLength() == 0)
-    {
-        aPrefix = mOnLinkPrefixManager.GetLocalPrefix();
-    }
+    aPrefix = mOnLinkPrefixManager.GetFavoredPrefix();
 
 exit:
     return error;
@@ -266,7 +271,7 @@ Error RoutingManager::LoadOrGenerateRandomBrUlaPrefix(void)
         mBrUlaPrefix.SetSubnetId(0);
         mBrUlaPrefix.SetLength(kBrUlaPrefixLength);
 
-        IgnoreError(Get<Settings>().Save<Settings::BrUlaPrefix>(mBrUlaPrefix));
+        Get<Settings>().Save<Settings::BrUlaPrefix>(mBrUlaPrefix);
         generated = true;
     }
 
@@ -431,10 +436,6 @@ void RoutingManager::HandleNotifierEvents(Events aEvents)
     }
 
     mRoutePublisher.HandleNotifierEvents(aEvents);
-
-#if OPENTHREAD_CONFIG_BORDER_ROUTING_TRACK_PEER_BR_INFO_ENABLE
-    mNetDataPeerBrTracker.HandleNotifierEvents(aEvents);
-#endif
 
     VerifyOrExit(IsInitialized() && IsEnabled());
 
@@ -680,22 +681,6 @@ bool RoutingManager::IsValidOmrPrefix(const Ip6::Prefix &aPrefix)
     return (aPrefix.GetLength() == kOmrPrefixLength) && !aPrefix.IsLinkLocal() && !aPrefix.IsMulticast();
 }
 
-bool RoutingManager::IsValidOnLinkPrefix(const PrefixInfoOption &aPio)
-{
-    Ip6::Prefix prefix;
-
-    aPio.GetPrefix(prefix);
-
-    return IsValidOnLinkPrefix(prefix) && aPio.IsOnLinkFlagSet() &&
-           (aPio.IsAutoAddrConfigFlagSet() || aPio.IsDhcp6PdPreferredFlagSet());
-}
-
-bool RoutingManager::IsValidOnLinkPrefix(const Ip6::Prefix &aOnLinkPrefix)
-{
-    return (aOnLinkPrefix.GetLength() == kOnLinkPrefixLength) && !aOnLinkPrefix.IsLinkLocal() &&
-           !aOnLinkPrefix.IsMulticast();
-}
-
 void RoutingManager::HandleRsSenderFinished(TimeMilli aStartTime)
 {
     // This is a callback from `RsSender` and is invoked when it
@@ -805,7 +790,7 @@ bool RoutingManager::NetworkDataContainsUlaRoute(void) const
     NetworkData::ExternalRouteConfig routeConfig;
     bool                             contains = false;
 
-    while (Get<NetworkData::Leader>().GetNextExternalRoute(iterator, routeConfig) == kErrorNone)
+    while (Get<NetworkData::Leader>().GetNext(iterator, routeConfig) == kErrorNone)
     {
         if (routeConfig.mStable && RoutePublisher::GetUlaPrefix().ContainsPrefix(routeConfig.GetPrefix()))
         {
@@ -833,7 +818,7 @@ void RoutingManager::CheckReachabilityToSendIcmpError(const Message &aMessage, c
     // Validate that source matches a ULA OMR prefix with low preference
     // (indicating it is not infrastructure-derived).
 
-    while (Get<NetworkData::Leader>().GetNextOnMeshPrefix(iterator, prefixConfig) == kErrorNone)
+    while (Get<NetworkData::Leader>().GetNext(iterator, prefixConfig) == kErrorNone)
     {
         if (IsValidOmrPrefix(prefixConfig) && prefixConfig.GetPrefix().IsUniqueLocal() &&
             aIp6Header.GetSource().MatchesPrefix(prefixConfig.GetPrefix()))
@@ -882,12 +867,15 @@ void RoutingManager::LogRaHeader(const RouterAdvert::Header &aRaHeader)
     LogInfo("- RA Header - default route - lifetime:%u", aRaHeader.GetRouterLifetime());
 }
 
-void RoutingManager::LogPrefixInfoOption(const Ip6::Prefix &aPrefix,
-                                         uint32_t           aValidLifetime,
-                                         uint32_t           aPreferredLifetime)
+void RoutingManager::LogPrefixInfoOption(const Ip6::Prefix      &aPrefix,
+                                         uint32_t                aValidLifetime,
+                                         uint32_t                aPreferredLifetime,
+                                         PrefixInfoOption::Flags aFlags)
 {
-    LogInfo("- PIO %s (valid:%lu, preferred:%lu)", aPrefix.ToString().AsCString(), ToUlong(aValidLifetime),
-            ToUlong(aPreferredLifetime));
+    LogInfo("- PIO %s (valid:%lu, preferred:%lu, flags - L:%u A:%u P:%u)", aPrefix.ToString().AsCString(),
+            ToUlong(aValidLifetime), ToUlong(aPreferredLifetime), (aFlags & PrefixInfoOption::kOnLinkFlag) ? 1 : 0,
+            (aFlags & PrefixInfoOption::kAutoConfigFlag) ? 1 : 0,
+            (aFlags & PrefixInfoOption::kDhcp6PdPreferredFlag) ? 1 : 0);
 }
 
 void RoutingManager::LogRouteInfoOption(const Ip6::Prefix &aPrefix, uint32_t aLifetime, RoutePreference aPreference)
@@ -923,7 +911,7 @@ const char *RoutingManager::RouterAdvOriginToString(RouterAdvOrigin aRaOrigin)
 #else
 
 void RoutingManager::LogRaHeader(const RouterAdvert::Header &) {}
-void RoutingManager::LogPrefixInfoOption(const Ip6::Prefix &, uint32_t, uint32_t) {}
+void RoutingManager::LogPrefixInfoOption(const Ip6::Prefix &, uint32_t, uint32_t, PrefixInfoOption::Flags) {}
 void RoutingManager::LogRouteInfoOption(const Ip6::Prefix &, uint32_t, RoutePreference) {}
 void RoutingManager::LogRecursiveDnsServerOption(const Ip6::Address &, uint32_t) {}
 
@@ -946,9 +934,11 @@ TimeMilli RoutingManager::LifetimedPrefix::CalculateExpirationTime(uint32_t aLif
 void RoutingManager::OnLinkPrefix::SetFrom(const PrefixInfoOption &aPio)
 {
     aPio.GetPrefix(mPrefix);
-    mValidLifetime     = aPio.GetValidLifetime();
-    mPreferredLifetime = aPio.GetPreferredLifetime();
-    mLastUpdateTime    = TimerMilli::GetNow();
+    mValidLifetime        = aPio.GetValidLifetime();
+    mPreferredLifetime    = aPio.GetPreferredLifetime();
+    mAutoAddrConfigFlag   = aPio.IsAutoAddrConfigFlagSet();
+    mDhcp6PdPreferredFlag = aPio.IsDhcp6PdPreferredFlagSet();
+    mLastUpdateTime       = TimerMilli::GetNow();
 }
 
 void RoutingManager::OnLinkPrefix::SetFrom(const PrefixTableEntry &aPrefixTableEntry)
@@ -971,7 +961,7 @@ TimeMilli RoutingManager::OnLinkPrefix::GetStaleTime(void) const
     return CalculateExpirationTime(Min(kStaleTime, mPreferredLifetime));
 }
 
-void RoutingManager::OnLinkPrefix::AdoptValidAndPreferredLifetimesFrom(const OnLinkPrefix &aPrefix)
+void RoutingManager::OnLinkPrefix::AdoptFlagsAndValidAndPreferredLifetimesFrom(const OnLinkPrefix &aPrefix)
 {
     constexpr uint32_t kTwoHoursInSeconds = 2 * 3600;
 
@@ -995,8 +985,10 @@ void RoutingManager::OnLinkPrefix::AdoptValidAndPreferredLifetimesFrom(const OnL
         mValidLifetime = kTwoHoursInSeconds;
     }
 
-    mPreferredLifetime = aPrefix.GetPreferredLifetime();
-    mLastUpdateTime    = aPrefix.GetLastUpdateTime();
+    mPreferredLifetime    = aPrefix.GetPreferredLifetime();
+    mAutoAddrConfigFlag   = aPrefix.mAutoAddrConfigFlag;
+    mDhcp6PdPreferredFlag = aPrefix.mDhcp6PdPreferredFlag;
+    mLastUpdateTime       = aPrefix.GetLastUpdateTime();
 }
 
 void RoutingManager::OnLinkPrefix::CopyInfoTo(PrefixTableEntry &aEntry, TimeMilli aNow) const
@@ -1012,10 +1004,15 @@ bool RoutingManager::OnLinkPrefix::IsFavoredOver(const Ip6::Prefix &aPrefix) con
 {
     bool isFavored = false;
 
-    // Validate that the `OnLinkPrefix` is eligible to be considered a
-    // favored on-link prefix. It must not be deprecated and have a
-    // preferred lifetime exceeding a minimum (1800 seconds).
+    // Validate that the `OnLinkPrefix` is eligible to be a favored
+    // on-link prefix. It must have a valid length and either the
+    // AutoAddrConfig (`A`) or Dhcp6PdPreferred (`P`) flag.
+    // Additionally, it must not be deprecated and its preferred
+    // lifetime must be at least `kFavoredMinPreferredLifetime`
+    // (1800) seconds.
 
+    VerifyOrExit(mPrefix.GetLength() == kOnLinkPrefixLength);
+    VerifyOrExit(mAutoAddrConfigFlag || mDhcp6PdPreferredFlag);
     VerifyOrExit(!IsDeprecated());
     VerifyOrExit(GetPreferredLifetime() >= kFavoredMinPreferredLifetime);
 
@@ -1066,7 +1063,7 @@ void RoutingManager::RoutePrefix::CopyInfoTo(PrefixTableEntry &aEntry, TimeMilli
 //---------------------------------------------------------------------------------------------------------------------
 // RdnssAddress
 
-void RoutingManager::RdnssAddress::SetFrom(const RecursiveDnsServerOption &aRdnss, uint8_t aAddressIndex)
+void RoutingManager::RdnssAddress::SetFrom(const RecursiveDnsServerOption &aRdnss, uint16_t aAddressIndex)
 {
     mAddress        = aRdnss.GetAddressAt(aAddressIndex);
     mLifetime       = aRdnss.GetLifetime();
@@ -1086,94 +1083,24 @@ void RoutingManager::RdnssAddress::CopyInfoTo(RdnssAddrEntry &aEntry, TimeMilli 
 }
 
 //---------------------------------------------------------------------------------------------------------------------
-// NetDataPeerBrTracker
+// IfAddress
 
-#if OPENTHREAD_CONFIG_BORDER_ROUTING_TRACK_PEER_BR_INFO_ENABLE
-
-RoutingManager::NetDataPeerBrTracker::NetDataPeerBrTracker(Instance &aInstance)
-    : InstanceLocator(aInstance)
+void RoutingManager::IfAddress::SetFrom(const Ip6::Address &aAddress, uint32_t aUptimeNow)
 {
+    mAddress       = aAddress;
+    mLastUseUptime = aUptimeNow;
 }
 
-uint16_t RoutingManager::NetDataPeerBrTracker::CountPeerBrs(uint32_t &aMinAge) const
+bool RoutingManager::IfAddress::Matches(const InvalidChecker &aChecker) const
 {
-    uint32_t uptime = Get<Uptime>().GetUptimeInSeconds();
-    uint16_t count  = 0;
-
-    aMinAge = NumericLimits<uint16_t>::kMax;
-
-    for (const PeerBr &peerBr : mPeerBrs)
-    {
-        count++;
-        aMinAge = Min(aMinAge, peerBr.GetAge(uptime));
-    }
-
-    if (count == 0)
-    {
-        aMinAge = 0;
-    }
-
-    return count;
+    return !aChecker.Get<InfraIf>().HasAddress(mAddress);
 }
 
-Error RoutingManager::NetDataPeerBrTracker::GetNext(PrefixTableIterator &aIterator, PeerBrEntry &aEntry) const
+void RoutingManager::IfAddress::CopyInfoTo(IfAddrEntry &aEntry, uint32_t aUptimeNow) const
 {
-    using Iterator = RxRaTracker::Iterator;
-
-    Iterator &iterator = static_cast<Iterator &>(aIterator);
-    Error     error;
-
-    SuccessOrExit(error = iterator.AdvanceToNextPeerBr(mPeerBrs.GetHead()));
-
-    aEntry.mRloc16 = iterator.GetPeerBrEntry()->mRloc16;
-    aEntry.mAge    = iterator.GetPeerBrEntry()->GetAge(iterator.GetInitUptime());
-
-exit:
-    return error;
+    aEntry.mAddress         = mAddress;
+    aEntry.mSecSinceLastUse = aUptimeNow - mLastUseUptime;
 }
-
-void RoutingManager::NetDataPeerBrTracker::HandleNotifierEvents(Events aEvents)
-{
-    NetworkData::Rlocs rlocs;
-
-    VerifyOrExit(aEvents.ContainsAny(kEventThreadNetdataChanged | kEventThreadRoleChanged));
-
-    Get<NetworkData::Leader>().FindRlocs(NetworkData::kBrProvidingExternalIpConn, NetworkData::kAnyRole, rlocs);
-
-    // Remove `PeerBr` entries no longer found in Network Data,
-    // or they match the device RLOC16. Then allocate and add
-    // entries for newly discovered peers.
-
-    mPeerBrs.RemoveAndFreeAllMatching(PeerBr::Filter(rlocs));
-    mPeerBrs.RemoveAndFreeAllMatching(Get<Mle::Mle>().GetRloc16());
-
-    for (uint16_t rloc16 : rlocs)
-    {
-        PeerBr *newEntry;
-
-        if (Get<Mle::Mle>().HasRloc16(rloc16) || mPeerBrs.ContainsMatching(rloc16))
-        {
-            continue;
-        }
-
-        newEntry = PeerBr::Allocate();
-        VerifyOrExit(newEntry != nullptr, LogWarn("Failed to allocate `PeerBr` entry"));
-
-        newEntry->mRloc16       = rloc16;
-        newEntry->mDiscoverTime = Get<Uptime>().GetUptimeInSeconds();
-
-        mPeerBrs.Push(*newEntry);
-    }
-
-#if OPENTHREAD_CONFIG_BORDER_ROUTING_MULTI_AIL_DETECTION_ENABLE
-    Get<RoutingManager>().mMultiAilDetector.Evaluate();
-#endif
-
-exit:
-    return;
-}
-
-#endif // OPENTHREAD_CONFIG_BORDER_ROUTING_TRACK_PEER_BR_INFO_ENABLE
 
 //---------------------------------------------------------------------------------------------------------------------
 // MultiAilDetector
@@ -1184,7 +1111,7 @@ RoutingManager::MultiAilDetector::MultiAilDetector(Instance &aInstance)
     : InstanceLocator(aInstance)
     , mDetected(false)
     , mNetDataPeerBrCount(0)
-    , mRxRaTrackerPeerBrCount(0)
+    , mRxRaTrackerReachablePeerBrCount(0)
     , mTimer(aInstance)
 {
 }
@@ -1192,9 +1119,9 @@ RoutingManager::MultiAilDetector::MultiAilDetector(Instance &aInstance)
 void RoutingManager::MultiAilDetector::Stop(void)
 {
     mTimer.Stop();
-    mDetected               = false;
-    mNetDataPeerBrCount     = 0;
-    mRxRaTrackerPeerBrCount = 0;
+    mDetected                        = false;
+    mNetDataPeerBrCount              = 0;
+    mRxRaTrackerReachablePeerBrCount = 0;
 }
 
 void RoutingManager::MultiAilDetector::Evaluate(void)
@@ -1205,7 +1132,7 @@ void RoutingManager::MultiAilDetector::Evaluate(void)
 
     VerifyOrExit(Get<RoutingManager>().IsRunning());
 
-    count = Get<RoutingManager>().mNetDataPeerBrTracker.CountPeerBrs(minAge);
+    count = Get<NetDataBrTracker>().CountBrs(NetDataBrTracker::kExcludeThisDevice, minAge);
 
     if (count != mNetDataPeerBrCount)
     {
@@ -1213,15 +1140,15 @@ void RoutingManager::MultiAilDetector::Evaluate(void)
         mNetDataPeerBrCount = count;
     }
 
-    count = Get<RoutingManager>().mRxRaTracker.CountPeerBrs();
+    count = Get<RoutingManager>().mRxRaTracker.GetReachablePeerBrCount();
 
-    if (count != mRxRaTrackerPeerBrCount)
+    if (count != mRxRaTrackerReachablePeerBrCount)
     {
-        LogInfo("Peer BR count from RaTracker: %u -> %u", mRxRaTrackerPeerBrCount, count);
-        mRxRaTrackerPeerBrCount = count;
+        LogInfo("Reachable Peer BR count from RaTracker: %u -> %u", mRxRaTrackerReachablePeerBrCount, count);
+        mRxRaTrackerReachablePeerBrCount = count;
     }
 
-    detected = (mNetDataPeerBrCount > mRxRaTrackerPeerBrCount);
+    detected = (mNetDataPeerBrCount > mRxRaTrackerReachablePeerBrCount);
 
     if (detected == mDetected)
     {
@@ -1242,7 +1169,8 @@ void RoutingManager::MultiAilDetector::HandleTimer(void)
     {
         LogNote("BRs on multi AIL detected - BRs are likely connected to different infra-links");
         LogInfo("More peer BRs in netdata vs from rx RAs for past %lu seconds", ToUlong(Time::MsecToSec(kDetectTime)));
-        LogInfo("NetData Peer BR count: %u, RaTracker Peer BR count: %u", mNetDataPeerBrCount, mRxRaTrackerPeerBrCount);
+        LogInfo("NetData Peer BR count: %u, RaTracker reachable Peer BR count: %u", mNetDataPeerBrCount,
+                mRxRaTrackerReachablePeerBrCount);
         mDetected = true;
     }
     else
@@ -1276,6 +1204,7 @@ void RoutingManager::RxRaTracker::Start(void) { HandleNetDataChange(); }
 void RoutingManager::RxRaTracker::Stop(void)
 {
     mRouters.Free();
+    mIfAddresses.Free();
     mLocalRaHeader.Clear();
     mDecisionFactors.Clear();
 
@@ -1292,6 +1221,16 @@ void RoutingManager::RxRaTracker::ProcessRouterAdvertMessage(const RouterAdvert:
     // Process a received RA message and update the prefix table.
 
     Router *router;
+
+    switch (aRaOrigin)
+    {
+    case kThisBrOtherEntity:
+    case kThisBrRoutingManager:
+        UpdateIfAddresses(aSrcAddress);
+        break;
+    case kAnotherRouter:
+        break;
+    }
 
     VerifyOrExit(aRaOrigin != kThisBrRoutingManager);
 
@@ -1399,8 +1338,6 @@ void RoutingManager::RxRaTracker::ProcessRaHeader(const RouterAdvert::Header &aR
     prefix.Clear();
     entry = aRouter.mRoutePrefixes.FindMatching(prefix);
 
-    LogInfo("- RA Header - default route - lifetime:%u", aRaHeader.GetRouterLifetime());
-
     if (entry == nullptr)
     {
         VerifyOrExit(aRaHeader.GetRouterLifetime() != 0);
@@ -1431,12 +1368,24 @@ void RoutingManager::RxRaTracker::ProcessPrefixInfoOption(const PrefixInfoOption
     Entry<OnLinkPrefix> *entry;
     bool                 disregard;
 
+    // We track all valid PIO prefixes with the on-link (`L`) flag. The
+    // `OnLinkPrefix` entries store other PIO flags and are used by
+    // `DecisionFactors` to determine if a ULA or non-ULA on-link
+    // prefix has been observed. This decision then guides
+    // `RoutePublisher` on which route to publish. For determining the
+    // favored on-link prefix, only eligible `OnLinkPrefix` entries are
+    // considered. These entries must meet specific conditions, such as
+    // having a valid 64-bit length and either the AutoAddrConfig
+    // (`A`) and/or Dhcp6PdPreferred (`P`) flag set. The full set of
+    // conditions is covered in `OnLinkPrefix::IsFavoredOver()`.
+
     VerifyOrExit(aPio.IsValid());
     aPio.GetPrefix(prefix);
+    VerifyOrExit(!prefix.IsLinkLocal() && !prefix.IsMulticast());
 
-    if (!IsValidOnLinkPrefix(aPio))
+    if (!aPio.IsOnLinkFlagSet())
     {
-        LogInfo("- PIO %s - ignore since not a valid on-link prefix", prefix.ToString().AsCString());
+        aRouter.mOnLinkPrefixes.RemoveMatching(prefix);
         ExitNow();
     }
 
@@ -1450,7 +1399,7 @@ void RoutingManager::RxRaTracker::ProcessPrefixInfoOption(const PrefixInfoOption
     VerifyOrExit(!disregard);
 #endif
 
-    LogPrefixInfoOption(prefix, aPio.GetValidLifetime(), aPio.GetPreferredLifetime());
+    LogPrefixInfoOption(prefix, aPio.GetValidLifetime(), aPio.GetPreferredLifetime(), aPio.GetFlags());
 
     entry = aRouter.mOnLinkPrefixes.FindMatching(prefix);
 
@@ -1474,7 +1423,7 @@ void RoutingManager::RxRaTracker::ProcessPrefixInfoOption(const PrefixInfoOption
         OnLinkPrefix newPrefix;
 
         newPrefix.SetFrom(aPio);
-        entry->AdoptValidAndPreferredLifetimesFrom(newPrefix);
+        entry->AdoptFlagsAndValidAndPreferredLifetimesFrom(newPrefix);
     }
 
     entry->SetDisregardFlag(disregard);
@@ -1553,7 +1502,7 @@ void RoutingManager::RxRaTracker::ProcessRecursiveDnsServerOption(const Recursiv
 
     lifetime = aRdnss.GetLifetime();
 
-    for (uint8_t index = 0; index < aRdnss.GetNumAddresses(); index++)
+    for (uint16_t index = 0; index < aRdnss.GetNumAddresses(); index++)
     {
         const Ip6::Address &address = aRdnss.GetAddressAt(index);
 
@@ -1594,6 +1543,27 @@ exit:
     }
 }
 
+void RoutingManager::RxRaTracker::UpdateIfAddresses(const Ip6::Address &aAddress)
+{
+    Entry<IfAddress> *entry;
+
+    mIfAddresses.RemoveAndFreeAllMatching(IfAddress::InvalidChecker(GetInstance()));
+
+    entry = mIfAddresses.FindMatching(aAddress);
+
+    if (entry == nullptr)
+    {
+        entry = AllocateEntry<IfAddress>();
+        VerifyOrExit(entry != nullptr);
+        mIfAddresses.Push(*entry);
+    }
+
+    entry->SetFrom(aAddress, Get<Uptime>().GetUptimeInSeconds());
+
+exit:
+    return;
+}
+
 #if !OPENTHREAD_CONFIG_BORDER_ROUTING_USE_HEAP_ENABLE
 
 template <>
@@ -1612,8 +1582,8 @@ exit:
 template <class Type> RoutingManager::RxRaTracker::Entry<Type> *RoutingManager::RxRaTracker::AllocateEntry(void)
 {
     static_assert(TypeTraits::IsSame<Type, OnLinkPrefix>::kValue || TypeTraits::IsSame<Type, RoutePrefix>::kValue ||
-                      TypeTraits::IsSame<Type, RdnssAddress>::kValue,
-                  "Type MSUT be either RoutePrefix, OnLinkPrefix, or RdnssAddress");
+                      TypeTraits::IsSame<Type, RdnssAddress>::kValue || TypeTraits::IsSame<Type, IfAddress>::kValue,
+                  "Type MUST be RoutePrefix, OnLinkPrefix, RdnssAddress, or IfAddress");
 
     Entry<Type> *entry       = nullptr;
     SharedEntry *sharedEntry = mEntryPool.Allocate();
@@ -1637,8 +1607,8 @@ template <> void RoutingManager::RxRaTracker::Entry<RoutingManager::RxRaTracker:
 template <class Type> void RoutingManager::RxRaTracker::Entry<Type>::Free(void)
 {
     static_assert(TypeTraits::IsSame<Type, OnLinkPrefix>::kValue || TypeTraits::IsSame<Type, RoutePrefix>::kValue ||
-                      TypeTraits::IsSame<Type, RdnssAddress>::kValue,
-                  "Type MSUT be either RoutePrefix, OnLinkPrefix, or RdnssAddress");
+                      TypeTraits::IsSame<Type, RdnssAddress>::kValue || TypeTraits::IsSame<Type, IfAddress>::kValue,
+                  "Type MUST be RoutePrefix, OnLinkPrefix, RdnssAddress, or IfAddress");
 
     Get<RoutingManager>().mRxRaTracker.mEntryPool.Free(*reinterpret_cast<SharedEntry *>(this));
 }
@@ -1684,7 +1654,7 @@ void RoutingManager::RxRaTracker::HandleNetDataChange(void)
     NetworkData::OnMeshPrefixConfig prefixConfig;
     bool                            didChange = false;
 
-    while (Get<NetworkData::Leader>().GetNextOnMeshPrefix(iterator, prefixConfig) == kErrorNone)
+    while (Get<NetworkData::Leader>().GetNext(iterator, prefixConfig) == kErrorNone)
     {
         if (!IsValidOmrPrefix(prefixConfig))
         {
@@ -1761,6 +1731,7 @@ void RoutingManager::RxRaTracker::Evaluate(void)
     NextFireTime    entryExpireTime(now);
     NextFireTime    staleTime(now);
     NextFireTime    rdnsssAddrExpireTime(now);
+    RouterList      removedRouters;
 
     //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     // Remove expired entries associated with each router
@@ -1782,7 +1753,16 @@ void RoutingManager::RxRaTracker::Evaluate(void)
     // Remove any router entry that no longer has any valid on-link
     // or route prefixes, RDNSS addresses, or other relevant flags set.
 
-    mRouters.RemoveAndFreeAllMatching(Router::EmptyChecker());
+    mRouters.RemoveAllMatching(removedRouters, Router::EmptyChecker());
+
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+    for (Router &router : removedRouters)
+    {
+        ReportChangesToHistoryTracker(router, /* aRemoved */ true);
+    }
+#endif
+
+    removedRouters.Free();
 
     //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     // Determine decision factors (favored on-link prefix, has any
@@ -1812,6 +1792,10 @@ void RoutingManager::RxRaTracker::Evaluate(void)
             router.mAllEntriesDisregarded &= entry.ShouldDisregard();
         }
     }
+
+#if OPENTHREAD_CONFIG_BORDER_ROUTING_MULTI_AIL_DETECTION_ENABLE
+    mDecisionFactors.mReachablePeerBrCount = CountReachablePeerBrs();
+#endif
 
     if (oldFactors != mDecisionFactors)
     {
@@ -1881,6 +1865,17 @@ void RoutingManager::RxRaTracker::Evaluate(void)
     mExpirationTimer.FireAt(entryExpireTime);
     mStaleTimer.FireAt(staleTime);
     mRdnssAddrTimer.FireAt(rdnsssAddrExpireTime);
+
+    //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+    // Report any changes to history tracker.
+
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+    for (Router &router : mRouters)
+    {
+        ReportChangesToHistoryTracker(router, /* aRemoved */ false);
+    }
+
+#endif
 }
 
 void RoutingManager::RxRaTracker::DetermineStaleTimeFor(const OnLinkPrefix &aPrefix, NextFireTime &aStaleTime)
@@ -2127,11 +2122,11 @@ Error RoutingManager::RxRaTracker::GetNextEntry(PrefixTableIterator &aIterator, 
 
     ClearAllBytes(aEntry);
 
-    SuccessOrExit(error = iterator.AdvanceToNextEntry());
+    SuccessOrExit(error = iterator.AdvanceToNextPrefixEntry());
 
     iterator.GetRouter()->CopyInfoTo(aEntry.mRouter, iterator.GetInitTime(), iterator.GetInitUptime());
 
-    switch (iterator.GetEntryType())
+    switch (iterator.GetPrefixType())
     {
     case Iterator::kOnLinkPrefix:
         iterator.GetEntry<OnLinkPrefix>()->CopyInfoTo(aEntry, iterator.GetInitTime());
@@ -2175,14 +2170,29 @@ exit:
     return error;
 }
 
-#if OPENTHREAD_CONFIG_BORDER_ROUTING_TRACK_PEER_BR_INFO_ENABLE
-uint16_t RoutingManager::RxRaTracker::CountPeerBrs(void) const
+Error RoutingManager::RxRaTracker::GetNextIfAddr(PrefixTableIterator &aIterator, IfAddrEntry &aEntry) const
+{
+    Error     error    = kErrorNone;
+    Iterator &iterator = static_cast<Iterator &>(aIterator);
+
+    ClearAllBytes(aEntry);
+
+    SuccessOrExit(error = iterator.AdvanceToNextIfAddrEntry(mIfAddresses.GetHead()));
+
+    iterator.GetEntry<IfAddress>()->CopyInfoTo(aEntry, iterator.GetInitUptime());
+
+exit:
+    return error;
+}
+
+#if OPENTHREAD_CONFIG_BORDER_ROUTING_MULTI_AIL_DETECTION_ENABLE
+uint16_t RoutingManager::RxRaTracker::CountReachablePeerBrs(void) const
 {
     uint16_t count = 0;
 
     for (const Router &router : mRouters)
     {
-        if (!router.mIsLocalDevice && router.IsPeerBr())
+        if (!router.mIsLocalDevice && router.IsPeerBr() && router.IsReachable())
         {
             count++;
         }
@@ -2191,6 +2201,63 @@ uint16_t RoutingManager::RxRaTracker::CountPeerBrs(void) const
     return count;
 }
 #endif
+
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+
+void RoutingManager::RxRaTracker::ReportChangesToHistoryTracker(Router &aRouter, bool aRemoved)
+{
+    // Report any changes in the `aRouter` to `HistoryTracker` only if
+    // something has changed since the last recorded event.
+
+    Router::HistoryInfo        oldInfo;
+    HistoryTracker::AilRouter *entry;
+
+    if (aRemoved)
+    {
+        // If we have never recorded this router entry in the
+        // `HistoryTracker`, there is no point in reporting its
+        // removal. This can happen if we receive an RA from a router
+        // with no useful information that we want to track. In this
+        // case, the router entry is removed immediately during
+        // `Evaluate()`.
+
+        VerifyOrExit(aRouter.mHistoryInfo.mHistoryRecorded);
+    }
+    else
+    {
+        oldInfo = aRouter.mHistoryInfo;
+    }
+
+    aRouter.mHistoryInfo.DetermineFrom(aRouter);
+
+    VerifyOrExit(aRemoved || (aRouter.mHistoryInfo != oldInfo));
+
+    // Allocate and populate the new `HistoryTracker::AilRouter` entry.
+
+    entry = Get<HistoryTracker::Local>().RecordAilRouterEvent();
+    VerifyOrExit(entry != nullptr);
+
+    entry->mEvent = aRemoved ? HistoryTracker::Local::kAilRouterRemoved
+                             : (oldInfo.mHistoryRecorded ? HistoryTracker::Local::kAilRouterChanged
+                                                         : HistoryTracker::Local::kAilRouterAdded);
+
+    entry->mAddress                  = aRouter.mAddress;
+    entry->mDefRoutePreference       = static_cast<int8_t>(aRouter.mHistoryInfo.mDefRoutePreference);
+    entry->mFavoredOnLinkPrefix      = aRouter.mHistoryInfo.mFavoredOnLinkPrefix;
+    entry->mProvidesDefaultRoute     = aRouter.mHistoryInfo.mProvidesDefaultRoute;
+    entry->mManagedAddressConfigFlag = aRouter.mHistoryInfo.mManagedAddressConfigFlag;
+    entry->mOtherConfigFlag          = aRouter.mHistoryInfo.mOtherConfigFlag;
+    entry->mSnacRouterFlag           = aRouter.mHistoryInfo.mSnacRouterFlag;
+    entry->mIsLocalDevice            = aRouter.mHistoryInfo.mIsLocalDevice;
+    entry->mIsReachable              = aRouter.mHistoryInfo.mIsReachable;
+    entry->mIsPeerBr                 = aRouter.mHistoryInfo.mIsPeerBr;
+
+exit:
+    return;
+}
+
+#endif // OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+
 //---------------------------------------------------------------------------------------------------------------------
 // RxRaTracker::Iterator
 
@@ -2201,7 +2268,7 @@ void RoutingManager::RxRaTracker::Iterator::Init(const Entry<Router> *aRoutersHe
     SetType(kUnspecified);
     SetRouter(aRoutersHead);
     SetEntry(nullptr);
-    SetEntryType(kRoutePrefix);
+    SetPrefixType(kRoutePrefix);
 }
 
 Error RoutingManager::RxRaTracker::Iterator::AdvanceToNextRouter(Type aType)
@@ -2233,7 +2300,7 @@ exit:
     return error;
 }
 
-Error RoutingManager::RxRaTracker::Iterator::AdvanceToNextEntry(void)
+Error RoutingManager::RxRaTracker::Iterator::AdvanceToNextPrefixEntry(void)
 {
     Error error = kErrorNone;
 
@@ -2241,7 +2308,7 @@ Error RoutingManager::RxRaTracker::Iterator::AdvanceToNextEntry(void)
 
     if (HasEntry())
     {
-        switch (GetEntryType())
+        switch (GetPrefixType())
         {
         case kOnLinkPrefix:
             SetEntry(GetEntry<OnLinkPrefix>()->GetNext());
@@ -2254,7 +2321,7 @@ Error RoutingManager::RxRaTracker::Iterator::AdvanceToNextEntry(void)
 
     while (!HasEntry())
     {
-        switch (GetEntryType())
+        switch (GetPrefixType())
         {
         case kOnLinkPrefix:
 
@@ -2262,7 +2329,7 @@ Error RoutingManager::RxRaTracker::Iterator::AdvanceToNextEntry(void)
             // the current router.
 
             SetEntry(GetRouter()->mRoutePrefixes.GetHead());
-            SetEntryType(kRoutePrefix);
+            SetPrefixType(kRoutePrefix);
             break;
 
         case kRoutePrefix:
@@ -2276,7 +2343,7 @@ Error RoutingManager::RxRaTracker::Iterator::AdvanceToNextEntry(void)
 
             SuccessOrExit(error = AdvanceToNextRouter(kPrefixIterator));
             SetEntry(GetRouter()->mOnLinkPrefixes.GetHead());
-            SetEntryType(kOnLinkPrefix);
+            SetPrefixType(kOnLinkPrefix);
             break;
         }
     }
@@ -2307,31 +2374,27 @@ exit:
     return error;
 }
 
-#if OPENTHREAD_CONFIG_BORDER_ROUTING_TRACK_PEER_BR_INFO_ENABLE
-
-Error RoutingManager::RxRaTracker::Iterator::AdvanceToNextPeerBr(const PeerBr *aPeerBrsHead)
+Error RoutingManager::RxRaTracker::Iterator::AdvanceToNextIfAddrEntry(const Entry<IfAddress> *aListHead)
 {
     Error error = kErrorNone;
 
     if (GetType() == kUnspecified)
     {
-        SetType(kPeerBrIterator);
-        SetEntry(aPeerBrsHead);
+        SetType(kIfAddrIterator);
+        SetEntry(aListHead);
     }
     else
     {
-        VerifyOrExit(GetType() == kPeerBrIterator, error = kErrorInvalidArgs);
-        VerifyOrExit(GetPeerBrEntry() != nullptr, error = kErrorNotFound);
-        SetEntry(GetPeerBrEntry()->GetNext());
+        VerifyOrExit(GetType() == kIfAddrIterator, error = kErrorInvalidArgs);
+        VerifyOrExit(HasEntry(), error = kErrorNotFound);
+        SetEntry(GetEntry<IfAddress>()->GetNext());
     }
 
-    VerifyOrExit(GetPeerBrEntry() != nullptr, error = kErrorNotFound);
+    VerifyOrExit(HasEntry(), error = kErrorNotFound);
 
 exit:
     return error;
 }
-
-#endif // OPENTHREAD_CONFIG_BORDER_ROUTING_TRACK_PEER_BR_INFO_ENABLE
 
 //---------------------------------------------------------------------------------------------------------------------
 // RxRaTracker::Router
@@ -2418,6 +2481,46 @@ void RoutingManager::RxRaTracker::Router::CopyInfoTo(RouterEntry &aEntry, TimeMi
     aEntry.mIsReachable              = IsReachable();
     aEntry.mIsPeerBr                 = IsPeerBr();
 }
+
+//---------------------------------------------------------------------------------------------------------------------
+// RxRaTracker::Router::HistoryInfo
+
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+
+void RoutingManager::RxRaTracker::Router::HistoryInfo::DetermineFrom(const Router &aRouter)
+{
+    Ip6::Prefix        emptyPrefix;
+    const RoutePrefix *defRoute;
+
+    Clear();
+
+    mHistoryRecorded          = true;
+    mManagedAddressConfigFlag = aRouter.mManagedAddressConfigFlag;
+    mOtherConfigFlag          = aRouter.mOtherConfigFlag;
+    mSnacRouterFlag           = aRouter.mSnacRouterFlag;
+    mIsLocalDevice            = aRouter.mIsLocalDevice;
+    mIsReachable              = aRouter.IsReachable();
+    mIsPeerBr                 = aRouter.IsPeerBr();
+
+    emptyPrefix.Clear();
+    defRoute = aRouter.mRoutePrefixes.FindMatching(emptyPrefix);
+
+    if ((defRoute != nullptr) && (defRoute->GetValidLifetime() > 0))
+    {
+        mProvidesDefaultRoute = true;
+        mDefRoutePreference   = defRoute->GetRoutePreference();
+    }
+
+    for (const OnLinkPrefix &onLinkPrefix : aRouter.mOnLinkPrefixes)
+    {
+        if (onLinkPrefix.IsFavoredOver(mFavoredOnLinkPrefix))
+        {
+            mFavoredOnLinkPrefix = onLinkPrefix.GetPrefix();
+        }
+    }
+}
+
+#endif // OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
 
 //---------------------------------------------------------------------------------------------------------------------
 // RxRaTracker::DecisionFactors
@@ -2553,7 +2656,7 @@ void RoutingManager::OmrPrefixManager::Start(void)
     FavoredOmrPrefix favoredPrefix;
 
     DetermineFavoredPrefixInNetData(favoredPrefix);
-    SetFavordPrefix(favoredPrefix);
+    SetFavoredPrefix(favoredPrefix);
 }
 
 void RoutingManager::OmrPrefixManager::Stop(void)
@@ -2625,7 +2728,7 @@ exit:
     return error;
 }
 
-void RoutingManager::OmrPrefixManager::SetFavordPrefix(const OmrPrefix &aOmrPrefix)
+void RoutingManager::OmrPrefixManager::SetFavoredPrefix(const OmrPrefix &aOmrPrefix)
 {
     FavoredOmrPrefix oldFavoredPrefix = mFavoredPrefix;
 
@@ -2638,6 +2741,11 @@ void RoutingManager::OmrPrefixManager::SetFavordPrefix(const OmrPrefix &aOmrPref
 #endif
         LogInfo("Favored OMR prefix: %s -> %s", FavoredToString(oldFavoredPrefix).AsCString(),
                 FavoredToString(mFavoredPrefix).AsCString());
+
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+        Get<HistoryTracker::Local>().RecordFavoredOmrPrefix(mFavoredPrefix.GetPrefix(), mFavoredPrefix.GetPreference(),
+                                                            mFavoredPrefix.GetPrefix() == mLocalPrefix.GetPrefix());
+#endif
     }
 }
 
@@ -2650,7 +2758,7 @@ void RoutingManager::OmrPrefixManager::DetermineFavoredPrefixInNetData(FavoredOm
 
     aFavoredPrefix.Clear();
 
-    while (Get<NetworkData::Leader>().GetNextOnMeshPrefix(iterator, prefixConfig) == kErrorNone)
+    while (Get<NetworkData::Leader>().GetNext(iterator, prefixConfig) == kErrorNone)
     {
         if (!IsValidOmrPrefix(prefixConfig) || !prefixConfig.mPreferred)
         {
@@ -2732,18 +2840,18 @@ void RoutingManager::OmrPrefixManager::Evaluate(void)
 
     if (mLocalPrefix.IsEmpty())
     {
-        SetFavordPrefix(favoredPrefix);
+        SetFavoredPrefix(favoredPrefix);
         ExitNow();
     }
 
     if (favoredPrefix.IsEmpty() || favoredPrefix.GetPreference() < mLocalPrefix.GetPreference())
     {
         SuccessOrExit(AddLocalToNetData());
-        SetFavordPrefix(mLocalPrefix);
+        SetFavoredPrefix(mLocalPrefix);
         ExitNow();
     }
 
-    SetFavordPrefix(favoredPrefix);
+    SetFavoredPrefix(favoredPrefix);
 
     if (favoredPrefix.GetPrefix() == mLocalPrefix.GetPrefix())
     {
@@ -2923,7 +3031,8 @@ RoutingManager::OnLinkPrefixManager::OnLinkPrefixManager(Instance &aInstance)
     , mTimer(aInstance)
 {
     mLocalPrefix.Clear();
-    mFavoredDiscoveredPrefix.Clear();
+    mAilPrefix.Clear();
+    mFavoredPrefix.Clear();
     mOldLocalPrefixes.Clear();
 }
 
@@ -2994,7 +3103,7 @@ void RoutingManager::OnLinkPrefixManager::Init(void)
         // We clear the entries in `Settings` and re-write the entries
         // from `mOldLocalPrefixes` array.
 
-        IgnoreError(Get<Settings>().DeleteAllBrOnLinkPrefixes());
+        Get<Settings>().DeleteAllBrOnLinkPrefixes();
 
         for (OldPrefix &oldPrefix : mOldLocalPrefixes)
         {
@@ -3047,11 +3156,45 @@ exit:
     return;
 }
 
+void RoutingManager::OnLinkPrefixManager::SetFavoredPrefix(const Ip6::Prefix &aPrefix)
+{
+    VerifyOrExit(mFavoredPrefix != aPrefix);
+
+    LogInfo("Favored on-link prefix: %s -> %s", mFavoredPrefix.ToString().AsCString(), aPrefix.ToString().AsCString());
+
+    mFavoredPrefix = aPrefix;
+
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+    Get<HistoryTracker::Local>().RecordFavoredOnLinkPrefix(mFavoredPrefix, mFavoredPrefix == mLocalPrefix);
+#endif
+
+exit:
+    return;
+}
+
+void RoutingManager::OnLinkPrefixManager::SetAilPrefix(const Ip6::Prefix &aPrefix)
+{
+    VerifyOrExit(mAilPrefix != aPrefix);
+
+    LogInfo("AIL on-link prefix (from processed RAs) changed: %s -> %s", mAilPrefix.ToString().AsCString(),
+            aPrefix.ToString().AsCString());
+
+    mAilPrefix = aPrefix;
+
+exit:
+    return;
+}
+
 void RoutingManager::OnLinkPrefixManager::Start(void) {}
 
 void RoutingManager::OnLinkPrefixManager::Stop(void)
 {
-    mFavoredDiscoveredPrefix.Clear();
+    Ip6::Prefix emptyPrefix;
+
+    emptyPrefix.Clear();
+
+    SetAilPrefix(emptyPrefix);
+    SetFavoredPrefix(emptyPrefix);
 
     switch (GetState())
     {
@@ -3081,21 +3224,22 @@ void RoutingManager::OnLinkPrefixManager::Evaluate(void)
 {
     VerifyOrExit(!Get<RoutingManager>().mRsSender.IsInProgress());
 
-    mFavoredDiscoveredPrefix = Get<RoutingManager>().mRxRaTracker.GetFavoredOnLinkPrefix();
+    SetAilPrefix(Get<RoutingManager>().mRxRaTracker.GetFavoredOnLinkPrefix());
 
-    if ((mFavoredDiscoveredPrefix.GetLength() == 0) || (mFavoredDiscoveredPrefix == mLocalPrefix))
+    if ((mAilPrefix.GetLength() == 0) || (mAilPrefix == mLocalPrefix))
     {
         // We advertise the local on-link prefix if no other prefix is
-        // discovered, or if the favored discovered prefix is the
-        // same as the local prefix (for redundancy). Note that the
-        // local on-link prefix, derived from the extended PAN ID, is
-        // identical for all BRs on the same Thread mesh.
+        // discovered on the AIL, or if the discovered prefix is the
+        // same as the local one (to provide redundancy). The local
+        // on-link prefix is derived from the extended PAN ID and is
+        // identical for all BRs on the same mesh.
 
         PublishAndAdvertise();
-
-        mFavoredDiscoveredPrefix.Clear();
+        SetFavoredPrefix(mLocalPrefix);
+        ExitNow();
     }
-    else if (IsPublishingOrAdvertising())
+
+    if (IsPublishingOrAdvertising())
     {
         // When an application-specific on-link prefix is received and
         // it is larger than the local prefix, we will not remove the
@@ -3104,12 +3248,16 @@ void RoutingManager::OnLinkPrefixManager::Evaluate(void)
         // converge to the same smallest/favored on-link prefix and the
         // application-specific prefix is not used.
 
-        if (!(mLocalPrefix < mFavoredDiscoveredPrefix))
+        if (!(mLocalPrefix < mAilPrefix))
         {
-            LogInfo("Found a favored on-link prefix %s", mFavoredDiscoveredPrefix.ToString().AsCString());
+            SetFavoredPrefix(mAilPrefix);
             Deprecate();
         }
+
+        ExitNow();
     }
+
+    SetFavoredPrefix(mAilPrefix);
 
 exit:
     return;
@@ -3123,7 +3271,7 @@ bool RoutingManager::OnLinkPrefixManager::IsInitalEvaluationDone(void) const
     // another router on infra link) or we are advertising our local
     // on-link prefix.
 
-    return (mFavoredDiscoveredPrefix.GetLength() != 0 || IsPublishingOrAdvertising());
+    return (mAilPrefix.GetLength() != 0 || IsPublishingOrAdvertising());
 }
 
 void RoutingManager::OnLinkPrefixManager::HandleRaPrefixTableChanged(void)
@@ -3133,7 +3281,7 @@ void RoutingManager::OnLinkPrefixManager::HandleRaPrefixTableChanged(void)
     // prefix has changed, we trigger a re-evaluation of the routing
     // policy.
 
-    if (Get<RoutingManager>().mRxRaTracker.GetFavoredOnLinkPrefix() != mFavoredDiscoveredPrefix)
+    if (Get<RoutingManager>().mRxRaTracker.GetFavoredOnLinkPrefix() != mAilPrefix)
     {
         Get<RoutingManager>().ScheduleRoutingPolicyEvaluation(kAfterRandomDelay);
     }
@@ -3238,10 +3386,11 @@ Error RoutingManager::OnLinkPrefixManager::AppendCurPrefix(RouterAdvert::TxMessa
     // If in `kDeprecating` state, we include it as PIO with zero
     // preferred lifetime and the remaining valid lifetime.
 
-    Error     error             = kErrorNone;
-    uint32_t  validLifetime     = kDefaultOnLinkPrefixLifetime;
-    uint32_t  preferredLifetime = kDefaultOnLinkPrefixLifetime;
-    TimeMilli now               = TimerMilli::GetNow();
+    Error                   error             = kErrorNone;
+    uint32_t                validLifetime     = kDefaultOnLinkPrefixLifetime;
+    uint32_t                preferredLifetime = kDefaultOnLinkPrefixLifetime;
+    TimeMilli               now               = TimerMilli::GetNow();
+    PrefixInfoOption::Flags flags;
 
     switch (GetState())
     {
@@ -3260,9 +3409,11 @@ Error RoutingManager::OnLinkPrefixManager::AppendCurPrefix(RouterAdvert::TxMessa
         ExitNow();
     }
 
-    SuccessOrExit(error = aRaMessage.AppendPrefixInfoOption(mLocalPrefix, validLifetime, preferredLifetime));
+    flags = PrefixInfoOption::kOnLinkFlag | PrefixInfoOption::kAutoConfigFlag;
 
-    LogPrefixInfoOption(mLocalPrefix, validLifetime, preferredLifetime);
+    SuccessOrExit(error = aRaMessage.AppendPrefixInfoOption(mLocalPrefix, validLifetime, preferredLifetime, flags));
+
+    LogPrefixInfoOption(mLocalPrefix, validLifetime, preferredLifetime, flags);
 
 exit:
     return error;
@@ -3270,9 +3421,10 @@ exit:
 
 Error RoutingManager::OnLinkPrefixManager::AppendOldPrefixes(RouterAdvert::TxMessage &aRaMessage)
 {
-    Error     error = kErrorNone;
-    TimeMilli now   = TimerMilli::GetNow();
-    uint32_t  validLifetime;
+    Error                   error = kErrorNone;
+    TimeMilli               now   = TimerMilli::GetNow();
+    uint32_t                validLifetime;
+    PrefixInfoOption::Flags flags;
 
     for (const OldPrefix &oldPrefix : mOldLocalPrefixes)
     {
@@ -3282,9 +3434,12 @@ Error RoutingManager::OnLinkPrefixManager::AppendOldPrefixes(RouterAdvert::TxMes
         }
 
         validLifetime = TimeMilli::MsecToSec(oldPrefix.mExpireTime - now);
-        SuccessOrExit(error = aRaMessage.AppendPrefixInfoOption(oldPrefix.mPrefix, validLifetime, 0));
 
-        LogPrefixInfoOption(oldPrefix.mPrefix, validLifetime, 0);
+        flags = PrefixInfoOption::kOnLinkFlag | PrefixInfoOption::kAutoConfigFlag;
+
+        SuccessOrExit(error = aRaMessage.AppendPrefixInfoOption(oldPrefix.mPrefix, validLifetime, 0, flags));
+
+        LogPrefixInfoOption(oldPrefix.mPrefix, validLifetime, 0, flags);
     }
 
 exit:
@@ -3371,7 +3526,7 @@ void RoutingManager::OnLinkPrefixManager::DeprecateOldPrefix(const Ip6::Prefix &
 
         removedPrefix = entry->mPrefix;
 
-        IgnoreError(Get<Settings>().RemoveBrOnLinkPrefix(removedPrefix));
+        Get<Settings>().RemoveBrOnLinkPrefix(removedPrefix);
     }
 
     entry->mPrefix     = aPrefix;
@@ -3408,7 +3563,7 @@ void RoutingManager::OnLinkPrefixManager::HandleTimer(void)
     case kDeprecating:
         if (nextExpireTime.GetNow() >= mExpireTime)
         {
-            IgnoreError(Get<Settings>().RemoveBrOnLinkPrefix(mLocalPrefix));
+            Get<Settings>().RemoveBrOnLinkPrefix(mLocalPrefix);
             SetState(kIdle);
         }
         else
@@ -3433,7 +3588,7 @@ void RoutingManager::OnLinkPrefixManager::HandleTimer(void)
     for (const Ip6::Prefix &prefix : expiredPrefixes)
     {
         LogInfo("Old local on-link prefix %s expired", prefix.ToString().AsCString());
-        IgnoreError(Get<Settings>().RemoveBrOnLinkPrefix(prefix));
+        Get<Settings>().RemoveBrOnLinkPrefix(prefix);
         mOldLocalPrefixes.RemoveMatching(prefix);
     }
 
@@ -3553,7 +3708,7 @@ Error RoutingManager::RioAdvertiser::AppendRios(RouterAdvert::TxMessage &aRaMess
     const OmrPrefixManager         &omrPrefixManager = Get<RoutingManager>().mOmrPrefixManager;
 
 #if OPENTHREAD_CONFIG_BORDER_ROUTING_USE_HEAP_ENABLE
-    oldPrefixes.TakeFrom(static_cast<RioPrefixArray &&>(mPrefixes));
+    oldPrefixes.TakeFrom(mPrefixes.Move());
 #else
     oldPrefixes = mPrefixes;
 #endif
@@ -3584,7 +3739,7 @@ Error RoutingManager::RioAdvertiser::AppendRios(RouterAdvert::TxMessage &aRaMess
 
     iterator = NetworkData::kIteratorInit;
 
-    while (Get<NetworkData::Leader>().GetNextOnMeshPrefix(iterator, prefixConfig) == kErrorNone)
+    while (Get<NetworkData::Leader>().GetNext(iterator, prefixConfig) == kErrorNone)
     {
         // The decision to include the local OMR prefix as a RIO is
         // delegated to `OmrPrefixManager.ShouldAdvertiseLocalAsRio()`
@@ -3610,7 +3765,7 @@ Error RoutingManager::RioAdvertiser::AppendRios(RouterAdvert::TxMessage &aRaMess
 
     iterator = NetworkData::kIteratorInit;
 
-    while (Get<NetworkData::Leader>().GetNextOnMeshPrefix(iterator, prefixConfig) == kErrorNone)
+    while (Get<NetworkData::Leader>().GetNext(iterator, prefixConfig) == kErrorNone)
     {
         if (prefixConfig.mOnMesh && !prefixConfig.mDp && !IsValidOmrPrefix(prefixConfig))
         {
@@ -3999,12 +4154,7 @@ void RoutingManager::Nat64PrefixManager::Stop(void)
 {
     LogInfo("Stopping Nat64PrefixManager");
 
-    if (mPublishedPrefix.IsValidNat64())
-    {
-        IgnoreError(Get<NetworkData::Publisher>().UnpublishPrefix(mPublishedPrefix));
-    }
-
-    mPublishedPrefix.Clear();
+    Unpublish();
     mInfraIfPrefix.Clear();
     mTimer.Stop();
 
@@ -4053,7 +4203,7 @@ void RoutingManager::Nat64PrefixManager::Evaluate(void)
 
     prefix = GetFavoredPrefix(preference);
 
-    error = Get<NetworkData::Leader>().GetPreferredNat64Prefix(netdataPrefixConfig);
+    error = Get<NetworkData::Leader>().FindPreferredNat64Prefix(netdataPrefixConfig);
 
     // NAT64 prefix is expected to be published from this BR
     // when one of the following is true:
@@ -4073,17 +4223,13 @@ void RoutingManager::Nat64PrefixManager::Evaluate(void)
         ((error == kErrorNotFound) || (netdataPrefixConfig.mPreference < preference) ||
          (netdataPrefixConfig.GetPrefix() == mPublishedPrefix) || (netdataPrefixConfig.GetPrefix() == mInfraIfPrefix));
 
-    if (mPublishedPrefix.IsValidNat64() && (!shouldPublish || (prefix != mPublishedPrefix)))
+    if (shouldPublish)
     {
-        IgnoreError(Get<NetworkData::Publisher>().UnpublishPrefix(mPublishedPrefix));
-        mPublishedPrefix.Clear();
+        Publish(prefix, preference);
     }
-
-    if (shouldPublish && ((prefix != mPublishedPrefix) || (preference != mPublishedPreference)))
+    else
     {
-        mPublishedPrefix     = prefix;
-        mPublishedPreference = preference;
-        Publish();
+        Unpublish();
     }
 
 #if OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE
@@ -4106,9 +4252,24 @@ exit:
     return;
 }
 
-void RoutingManager::Nat64PrefixManager::Publish(void)
+void RoutingManager::Nat64PrefixManager::Publish(const Ip6::Prefix &aPrefix, RoutePreference aPreference)
 {
+    // Publishes the given prefix and preference in the Network Data
+    // if they differ from the currently published ones. This method
+    // updates `mPublishedPrefix` and `mPublishedPreference` to track
+    // the new values.
+    //
+    // If there is any change, this method ensures that the previous
+    // prefix is unpublished before the new one is published.
+
     NetworkData::ExternalRouteConfig routeConfig;
+
+    VerifyOrExit((aPrefix != mPublishedPrefix) || (aPreference != mPublishedPreference));
+
+    Unpublish();
+
+    mPublishedPrefix     = aPrefix;
+    mPublishedPreference = aPreference;
 
     routeConfig.Clear();
     routeConfig.SetPrefix(mPublishedPrefix);
@@ -4118,6 +4279,23 @@ void RoutingManager::Nat64PrefixManager::Publish(void)
 
     SuccessOrAssert(
         Get<NetworkData::Publisher>().PublishExternalRoute(routeConfig, NetworkData::Publisher::kFromRoutingManager));
+
+exit:
+    return;
+}
+
+void RoutingManager::Nat64PrefixManager::Unpublish(void)
+{
+    // Unpublishes the previously published prefix (if any) and clears
+    // the `mPublishedPrefix`.
+
+    VerifyOrExit(mPublishedPrefix.IsValidNat64());
+
+    IgnoreError(Get<NetworkData::Publisher>().UnpublishPrefix(mPublishedPrefix));
+    mPublishedPrefix.Clear();
+
+exit:
+    return;
 }
 
 void RoutingManager::Nat64PrefixManager::HandleTimer(void)
@@ -4140,7 +4318,11 @@ void RoutingManager::Nat64PrefixManager::Discover(void)
     }
     else
     {
-        LogWarn("Failed to discover infraif NAT64 prefix: %s", ErrorToString(error));
+        if (error != kErrorNotImplemented)
+        {
+            LogWarn("Failed to discover infraif NAT64 prefix: %s", ErrorToString(error));
+        }
+        Get<RoutingManager>().ScheduleRoutingPolicyEvaluation(kAfterRandomDelay);
     }
 }
 
@@ -4342,6 +4524,9 @@ RoutingManager::PdPrefixManager::PdPrefixManager(Instance &aInstance)
     , mNumPlatformRaReceived(0)
     , mLastPlatformRaTime(0)
     , mTimer(aInstance)
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+    , mRecordHistoryTask(aInstance)
+#endif
 {
 }
 
@@ -4403,10 +4588,27 @@ void RoutingManager::PdPrefixManager::SetState(State aState)
     LogInfo("PdPrefixManager: %s -> %s", StateToString(mState), StateToString(aState));
     mState = aState;
 
-    if (mState != kDhcp6PdStateRunning)
+    switch (mState)
     {
+    case kDhcp6PdStateRunning:
+#if OPENTHREAD_CONFIG_BORDER_ROUTING_DHCP6_PD_CLIENT_ENABLE
+        Get<Dhcp6PdClient>().Start();
+#endif
+        break;
+
+    case kDhcp6PdStateDisabled:
+    case kDhcp6PdStateStopped:
+    case kDhcp6PdStateIdle:
         WithdrawPrefix();
+#if OPENTHREAD_CONFIG_BORDER_ROUTING_DHCP6_PD_CLIENT_ENABLE
+        Get<Dhcp6PdClient>().Stop();
+#endif
+        break;
     }
+
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+    mRecordHistoryTask.Post();
+#endif
 
     mStateCallback.InvokeIfSet(MapEnum(mState));
 
@@ -4414,30 +4616,30 @@ exit:
     return;
 }
 
-Error RoutingManager::PdPrefixManager::GetPrefixInfo(PrefixTableEntry &aInfo) const
+Error RoutingManager::PdPrefixManager::GetPrefix(Dhcp6PdPrefix &aPrefix) const
 {
     Error error = kErrorNone;
 
     VerifyOrExit(HasPrefix(), error = kErrorNotFound);
 
-    aInfo.mPrefix              = mPrefix.GetPrefix();
-    aInfo.mValidLifetime       = mPrefix.GetValidLifetime();
-    aInfo.mPreferredLifetime   = mPrefix.GetPreferredLifetime();
-    aInfo.mMsecSinceLastUpdate = TimerMilli::GetNow() - mPrefix.GetLastUpdateTime();
+    aPrefix.mPrefix              = mPrefix.GetPrefix();
+    aPrefix.mValidLifetime       = mPrefix.GetValidLifetime();
+    aPrefix.mPreferredLifetime   = mPrefix.GetPreferredLifetime();
+    aPrefix.mMsecSinceLastUpdate = TimerMilli::GetNow() - mPrefix.GetLastUpdateTime();
 
 exit:
     return error;
 }
 
-Error RoutingManager::PdPrefixManager::GetProcessedRaInfo(PdProcessedRaInfo &aPdProcessedRaInfo) const
+Error RoutingManager::PdPrefixManager::GetCounters(Dhcp6PdCounters &aCounters) const
 {
     Error error = kErrorNone;
 
     VerifyOrExit(HasPrefix(), error = kErrorNotFound);
 
-    aPdProcessedRaInfo.mNumPlatformRaReceived   = mNumPlatformRaReceived;
-    aPdProcessedRaInfo.mNumPlatformPioProcessed = mNumPlatformPioProcessed;
-    aPdProcessedRaInfo.mLastPlatformRaMsec      = TimerMilli::GetNow() - mLastPlatformRaTime;
+    aCounters.mNumPlatformRaReceived   = mNumPlatformRaReceived;
+    aCounters.mNumPlatformPioProcessed = mNumPlatformPioProcessed;
+    aCounters.mLastPlatformRaMsec      = TimerMilli::GetNow() - mLastPlatformRaTime;
 
 exit:
     return error;
@@ -4454,55 +4656,38 @@ void RoutingManager::PdPrefixManager::WithdrawPrefix(void)
 
     Get<RoutingManager>().ScheduleRoutingPolicyEvaluation(kImmediately);
 
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+    mRecordHistoryTask.Post();
+#endif
+
 exit:
     return;
 }
 
-void RoutingManager::PdPrefixManager::ProcessRa(const uint8_t *aRouterAdvert, const uint16_t aLength)
+void RoutingManager::PdPrefixManager::ProcessPrefixesFromRa(const InfraIf::Icmp6Packet &aRaPacket)
 {
     // Processes a Router Advertisement (RA) message received on the
     // platform's Thread interface. This RA message, generated by
     // software entities like dnsmasq, radvd, or systemd-networkd, is
     // part of the DHCPv6 prefix delegation process for distributing
     // prefixes to interfaces.
+    //
+    // Each PIO in the RA is evaluated as a candidate PD prefix. After
+    // all candidates are evaluated, the most favored one is applied to
+    // update the current PD prefix if necessary.
 
-    InfraIf::Icmp6Packet packet;
+    VerifyOrExit(mState != kDhcp6PdStateDisabled);
 
-    packet.Init(aRouterAdvert, aLength);
-    Process(&packet, nullptr);
-}
-
-void RoutingManager::PdPrefixManager::ProcessPrefix(const PrefixTableEntry &aPrefixTableEntry)
-{
-    // Processes a prefix delegated by a DHCPv6 Prefix Delegation
-    // (PD) server.  Similar to `ProcessRa()`, but sets the prefix
-    // directly instead of parsing an RA message. Calling this method
-    // again with new values can update the prefix's lifetime.
-
-    Process(nullptr, &aPrefixTableEntry);
-}
-
-void RoutingManager::PdPrefixManager::Process(const InfraIf::Icmp6Packet *aRaPacket,
-                                              const PrefixTableEntry     *aPrefixTableEntry)
-{
-    // Processes DHCPv6 Prefix Delegation (PD) prefixes, either from
-    // an RA message or directly set. Requires either `aRaPacket` or
-    // `aPrefixTableEntry` to be non-null.
-
-    Error    error = kErrorNone;
-    PdPrefix favoredPrefix;
-    PdPrefix prefix;
-
-    VerifyOrExit(mState != kDhcp6PdStateDisabled, error = kErrorInvalidState);
-
-    if (aRaPacket != nullptr)
     {
-        RouterAdvert::RxMessage raMsg = RouterAdvert::RxMessage(*aRaPacket);
+        RouterAdvert::RxMessage raMsg = RouterAdvert::RxMessage(aRaPacket);
+        PdPrefix                favoredPrefix;
 
-        VerifyOrExit(raMsg.IsValid(), error = kErrorParse);
+        VerifyOrExit(raMsg.IsValid());
 
         for (const Option &option : raMsg)
         {
+            PdPrefix prefix;
+
             if (option.GetType() != Option::kTypePrefixInfo || !static_cast<const PrefixInfoOption &>(option).IsValid())
             {
                 continue;
@@ -4510,30 +4695,60 @@ void RoutingManager::PdPrefixManager::Process(const InfraIf::Icmp6Packet *aRaPac
 
             mNumPlatformPioProcessed++;
             prefix.SetFrom(static_cast<const PrefixInfoOption &>(option));
-            ProcessPdPrefix(prefix, favoredPrefix);
+            EvaluateCandidatePrefix(prefix, favoredPrefix);
         }
 
         mNumPlatformRaReceived++;
         mLastPlatformRaTime = TimerMilli::GetNow();
+
+        ApplyFavoredPrefix(favoredPrefix);
     }
-    else // aPrefixTableEntry != nullptr
-    {
-        prefix.SetFrom(*aPrefixTableEntry);
-        ProcessPdPrefix(prefix, favoredPrefix);
-    }
+
+exit:
+    return;
+}
+
+void RoutingManager::PdPrefixManager::ProcessPrefix(const Dhcp6PdPrefix &aPrefix)
+{
+    // Processes a prefix delegated by a DHCPv6 Prefix Delegation
+    // (PD) server.  Similar to `ProcessPrefixesFromRa()`, but sets the
+    // prefix directly instead of parsing an RA message. Calling this
+    // method again with new values can refresh the prefix (renew its
+    // lifetime) or update the prefix's lifetime.
+
+    PdPrefix favoredPrefix;
+    PdPrefix prefix;
+
+    VerifyOrExit(mState != kDhcp6PdStateDisabled);
+
+    prefix.SetFrom(aPrefix);
+    EvaluateCandidatePrefix(prefix, favoredPrefix);
+    ApplyFavoredPrefix(favoredPrefix);
+
+exit:
+    return;
+}
+
+void RoutingManager::PdPrefixManager::ApplyFavoredPrefix(const PdPrefix &aFavoredPrefix)
+{
+    // Applies the most favored prefix from a batch of candidates to
+    // update the PD prefix.
 
     if (HasPrefix() && mPrefix.IsDeprecated())
     {
         LogInfo("DHCPv6 PD prefix %s is deprecated", mPrefix.GetPrefix().ToString().AsCString());
-        mPrefix.Clear();
-        Get<RoutingManager>().ScheduleRoutingPolicyEvaluation(kImmediately);
+        WithdrawPrefix();
     }
 
-    if (favoredPrefix.IsFavoredOver(mPrefix))
+    if (aFavoredPrefix.IsFavoredOver(mPrefix))
     {
-        mPrefix = favoredPrefix;
+        mPrefix = aFavoredPrefix;
         LogInfo("DHCPv6 PD prefix set to %s", mPrefix.GetPrefix().ToString().AsCString());
         Get<RoutingManager>().ScheduleRoutingPolicyEvaluation(kImmediately);
+
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+        mRecordHistoryTask.Post();
+#endif
     }
 
     if (HasPrefix())
@@ -4544,14 +4759,13 @@ void RoutingManager::PdPrefixManager::Process(const InfraIf::Icmp6Packet *aRaPac
     {
         mTimer.Stop();
     }
-
-exit:
-    LogWarnOnError(error, "process DHCPv6 delegated prefix");
-    OT_UNUSED_VARIABLE(error);
 }
 
-void RoutingManager::PdPrefixManager::ProcessPdPrefix(PdPrefix &aPrefix, PdPrefix &aFavoredPrefix)
+void RoutingManager::PdPrefixManager::EvaluateCandidatePrefix(PdPrefix &aPrefix, PdPrefix &aFavoredPrefix)
 {
+    //  Evaluates a single candidate prefix and tracks the most favored
+    // one seen so far.
+
     if (!aPrefix.IsValidPdPrefix())
     {
         LogWarn("Ignore invalid DHCPv6 PD prefix %s", aPrefix.GetPrefix().ToString().AsCString());
@@ -4561,8 +4775,8 @@ void RoutingManager::PdPrefixManager::ProcessPdPrefix(PdPrefix &aPrefix, PdPrefi
     aPrefix.GetPrefix().Tidy();
     aPrefix.GetPrefix().SetLength(kOmrPrefixLength);
 
-    // Check if there is an update to the current prefix. The valid or
-    // preferred lifetime may have changed.
+    // Check if `aPrefix` matches the current `mPrefix`. Update it to
+    // refresh and/or update its lifetime.
 
     if (HasPrefix() && (mPrefix.GetPrefix() == aPrefix.GetPrefix()))
     {
@@ -4584,6 +4798,15 @@ void RoutingManager::PdPrefixManager::ProcessPdPrefix(PdPrefix &aPrefix, PdPrefi
 exit:
     return;
 }
+
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+
+void RoutingManager::PdPrefixManager::HandleRecordHistoryTask(void)
+{
+    Get<HistoryTracker::Local>().RecordDhcp6Pd(mState, mPrefix.GetPrefix());
+}
+
+#endif
 
 bool RoutingManager::PdPrefixManager::PdPrefix::IsValidPdPrefix(void) const
 {
@@ -4641,9 +4864,15 @@ const char *RoutingManager::PdPrefixManager::StateToString(State aState)
     return kStateStrings[aState];
 }
 
+#if !OPENTHREAD_CONFIG_BORDER_ROUTING_DHCP6_PD_CLIENT_ENABLE
+
 extern "C" void otPlatBorderRoutingProcessIcmp6Ra(otInstance *aInstance, const uint8_t *aMessage, uint16_t aLength)
 {
-    AsCoreType(aInstance).Get<BorderRouter::RoutingManager>().mPdPrefixManager.ProcessRa(aMessage, aLength);
+    InfraIf::Icmp6Packet raMessage;
+
+    raMessage.Init(aMessage, aLength);
+
+    AsCoreType(aInstance).Get<BorderRouter::RoutingManager>().ProcessDhcp6PdPrefixesFromRa(raMessage);
 }
 
 extern "C" void otPlatBorderRoutingProcessDhcp6PdPrefix(otInstance                            *aInstance,
@@ -4651,8 +4880,11 @@ extern "C" void otPlatBorderRoutingProcessDhcp6PdPrefix(otInstance              
 {
     AssertPointerIsNotNull(aPrefixInfo);
 
-    AsCoreType(aInstance).Get<BorderRouter::RoutingManager>().mPdPrefixManager.ProcessPrefix(*aPrefixInfo);
+    AsCoreType(aInstance).Get<BorderRouter::RoutingManager>().ProcessDhcp6PdPrefix(*aPrefixInfo);
 }
+
+#endif // !OPENTHREAD_CONFIG_BORDER_ROUTING_DHCP6_PD_CLIENT_ENABLE
+
 #endif // OPENTHREAD_CONFIG_BORDER_ROUTING_DHCP6_PD_ENABLE
 
 } // namespace BorderRouter

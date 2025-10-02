@@ -35,7 +35,11 @@
 #ifndef OPENTHREAD_BORDER_AGENT_H_
 #define OPENTHREAD_BORDER_AGENT_H_
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #include <openthread/dns.h>
+#include <openthread/error.h>
 #include <openthread/instance.h>
 #include <openthread/ip6.h>
 
@@ -269,7 +273,7 @@ otError otBorderAgentGetMeshCoPServiceTxtData(otInstance *aInstance, otBorderAge
  * to be set after device initialization and at run-time.
  *
  * Per the Thread specification, the service instance should be a user-friendly name identifying the device model or
- * product. A recommended format is "<VendorName> <ProductName>".
+ * product. A recommended format is "VendorName ProductName".
  *
  * To construct the full name and ensure name uniqueness, the OpenThread Border Agent module will append the Extended
  * Address of the device (as 16-character hex digits) to the given base name.
